@@ -1,0 +1,51 @@
+/* ================= round 5: the painted sky and a sky for each weather ================= */
+.l-sky { top: 0; bottom: calc(var(--ground) - 2px); }
+.l-sky .track { position: relative; height: 100%; }
+.sky-paint { position: absolute; left: 0; top: 0; height: 100%; display: flex; }
+.sky-paint canvas { flex: none; display: block; }
+
+/* the sky colour itself greys with the weather; worse weather, greyer and heavier */
+:root { --wg: 0; --grey: oklch(0.72 0.012 250); --gloom: 0; }
+:root[data-time="early"] { --grey: oklch(0.6 0.03 320); }
+:root[data-time="morning"] { --grey: oklch(0.75 0.012 240); }
+:root[data-time="evening"] { --grey: oklch(0.62 0.035 45); }
+:root[data-time="dusk"] { --grey: oklch(0.36 0.03 290); }
+:root[data-time="night"] { --grey: oklch(0.24 0.03 265); }
+:root[data-weather="cloudy"] { --wg: 0.1; }
+:root[data-weather="overcast"] { --wg: 0.72; }
+:root[data-weather="drizzle"] { --wg: 0.78; --gloom: 0.12; }
+:root[data-weather="rain"] { --wg: 0.85; --gloom: 0.28; }
+:root[data-weather="storm"] { --wg: 0.92; --gloom: 0.5; }
+:root[data-weather="fog"] { --wg: 0.8; }
+:root[data-weather="snow"] { --wg: 0.7; }
+
+.sky {
+  background: linear-gradient(180deg,
+    color-mix(in oklch, var(--sky-1), var(--grey) calc(var(--wg) * 100%)),
+    color-mix(in oklch, var(--sky-2), var(--grey) calc(var(--wg) * 100%)) 52%,
+    color-mix(in oklch, var(--sky-3), var(--grey) calc(var(--wg) * 85%)) calc(100% - var(--ground) + 4px),
+    color-mix(in oklch, var(--sky-3), var(--grey) calc(var(--wg) * 85%)));
+}
+/* the part of the sky around the sun is brighter, as it really is */
+.sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: calc(var(--sun-on, 0) * (1 - var(--wg)));
+  background: radial-gradient(circle at var(--sun-x, 50%) calc(var(--sky-h) * var(--sun-y, 0.3)), color-mix(in oklch, var(--sun-glow), transparent 45%), transparent 42%);
+  pointer-events: none;
+}
+/* rain and storm darken everything a little more */
+.overcast { opacity: var(--gloom); background: linear-gradient(180deg, oklch(0.2 0.02 260), oklch(0.3 0.02 260 / 0.5)); }
+:root:is([data-time="night"], [data-time="dusk"]) .overcast { background: linear-gradient(180deg, oklch(0.12 0.02 270), oklch(0.18 0.02 270 / 0.5)); }
+
+/* lightning glows from where it struck, faintly, under the page */
+.flash {
+  mix-blend-mode: normal;
+  background: radial-gradient(circle at var(--fx, 50%) 12%, oklch(0.98 0.02 260), oklch(0.92 0.03 260 / 0.55) 35%, transparent 75%);
+}
+
+/* the steering wheel, a flat dish seen from the side */
+.bus__steer-rim { fill: oklch(0.2 0.02 50 / 0.25); stroke: oklch(0.17 0.02 50); stroke-width: 3; }
+.bus__steer-spoke { stroke: oklch(0.2 0.02 50); stroke-width: 1.6; }
+.bus__steer-hub { fill: oklch(0.55 0.02 60); }

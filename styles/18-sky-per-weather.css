@@ -1,0 +1,93 @@
+/* ================= round 6: a sky for each weather, after the reference pictures ================= */
+/* cloudy: the deep saturated blue of an anime summer sky */
+:root[data-weather="cloudy"]:is([data-time="day"], [data-time="morning"]) {
+  --sky-1: oklch(0.46 0.16 260); --sky-2: oklch(0.64 0.14 246); --sky-3: oklch(0.86 0.07 222); --wg: 0;
+}
+/* rain: a sunshower; blue still shows, the land stays bright */
+:root[data-weather="rain"] { --wg: 0.3; --gloom: 0; --oc: 0.25; --grey: oklch(0.62 0.03 240); }
+:root[data-weather="rain"]:is([data-time="night"], [data-time="dusk"]) { --wg: 0.7; --gloom: 0.2; --grey: oklch(0.2 0.03 245); }
+/* overcast: grey, darker overhead */
+:root[data-weather="overcast"] { --wg: 0.85; --grey: oklch(0.6 0.012 250); }
+/* drizzle: moody blue-grey */
+:root[data-weather="drizzle"] { --wg: 0.85; --gloom: 0.15; --grey: oklch(0.48 0.035 245); }
+:root[data-weather="drizzle"]:is([data-time="night"], [data-time="dusk"]) { --grey: oklch(0.2 0.035 245); }
+/* storm: dark slate with a teal cast */
+:root[data-weather="storm"] { --wg: 0.95; --gloom: 0.4; --grey: oklch(0.3 0.03 228); }
+:root[data-weather="storm"]:is([data-time="night"], [data-time="dusk"]) { --grey: oklch(0.13 0.03 230); }
+/* fog: pale and washed out */
+:root[data-weather="fog"] { --wg: 0.88; --grey: oklch(0.86 0.008 235); --mist: 1; }
+:root[data-weather="fog"]:is([data-time="night"], [data-time="dusk"]) { --grey: oklch(0.32 0.02 250); }
+:root[data-weather="fog"] .l-far { opacity: 0.18; }
+:root[data-weather="fog"] .l-plain { opacity: 0.45; }
+:root[data-weather="fog"] .l-mid { opacity: 0.8; }
+
+/* stars: clouds hide them where they pass; full cover hides them all */
+:root[data-weather="cloudy"] .starfield { opacity: var(--stars); }
+:root:is([data-weather="rain"]) .starfield { opacity: 0; }
+
+/* sunbeams breaking through, in a sunshower (and faintly on a cloudy day) */
+.sunrays {
+  position: absolute;
+  left: var(--sun-x, 50%);
+  top: calc(var(--sky-h) * var(--sun-y, 0.3));
+  width: 220vmax;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  opacity: calc(var(--rays, 0) * var(--sun-on, 0));
+  background: repeating-conic-gradient(from 0deg, oklch(1 0.03 90 / 0.16) 0deg 2.2deg, transparent 2.2deg 7deg, oklch(1 0.03 90 / 0.08) 7deg 8.5deg, transparent 8.5deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, black, transparent 32%);
+  mask-image: radial-gradient(circle, black, transparent 32%);
+  animation: rays 160s linear infinite;
+  pointer-events: none;
+}
+@keyframes rays { to { rotate: 360deg; } }
+:root[data-weather="rain"]:not([data-time="night"]):not([data-time="dusk"]) { --rays: 0.7; }
+
+
+/* a rainbow on the side away from the sun, standing on the hills */
+.rainbow {
+  position: absolute;
+  left: calc(100% - var(--sun-x, 50%));
+  bottom: calc(var(--ground) - 10px);
+  width: min(90vw, 1100px);
+  aspect-ratio: 2 / 1;
+  translate: -50% 0;
+  opacity: var(--rainbow, 0);
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  background: radial-gradient(50% 100% at 50% 100%,
+    transparent 0 74%,
+    oklch(0.6 0.16 300 / 0.7) 75.5%, oklch(0.62 0.16 260 / 0.75) 77%, oklch(0.76 0.16 160 / 0.75) 78.5%,
+    oklch(0.9 0.17 100 / 0.8) 80%, oklch(0.76 0.18 55 / 0.75) 81.5%, oklch(0.63 0.21 28 / 0.7) 83%, transparent 84.5%);
+  /* only part of the arc shows: a horizontal window (--rb-a to --rb-b), faded at both ends */
+  -webkit-mask-image: linear-gradient(90deg, transparent var(--rb-a, 10%), black calc(var(--rb-a, 10%) + 12%), black calc(var(--rb-b, 50%) - 12%), transparent var(--rb-b, 50%)), linear-gradient(to top, transparent, black 30%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent var(--rb-a, 10%), black calc(var(--rb-a, 10%) + 12%), black calc(var(--rb-b, 50%) - 12%), transparent var(--rb-b, 50%)), linear-gradient(to top, transparent, black 30%);
+  mask-composite: intersect;
+  filter: blur(1.5px);
+  transition: opacity 6s ease;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) { .sunrays { animation: none; } }
+
+/* the lightning bolt sits in the sky, behind the hills */
+.bolt { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* drops on the glass, over the scene but under the page */
+.glass-drops { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* phones: the sky is short, so keep the sun and moon below the headline */
+@media (max-width: 759px) {
+  .sun { top: max(calc(var(--sky-h) * 0.56), calc(var(--sky-h) * var(--sun-y, 0.2))); }
+  .moon { top: max(calc(var(--sky-h) * 0.56), calc(var(--sky-h) * var(--moon-y, 0.3))); }
+}
+
+/* on a fair night the small clouds are thin wisps, so the moon and stars stay clear */
+:root:is([data-time="night"], [data-time="dusk"]):is([data-weather="clear"], [data-weather="cloudy"], :not([data-weather])) .l-clouds { opacity: 0.35; }
+
+/* the small line under the headline stays readable when white cloud rolls behind it */
+.hero__sub { text-shadow: 0 1px 2px oklch(0.15 0.03 40 / 0.75), 0 0 16px oklch(0.15 0.03 40 / 0.5); }
+
+/* under a grey sky the land loses its colour too */
+:root[data-weather="overcast"] :is(.l-far, .l-plain, .l-mid, .l-poles) { filter: saturate(0.7) brightness(0.9); }
+:root[data-weather="drizzle"] :is(.l-far, .l-plain, .l-mid, .l-poles) { filter: saturate(0.6) brightness(0.8); }
+:root[data-weather="storm"] :is(.l-far, .l-plain, .l-mid, .l-poles) { filter: saturate(0.5) brightness(0.62); }
+:root[data-weather="rain"] :is(.l-far, .l-plain) { filter: saturate(0.85) brightness(0.95); }

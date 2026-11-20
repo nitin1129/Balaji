@@ -1,0 +1,24 @@
+/* ---------- the bus, newer parts ---------- */
+.bus { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bus__glassov { fill: var(--glass); opacity: var(--glass-ov, 0.34); }
+:root:is([data-time="dusk"], [data-time="night"]) { --glass-ov: 0.12; }
+:root[data-time="early"] { --glass-ov: 0.2; }
+.bus__visor { fill: oklch(0.25 0.06 240 / 0.45); }
+.bus__dash { fill: oklch(0.22 0.02 50); }
+.bus__grille { fill: none; stroke: oklch(0.85 0.02 85); stroke-width: 1.6; }
+.bus__corner { fill: oklch(0.8 0.15 70); }
+.bus__fog { fill: oklch(0.95 0.06 95); }
+.bus__bumper { fill: oklch(0.24 0.02 50); }
+.bus__bumper-chrome { fill: none; stroke: oklch(0.88 0.02 85); stroke-width: 2; }
+.bus__plate { fill: oklch(0.85 0.16 92); }
+.bus__hook { fill: none; stroke: oklch(0.3 0.02 50); stroke-width: 2.2; }
+.bus__lamp { fill: oklch(0.97 0.05 95); }
+.horn-waves path { fill: none; stroke: oklch(0.97 0.03 90); stroke-width: 3; stroke-linecap: round; opacity: 0; filter: drop-shadow(0 1px 1px oklch(0.2 0.03 40 / 0.5)); }
+:root:is([data-time="dusk"], [data-time="night"], [data-time="early"]) .bus__corner,
+:root:is([data-time="dusk"], [data-time="night"], [data-time="early"]) .bus__fog { filter: drop-shadow(0 0 4px oklch(0.88 0.15 75)); }
+
+/* passengers nod along while the music plays */
+#bus .rider .head { transform-box: fill-box; transform-origin: 50% 100%; }
+:root.is-playing #bus .rider .head { animation: nod 0.95s ease-in-out infinite alternate; animation-delay: calc(var(--d, 0s) * -1); }
+@keyframes nod { to { transform: rotate(3deg) translateY(0.6px); } }
+@media (prefers-reduced-motion: reduce) { :root.is-playing #bus .rider .head { animation: none; } }

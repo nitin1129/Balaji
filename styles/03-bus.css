@@ -1,0 +1,151 @@
+/* ---------- the bus ---------- */
+
+.bus {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bar-b) + var(--road-h) * 0.16);
+  /* as wide as the screen allows, but never so tall that it reaches up into the headline */
+  width: clamp(260px, min(94vw, (100dvh - var(--ground) - 300px) * 3), 980px);
+  translate: -51.5% 0;
+  container-type: inline-size;
+}
+
+/* laptops and up: the body spans about 20% to 75% of the screen, a touch behind centre, so there is
+   open road ahead of the bus (the engine centres the body on `left`) */
+@media (min-width: 765px) {
+  .bus {
+    left: 47.5%;
+    width: clamp(260px, min(60.4vw, (100dvh - var(--ground) - 280px) * 3), 1200px);
+  }
+}
+
+.bus__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.bus__shadow { fill: oklch(0.1 0.02 40 / 0.34); }
+.bus__ladder { fill: none; stroke: oklch(0.28 0.02 50); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.bus__ladder-rung { fill: none; stroke: oklch(0.34 0.02 50); stroke-width: 2.4; stroke-linecap: round; }
+.bus__ladder-bracket { fill: none; stroke: oklch(0.24 0.02 50); stroke-width: 3.4; stroke-linecap: round; }
+.bus__rack { fill: oklch(0.3 0.02 50); }
+.bus__rack-post { stroke: oklch(0.3 0.02 50); stroke-width: 3; }
+.lg-trunk { fill: oklch(0.42 0.08 165); }
+.lg-band { fill: none; stroke: oklch(0.3 0.05 165); stroke-width: 2; }
+.lg-clasp { fill: oklch(0.82 0.08 85); }
+.lg-tarp { fill: oklch(0.5 0.12 248); }
+.lg-rope { fill: none; stroke: oklch(0.82 0.06 85); stroke-width: 1.6; }
+.lg-sack { fill: oklch(0.74 0.07 80); }
+.lg-tie { fill: none; stroke: oklch(0.45 0.05 60); stroke-width: 2; }
+.lg-case { fill: oklch(0.48 0.13 30); }
+.lg-bundle { fill: oklch(0.72 0.14 70); }
+
+.bus__paint { fill: oklch(0.93 0.045 88); }
+.bus__red { fill: oklch(0.52 0.19 27); }
+.bus__pin { fill: none; stroke: oklch(0.85 0.13 88); stroke-width: 1.6; }
+.bus__skirt { fill: oklch(0.36 0.11 27); }
+.bus__seam { fill: none; stroke: oklch(0.3 0.03 50 / 0.16); stroke-width: 1.2; }
+.bus__gutter { fill: none; stroke: oklch(0.4 0.03 60 / 0.35); stroke-width: 1.4; }
+.bus__rail { fill: none; stroke: oklch(0.72 0.02 80); stroke-width: 2.4; }
+.bus__roofcap { fill: oklch(0.52 0.19 27); }
+.bus__name {
+  font-family: var(--f-head);
+  font-size: 27px;
+  font-weight: 800;
+  fill: oklch(0.5 0.19 27);
+  paint-order: stroke;
+  stroke: oklch(0.97 0.03 90);
+  stroke-width: 1.6px;
+}
+.bus__reg { font-family: var(--f-ui); font-size: 12px; font-weight: 700; fill: oklch(0.3 0.03 50); letter-spacing: 0.04em; }
+.bus__door { fill: none; stroke: oklch(0.55 0.04 70); stroke-width: 2; }
+.bus__tint { fill: var(--bus-tint); opacity: var(--bus-tint-a); mix-blend-mode: multiply; }
+
+.bus__windows { fill: var(--glass); }
+.bus__frames { fill: none; stroke: oklch(0.32 0.025 50); stroke-width: 2.4; }
+.bus__frames path { stroke-width: 1.4; opacity: 0.85; }
+.bus__curtain.c1 { fill: oklch(0.42 0.13 18); }
+.bus__curtain.c2 { fill: oklch(0.55 0.12 250); }
+.bus__curtain.c3 { fill: oklch(0.7 0.14 80); }
+.bus__fold { fill: none; stroke: oklch(0 0 0 / 0.22); stroke-width: 1.2; }
+.bus__garland .mg1 { fill: oklch(0.78 0.17 70); }
+.bus__garland .mg2 { fill: oklch(0.68 0.2 45); }
+.bus__garland .mg-string { stroke: oklch(0.5 0.12 60); stroke-width: 1.2; }
+.bus__steer { fill: none; stroke: oklch(0.2 0.02 50); stroke-width: 3; }
+.bus__step { fill: oklch(0.3 0.02 50); }
+.bus__arch { fill: oklch(0.16 0.02 40); }
+.bus__arch-lip { fill: none; stroke: oklch(0.75 0.02 80); stroke-width: 2.4; }
+.bus__flap { fill: oklch(0.18 0.02 40); }
+.bus__reflector { fill: oklch(0.6 0.2 28); }
+.bus__mirror-arm { fill: none; stroke: oklch(0.22 0.02 50); stroke-width: 3; }
+.bus__mirror { fill: oklch(0.22 0.02 50); }
+.bus__indicator { fill: oklch(0.78 0.16 65); }
+.bus__lamp-ring { fill: oklch(0.8 0.02 80); }
+.bus__lamp { fill: oklch(0.97 0.05 95); }
+.bus__bumper { fill: oklch(0.26 0.02 50); }
+.bus__tail { fill: oklch(0.55 0.21 27); }
+.bus__markers { fill: oklch(0.8 0.15 70); }
+.bus__exhaust { fill: oklch(0.28 0.02 50); }
+.bus__beam { opacity: var(--beam); transition: opacity 1.5s ease; }
+.tyre { fill: oklch(0.17 0.01 40); }
+.tread { fill: none; stroke: oklch(0.26 0.01 40); stroke-width: 3; stroke-dasharray: 4 5; }
+.rim { fill: oklch(0.86 0.03 85); }
+.rim-ring { fill: none; stroke: oklch(0.52 0.19 27); stroke-width: 4; }
+.spoke { stroke: oklch(0.52 0.19 27); stroke-width: 3.4; stroke-linecap: round; }
+.bolt { fill: oklch(0.4 0.02 60); }
+.hub { fill: oklch(0.3 0.02 40); }
+.puff { fill: oklch(0.85 0.01 250 / 0.6); }
+
+.rider { fill: var(--rider); opacity: 0; transition: opacity 0.6s ease; }
+.rider.is-on { opacity: 1; }
+
+/* after dark: lamps on, marker lights glowing along the roof */
+:root:is([data-time="dusk"], [data-time="night"], [data-time="early"]) .bus__lamp { filter: drop-shadow(0 0 6px oklch(0.95 0.1 95)); }
+:root:is([data-time="dusk"], [data-time="night"], [data-time="early"]) .bus__markers { fill: oklch(0.9 0.16 75); filter: drop-shadow(0 0 3px oklch(0.85 0.17 70)); }
+:root:is([data-time="dusk"], [data-time="night"]) .bus__tail { filter: drop-shadow(0 0 5px oklch(0.6 0.22 28)); }
+:root:is([data-time="dusk"], [data-time="night"]) .bus__glint { opacity: 0; }
+
+/* the route board above the windows, showing the song */
+.bus__board {
+  position: absolute;
+  left: 9.8%;
+  right: 25%;
+  top: 14.4%;
+  height: 11.6%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2cqw;
+  border-radius: 0.6cqw;
+  background: oklch(0.97 0.018 92);
+  box-shadow: inset 0 0 0 0.3cqw oklch(0.52 0.19 27), 0 0.3cqw 0 oklch(0.3 0.03 50 / 0.25);
+  color: oklch(0.52 0.19 27);
+  overflow: hidden;
+}
+
+.board__song {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--f-ui);
+  font-size: max(11px, 2.9cqw);
+  font-weight: 800;
+  font-stretch: 78%;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.board__song > span {
+  display: inline-block;
+}
+
+.board__song.is-long > span {
+  animation: roll 14s ease-in-out infinite alternate;
+}
+
+@keyframes roll {
+  0%, 15% { transform: translateX(0); }
+  85%, 100% { transform: translateX(calc(var(--over, 0px) - 12px)); }
+}

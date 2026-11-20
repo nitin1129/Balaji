@@ -1,0 +1,61 @@
+/* ---------- the headline, hand-painted with a block shadow ---------- */
+
+.hero {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: clamp(18px, 5vh, 56px) var(--gut) 0;
+  text-align: center;
+}
+
+.headline {
+  font-family: var(--f-head);
+  font-size: clamp(2.5rem, min(11.5vw, 10vh), 8rem);
+  font-weight: 800;
+  font-stretch: 76%;
+  line-height: 1.12;
+  color: oklch(0.97 0.025 92);
+  text-wrap: balance;
+  text-shadow:
+    1px 1px 0 var(--red), 2px 2px 0 var(--red), 3px 3px 0 var(--red), 4px 4px 0 var(--red),
+    5px 5px 0 var(--red-deep), 6px 6px 0 var(--red-deep), 7px 7px 0 var(--red-deep),
+    0 18px 40px var(--head-shadow);
+}
+
+.hero__sub {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: oklch(0.99 0.01 90);
+  text-shadow: 0 1px 10px oklch(0.15 0.03 250 / 0.55);
+}
+
+.hero__sub b {
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+/* audio only: YouTube's player plays out of sight */
+.tv {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: -1;
+  width: 200px;
+  height: 200px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tv iframe,
+.tv > div {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}

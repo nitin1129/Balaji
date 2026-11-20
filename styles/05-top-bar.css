@@ -1,0 +1,219 @@
+/* ---------- top: clock, passengers, language ---------- */
+
+.top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(16px, env(safe-area-inset-top)) var(--gut) 0;
+}
+
+/* the clock: one small route board. The date rides in the red top band, the time sits large in ink below,
+   with the weather beside it. Readable on any sky. */
+.clock {
+  display: inline-grid;
+  justify-self: start;
+  align-self: start;
+  flex: none;
+  border-radius: 7px;
+  overflow: hidden;
+  background: oklch(0.965 0.022 90);
+  box-shadow: inset 0 0 0 2px var(--red), 0 4px 0 oklch(0.25 0.04 40 / 0.32), 0 10px 26px oklch(0.15 0.03 40 / 0.22);
+  color: oklch(0.24 0.03 40);
+}
+
+.clock__date {
+  padding: 5px 12px 4px;
+  background: var(--red);
+  color: oklch(0.97 0.025 90);
+  font-family: var(--f-head);
+  font-size: clamp(0.78rem, 2.4vw, 0.92rem);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.clock__date:empty { display: none; }
+
+.clock__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 3px 12px 5px;
+}
+
+.clock__time {
+  /* the time and AM/PM always on one line, so the card never reflows as the minutes change */
+  display: inline-flex;
+  align-items: flex-start;
+  white-space: nowrap;
+  font-size: clamp(2rem, 6.4vw, 2.9rem);
+  font-weight: 800;
+  font-stretch: 72%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.clock__colon {
+  font-style: normal;
+  animation: colon 2s steps(1) infinite;
+}
+
+@keyframes colon { 50% { opacity: 0.25; } }
+
+.clock__time small {
+  margin-left: 0.14em;
+  font-size: 0.36em;
+  font-weight: 800;
+  font-stretch: 85%;
+  letter-spacing: 0.04em;
+  color: var(--red);
+  line-height: 1;
+  margin-top: 0.14em;
+}
+
+.clock__wx {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 12px;
+  border-left: 1.5px dashed oklch(0.52 0.19 27 / 0.45);
+  color: var(--red);
+  font-size: clamp(1rem, 3vw, 1.25rem);
+  font-weight: 800;
+  font-stretch: 80%;
+}
+
+.clock__wx[hidden] { display: none; }
+.clock__wx svg { width: 1.35em; height: 1.35em; }
+
+@media (prefers-reduced-motion: reduce) { .clock__colon { animation: none; } }
+
+@media (max-width: 420px) {
+  .clock__row { gap: 8px; padding: 2px 9px 4px; }
+  .clock__wx { padding-left: 8px; }
+  .clock__date { padding: 4px 9px 3px; }
+}
+
+.top__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.riders {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 13px 0 11px;
+  border-radius: 20px;
+  background: oklch(0.14 0.02 40 / 0.62);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.riders b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.riders span:last-child {
+  font-family: var(--f-head);
+  color: oklch(0.93 0.04 88 / 0.85);
+}
+
+.riders__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: oklch(0.68 0.2 28);
+  box-shadow: 0 0 0 0 oklch(0.68 0.2 28 / 0.6);
+  animation: beat 2.4s ease-out infinite;
+}
+
+@keyframes beat {
+  0% { box-shadow: 0 0 0 0 oklch(0.68 0.2 28 / 0.55); }
+  70%, 100% { box-shadow: 0 0 0 8px oklch(0.68 0.2 28 / 0); }
+}
+
+.lang {
+  position: relative;
+}
+
+.lang__btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 9px 0 12px;
+  border-radius: 20px;
+  background: var(--cream);
+  color: var(--red);
+  transition: background-color 0.2s ease;
+}
+
+.lang__glyph {
+  font-family: var(--f-head);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.lang__btn svg {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-2);
+}
+
+.lang__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 10;
+  min-width: 168px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 14px 40px oklch(0.1 0.02 40 / 0.45);
+  transform-origin: top right;
+  animation: drop 0.2s var(--ease);
+}
+
+@keyframes drop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+}
+
+.lang__menu button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 9px;
+  text-align: left;
+}
+
+.lang__menu button span:first-child {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.lang__menu button span:last-child {
+  font-size: 0.78rem;
+  color: var(--ink-2);
+}
+
+.lang__menu [aria-checked="true"] {
+  background: var(--red);
+  color: var(--cream);
+}
+
+.lang__menu [aria-checked="true"] span:last-child {
+  color: oklch(0.93 0.04 88 / 0.8);
+}

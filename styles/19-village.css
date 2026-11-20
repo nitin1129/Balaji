@@ -1,0 +1,43 @@
+/* ---------- the roadside village: plants, animals, cart, shrine, temple ---------- */
+.s-mid .leaf { fill: var(--lit); }
+.s-mid .culm { fill: none; stroke: color-mix(in oklch, oklch(0.62 0.1 120), var(--mid) var(--dim)); stroke-width: 2.2; stroke-linecap: round; }
+.s-mid .cow { fill: color-mix(in oklch, oklch(0.93 0.012 80), var(--mid) var(--dim)); }
+.s-mid .cow .legs { fill: none; stroke: color-mix(in oklch, oklch(0.85 0.015 80), var(--mid) var(--dim)); stroke-width: 1.8; stroke-linecap: round; }
+.s-mid .cart-bed { fill: none; stroke: color-mix(in oklch, oklch(0.45 0.06 50), var(--mid) var(--dim)); stroke-width: 2.6; stroke-linecap: round; }
+.s-mid .cart-side { fill: none; stroke: color-mix(in oklch, oklch(0.5 0.06 55), var(--mid) var(--dim)); stroke-width: 1.4; }
+.s-mid .cart-wheel { fill: none; stroke: color-mix(in oklch, oklch(0.38 0.05 50), var(--mid) var(--dim)); stroke-width: 2.4; }
+.s-mid .cart-spoke { fill: none; stroke: color-mix(in oklch, oklch(0.42 0.05 50), var(--mid) var(--dim)); stroke-width: 1.2; }
+.s-mid .bushg { fill: color-mix(in oklch, oklch(0.5 0.1 140), var(--mid) var(--dim)); }
+.s-mid .mari { fill: color-mix(in oklch, oklch(0.75 0.17 60), var(--mid) calc(var(--dim) * 0.7)); }
+.s-mid .niche { fill: color-mix(in oklch, oklch(0.55 0.15 40), var(--mid) var(--dim)); }
+.s-mid .wall-band { fill: none; stroke: color-mix(in oklch, oklch(0.6 0.15 30), var(--mid) var(--dim)); stroke-width: 1.4; }
+.s-mid .tier-line { fill: none; stroke: color-mix(in oklch, oklch(0.6 0.08 50), var(--mid) var(--dim)); stroke-width: 1; }
+.s-mid .kalasam { fill: color-mix(in oklch, oklch(0.8 0.14 85), var(--mid) calc(var(--dim) * 0.6)); }
+.s-mid .lampglow { fill: oklch(0.9 0.13 85); opacity: calc(0.35 + var(--lamp, 0) * 0.65); }
+.s-mid .hay { fill: color-mix(in oklch, oklch(0.75 0.1 85), var(--mid) var(--dim)); }
+
+/* ---------- the village houses, in detail ---------- */
+.s-mid .plinth { fill: color-mix(in oklch, oklch(0.55 0.03 60), var(--mid) var(--dim)); }
+.s-mid .parapet-dots { fill: none; stroke: color-mix(in oklch, oklch(0.6 0.04 60), var(--mid) var(--dim)); stroke-width: 1; }
+.s-mid .tank { fill: color-mix(in oklch, oklch(0.22 0.01 250), var(--mid) calc(var(--dim) * 0.5)); }
+.s-mid .tank-ring { fill: none; stroke: oklch(0.35 0.01 250); stroke-width: 0.8; }
+.s-mid .dish { fill: none; stroke: color-mix(in oklch, oklch(0.6 0.01 250), var(--mid) var(--dim)); stroke-width: 1; }
+.s-mid .dish-face { fill: color-mix(in oklch, oklch(0.88 0.01 250), var(--mid) var(--dim)); }
+.s-mid .tiles { fill: none; stroke: color-mix(in oklch, oklch(0.4 0.1 35), var(--mid) var(--dim)); stroke-width: 0.9; }
+.s-mid .eave { fill: none; stroke: color-mix(in oklch, oklch(0.32 0.08 35), var(--mid) var(--dim)); stroke-width: 1.6; }
+.s-mid .awning { fill: color-mix(in oklch, oklch(0.5 0.11 35), var(--mid) var(--dim)); }
+.s-mid .pillar { fill: none; stroke: color-mix(in oklch, oklch(0.94 0.02 90), var(--mid) var(--dim)); stroke-width: 1.8; }
+.s-mid .door-frame { fill: color-mix(in oklch, oklch(0.75 0.05 70), var(--mid) var(--dim)); }
+.s-mid .door-line { fill: none; stroke: color-mix(in oklch, oklch(0.3 0.05 40), var(--mid) var(--dim)); stroke-width: 0.8; }
+.s-mid .step { fill: color-mix(in oklch, oklch(0.7 0.02 70), var(--mid) var(--dim)); }
+.s-mid .grill { fill: none; stroke: color-mix(in oklch, oklch(0.3 0.02 60), var(--mid) var(--dim)); stroke-width: 0.8; }
+.s-mid .sill { fill: color-mix(in oklch, oklch(0.9 0.02 90), var(--mid) var(--dim)); }
+.s-mid .tulsi { fill: color-mix(in oklch, oklch(0.6 0.12 40), var(--mid) var(--dim)); }
+.s-mid .tulsi-leaf { fill: var(--lit); }
+.s-mid .line { fill: none; stroke: color-mix(in oklch, oklch(0.4 0.02 60), var(--mid) var(--dim)); stroke-width: 0.7; }
+.s-mid .kolam { fill: none; stroke: color-mix(in oklch, oklch(0.97 0.01 90), var(--mid) calc(var(--dim) * 0.6)); stroke-width: 1.2; stroke-dasharray: 1.5 1.5; }
+
+/* the near hills: small trees on the slopes, tiny distant hamlets */
+.hill-trees { fill: color-mix(in oklch, var(--far), oklch(0.2 0.04 150) 30%); opacity: 0.55; }
+.hamlet .hw { fill: color-mix(in oklch, oklch(0.92 0.02 90), var(--far) 55%); }
+.hamlet .hr { fill: color-mix(in oklch, oklch(0.5 0.1 35), var(--far) 55%); }

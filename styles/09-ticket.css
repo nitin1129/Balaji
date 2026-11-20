@@ -1,0 +1,126 @@
+/* ---------- the ticket ---------- */
+
+.ticket {
+  width: min(100vw - 24px, 400px);
+  max-height: calc(100dvh - 24px);
+  padding: 18px 16px 16px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 20px;
+  background: var(--night);
+  color: var(--cream);
+  text-align: center;
+}
+
+.ticket::backdrop {
+  background: oklch(0.08 0.02 40 / 0.72);
+}
+
+.ticket[open] {
+  display: grid;
+  gap: 14px;
+  animation: rise 0.28s var(--ease);
+}
+
+.ticket__lead {
+  padding: 0 34px;
+  font-weight: 600;
+}
+
+.ticket__paper {
+  justify-self: center;
+  width: min(100%, 300px);
+  height: auto;
+  filter: drop-shadow(0 12px 22px oklch(0.05 0.02 40 / 0.6));
+}
+
+.ticket__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ticket__actions[hidden] {
+  display: none;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.btn--wa {
+  background: var(--wa);
+  color: oklch(0.2 0.04 150);
+}
+
+.btn--quiet {
+  background: transparent;
+  color: var(--cream);
+  box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.3);
+}
+
+.btn--board {
+  min-width: 200px;
+  background: var(--red);
+  color: var(--cream);
+}
+
+.ticket__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: oklch(0.93 0.04 88 / 0.8);
+}
+
+.ticket__close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.toast {
+  position: fixed;
+  z-index: 9;
+  left: 50%;
+  bottom: calc(var(--bar-h) + 56px + env(safe-area-inset-bottom));
+  translate: -50%;
+  max-width: calc(100vw - 32px);
+  padding: 9px 16px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 0.9rem;
+  box-shadow: 0 8px 24px oklch(0.08 0.02 40 / 0.4);
+  animation: rise 0.2s var(--ease);
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .deck__btn:hover { background: var(--cream-2); }
+  .deck__play:hover { background: var(--red-deep); }
+  .chip:hover { background: var(--cream-3); }
+  .chip--ticket:hover { background: var(--cream); }
+  .listen__link:hover { background: oklch(0.14 0.02 40 / 0.85); }
+  .lang__btn:hover { background: var(--board); }
+  .lang__menu button:not([aria-checked="true"]):hover,
+  .list button:hover { background: oklch(0.86 0.05 82 / 0.6); }
+  .tabs button:not([aria-selected="true"]):hover { color: var(--ink); }
+  .wa:hover { transform: translateY(-2px); }
+}

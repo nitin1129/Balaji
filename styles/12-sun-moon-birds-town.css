@@ -1,0 +1,90 @@
+/* ---------- sun and moon ---------- */
+/* the sun: a bright core, a soft rim, and a wide bloom that fades out with no hard edge */
+.sun {
+  left: var(--sun-x, 80%);
+  top: calc(var(--sky-h) * var(--sun-y, 0.2));
+  width: calc(var(--sun-size) * 3.2);
+  aspect-ratio: 1;
+  opacity: calc(var(--sun-on, 1) * (1 - var(--oc, 0) * 0.85));
+  background: radial-gradient(circle closest-side,
+    oklch(0.995 0.02 95) 0 22%,
+    var(--sun) 30.5%,
+    color-mix(in oklch, var(--sun-glow), transparent 10%) 32%,
+    color-mix(in oklch, var(--sun-glow), transparent 65%) 55%,
+    transparent 100%);
+  box-shadow: none;
+}
+
+.sun::after {
+  content: "";
+  position: absolute;
+  inset: -120%;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, color-mix(in oklch, var(--sun-glow), transparent 55%), transparent);
+}
+
+.moon {
+  left: var(--moon-x, 70%);
+  top: calc(var(--sky-h) * var(--moon-y, 0.3));
+  width: clamp(36px, 3.8vw, 58px);
+  opacity: calc(var(--moon-on, 0) * (1 - var(--oc, 0) * 0.85));
+  background: none;
+  box-shadow: none;
+}
+
+.moon svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 10px oklch(0.92 0.04 95 / 0.55)) drop-shadow(0 0 40px oklch(0.8 0.05 260 / 0.45)); }
+.moon__dark { fill: oklch(0.32 0.03 268 / 0.55); }
+.moon__lit { fill: oklch(0.95 0.025 95); }
+.moon__maria { fill: oklch(0.78 0.02 90 / 0.5); }
+.moon__craters { fill: none; stroke: oklch(0.8 0.02 90 / 0.7); stroke-width: 1.2; }
+
+/* ---------- shooting stars ---------- */
+.meteors { position: absolute; inset: 0; }
+.meteor {
+  position: absolute;
+  height: 1.6px;
+  opacity: 0;
+  transform-origin: 0 50%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, oklch(0.99 0.02 95), oklch(0.95 0.04 250 / 0.5) 30%, transparent);
+  filter: drop-shadow(0 0 3px oklch(0.95 0.05 250));
+}
+
+/* ---------- black kites soaring ---------- */
+.flock { position: absolute; inset: 0; pointer-events: none; }
+.kite {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
+  visibility: hidden;
+  will-change: transform;
+}
+.kite svg { display: block; width: 100%; height: auto; fill: oklch(0.27 0.035 45 / 0.88); overflow: visible; }
+:root[data-time="day"] .kite svg { fill: oklch(0.3 0.03 50 / 0.8); }
+
+/* ---------- the night town ---------- */
+.s-mid .sign-ink { fill: none; stroke: oklch(0.97 0.02 90 / 0.85); stroke-width: 2; }
+.s-mid .shopglow { fill: var(--win); }
+.s-mid .tube { fill: oklch(0.98 0.02 200); }
+.s-mid .shutter { fill: color-mix(in oklch, oklch(0.6 0.02 240), var(--mid) 50%); }
+.s-mid .fairy-wire { fill: none; stroke: var(--mid); stroke-width: 0.8; }
+.s-mid .fb0 { fill: oklch(0.85 0.17 85); }
+.s-mid .fb1 { fill: oklch(0.7 0.2 25); }
+.s-mid .fb2 { fill: oklch(0.78 0.15 150); }
+.s-mid .canopy { fill: oklch(0.9 0.02 90); }
+.s-mid .canopy-band { fill: oklch(0.6 0.2 28); }
+.s-mid .pumplight { fill: oklch(0.95 0.08 95 / 0.22); }
+.s-mid .post { fill: oklch(0.75 0.02 90); }
+.s-mid .pumpbox { fill: oklch(0.6 0.15 28); }
+:root:is([data-time="night"], [data-time="dusk"]) .s-mid :is(.fb0, .fb1, .fb2) { animation: bulbs 1.6s steps(1) infinite; }
+.s-mid .fb1 { animation-delay: -0.53s !important; }
+.s-mid .fb2 { animation-delay: -1.06s !important; }
+@keyframes bulbs { 50% { opacity: 0.35; } }
+.s-fields-n { fill: var(--f1); }
+.s-town .tl1 { fill: oklch(0.88 0.13 85); }
+.s-town .tl2 { fill: oklch(0.95 0.03 230); }
+.tower { fill: none; stroke: var(--mid-2); stroke-width: 1.2; }
+.beacon { fill: oklch(0.62 0.24 27); animation: beacon 2.4s steps(1) infinite; }
+@keyframes beacon { 50% { opacity: 0.15; } }
+@media (prefers-reduced-motion: reduce) { .beacon, .s-mid :is(.fb0, .fb1, .fb2) { animation: none !important; } }

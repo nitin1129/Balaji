@@ -1,0 +1,42 @@
+/* ---------- the bus, finer craft: steel wheels, chrome, chassis, painted flourishes ---------- */
+
+/* steel wheels: tyre sidewall, red rim with vent holes, lug nuts, chrome hubcap */
+.sidewall { fill: none; stroke: oklch(0.3 0.01 40); stroke-width: 2.5; opacity: 0.85; }
+.rim { fill: oklch(0.52 0.19 27); }
+.rim-edge { fill: none; stroke: oklch(0.36 0.12 27); stroke-width: 1.6; }
+.rim-ring { fill: none; stroke: oklch(0.93 0.04 88); stroke-width: 2.2; }
+.vent { fill: oklch(0.15 0.01 40); }
+.bolt { fill: oklch(0.86 0.02 85); }
+.hub { fill: oklch(0.34 0.02 50); }
+
+/* underneath, between the wheels */
+.chassis .frame { fill: oklch(0.19 0.01 40); }
+.chassis .tank-band { fill: none; stroke: oklch(0.22 0.01 40); stroke-width: 2; }
+.chassis .battery { fill: oklch(0.27 0.02 40); }
+
+/* chrome and light on the body */
+.bus__rail-shadow { fill: none; stroke: oklch(0.3 0.03 50 / 0.3); stroke-width: 1.2; }
+.bus__sheen { fill: none; stroke: oklch(1 0.01 90 / 0.45); stroke-width: 3; stroke-linecap: round; }
+.bus__pin2 { fill: none; stroke: oklch(0.96 0.03 90 / 0.9); stroke-width: 1.4; }
+.bus__flourish path { fill: none; stroke: oklch(0.84 0.13 85); stroke-width: 2.2; stroke-linecap: round; }
+.bus__sill { fill: none; stroke: oklch(1 0.01 90 / 0.7); stroke-width: 1.6; stroke-linecap: round; }
+
+/* after dark the chrome and gold catch less light */
+:root:is([data-time="dusk"], [data-time="night"]) :is(.bus__sheen, .bus__sill) { opacity: 0.35; }
+:root:is([data-time="dusk"], [data-time="night"]) .bus__flourish path { stroke: oklch(0.7 0.1 80); }
+
+/* truck-art arches across the window tops: red with a gold scalloped edge and three gold dots */
+.bus__valance .val { fill: oklch(0.5 0.19 27); }
+.bus__valance .val-edge { fill: none; stroke: oklch(0.84 0.13 85); stroke-width: 1.6; }
+.bus__valance .val-dot { fill: oklch(0.86 0.13 85); }
+
+/* the route number board at the front: cream with a red top, red number */
+.bus__route { fill: oklch(0.97 0.02 90); stroke: oklch(0.5 0.19 27); stroke-width: 1.6; }
+.bus__route-top { fill: oklch(0.5 0.19 27); }
+.bus__route-no { font-family: var(--f-ui); font-size: 17px; font-weight: 800; font-stretch: 75%; fill: oklch(0.45 0.18 27); letter-spacing: 0.02em; }
+
+/* the front: a sliver of windscreen at the very edge, and the flush headlamp */
+.bus__screen-edge { fill: color-mix(in oklch, var(--glass), oklch(0.15 0.02 240) 35%); }
+.bus__screen-glint { fill: none; stroke: oklch(1 0 0 / 0.35); stroke-width: 1; stroke-linecap: round; }
+.bus__lamp-ring { stroke: oklch(0.45 0.02 60); stroke-width: 0.8; }
+

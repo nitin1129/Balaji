@@ -1,0 +1,359 @@
+/* ---------- the music bar: cream, like the bus body, with its red stripe ---------- */
+
+.bar {
+  position: fixed;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: calc(30px + env(safe-area-inset-bottom));
+  padding: 0 10px;
+}
+
+.bar__body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "np deck"
+    "seek seek"
+    "tools tools";
+  align-items: center;
+  gap: 8px 12px;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 12px 14px 14px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 1px 0 oklch(1 0 0 / 0.5) inset, 0 18px 44px oklch(0.08 0.02 40 / 0.5);
+}
+
+/* the red skirt along the bottom, sweeping up at the end, as on the bus */
+.bar__body::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--red), var(--red)) left bottom / 100% 5px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100 C80 98 130 70 220 6 L220 30 C150 78 100 100 60 100Z' fill='%23b8262a'/%3E%3Cpath d='M70 100 C140 96 180 74 220 44 L220 54 C190 80 160 98 120 100Z' fill='%23b8262a' fill-opacity='.55'/%3E%3C/svg%3E") right bottom / 120px 70% no-repeat;
+  opacity: 0.95;
+}
+
+.bar__body > * {
+  position: relative;
+  z-index: 1;
+}
+
+.np {
+  grid-area: np;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.np__art {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 50% 50%, var(--cream) 0 9%, var(--red) 10% 38%, var(--red-deep) 39% 41%, var(--red) 42%);
+  box-shadow: 0 0 0 1px oklch(0.24 0.03 35 / 0.12);
+}
+
+.np__art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.35);            /* YouTube thumbnails carry black bars */
+}
+
+.np__art img:not([src]) {
+  display: none;
+}
+
+.np__live {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--red);
+  color: var(--cream);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[data-kind="radio"] .np__live {
+  display: block;
+}
+
+.np__text {
+  min-width: 0;
+}
+
+.np__title > span:last-child,
+.np__artist {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.np__title .eq {
+  flex: none;
+  display: none;
+  color: var(--red);
+}
+
+.is-playing .np__title .eq {
+  display: inline-flex;
+}
+
+.np__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 1.04rem;
+  font-weight: 700;
+  font-stretch: 86%;
+  line-height: 1.2;
+}
+
+.np__artist {
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+
+.deck {
+  grid-area: deck;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.deck__btn {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: var(--ink);
+  transition: background-color 0.15s ease, transform 0.15s var(--ease);
+}
+
+.deck__btn svg {
+  width: 21px;
+  height: 21px;
+  fill: currentColor;
+}
+
+.deck__play {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 4px;
+  border-radius: 50%;
+  background: var(--red);
+  color: var(--cream);
+  box-shadow: 0 1px 0 oklch(1 0 0 / 0.25) inset, 0 4px 12px oklch(0.52 0.19 27 / 0.35);
+  transition: background-color 0.15s ease, transform 0.15s var(--ease);
+}
+
+.deck__play svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+.deck__play .i-pause,
+.is-playing .deck__play .i-play {
+  display: none;
+}
+
+.is-playing .deck__play .i-pause {
+  display: block;
+}
+
+.deck__btn:active,
+.deck__play:active {
+  transform: scale(0.94);
+}
+
+.deck__btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* seek: a red line on cream, with a round red knob */
+.seek {
+  grid-area: seek;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.seek__time {
+  min-width: 2.6em;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.seek__time:last-child {
+  text-align: right;
+}
+
+.is-live .seek__time:first-child {
+  color: var(--red);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.range {
+  --val: 0%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 5px;
+  background: linear-gradient(to right, var(--red) var(--val), var(--cream-3) var(--val));
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 3px var(--cream), 0 1px 4px oklch(0.2 0.03 35 / 0.4);
+  transition: transform 0.15s var(--ease);
+}
+
+.range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+.range::-moz-range-track {
+  height: 5px;
+  border-radius: 5px;
+  background: var(--cream-3);
+}
+
+.range::-moz-range-progress {
+  height: 5px;
+  border-radius: 5px;
+  background: var(--red);
+}
+
+.range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--cream);
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.range:disabled {
+  cursor: default;
+}
+
+.range:disabled::-webkit-slider-thumb {
+  background: var(--cream-3);
+}
+
+.is-live #seek {
+  /* live radio has no position to seek to: the line is drawn as a dashed road instead */
+  pointer-events: none;
+}
+
+.is-live #seek::-webkit-slider-runnable-track {
+  background: repeating-linear-gradient(90deg, var(--cream-3) 0 10px, transparent 10px 16px);
+}
+
+.is-live #seek::-webkit-slider-thumb {
+  opacity: 0;
+}
+
+.tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vol {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  width: 128px;
+  color: var(--ink-2);
+}
+
+.vol svg {
+  width: 19px;
+  height: 19px;
+  fill: currentColor;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px 0 11px;
+  border-radius: 20px;
+  background: var(--cream-2);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.chip svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.chip[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.chip--ticket {
+  margin-left: auto;
+  background: var(--board);
+  color: var(--red);
+  box-shadow: inset 0 0 0 1.5px var(--red);
+}
+
+.chip--ticket svg {
+  fill: none;
+}

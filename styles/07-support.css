@@ -1,0 +1,59 @@
+/* ---------- support line ---------- */
+
+.support {
+  position: fixed;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: env(safe-area-inset-bottom);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  font-size: 0.8rem;
+  color: oklch(0.93 0.04 88 / 0.78);
+}
+
+.support a {
+  text-decoration: none;
+}
+
+.support a:hover {
+  color: var(--cream);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- WhatsApp help ---------- */
+
+.wa {
+  position: fixed;
+  z-index: 6;
+  right: 14px;
+  bottom: calc(var(--bar-h) + 44px + env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--wa);
+  color: #fff;
+  text-decoration: none;
+  box-shadow: 0 10px 26px oklch(0.1 0.02 40 / 0.45);
+  transition: transform 0.2s var(--ease);
+}
+
+.wa svg {
+  width: 28px;
+  height: 28px;
+  fill: currentColor;
+}
+
+.wa span {
+  display: none;
+}
+
+.wa:active {
+  transform: scale(0.95);
+}

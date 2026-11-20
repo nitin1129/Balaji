@@ -1,0 +1,54 @@
+/* ---------- the landscape as layered silhouettes (in the manner of Firewatch / Alto's Adventure) ----------
+   Each scenery layer is one flat colour that fades paler and bluer with distance, so the land reads as
+   calm depth instead of busy detail. Small accents keep their colour (saffron flags), and after dark the
+   windows, shop fronts and lamps glow warm against the dark shapes. */
+
+/* how much each layer melts into the sky's haze: far fields most, the roadside least */
+.l-plain { --sil: color-mix(in oklch, var(--mid-2) 52%, var(--sky-3)); }
+.l-mid   { --sil: color-mix(in oklch, var(--mid) 70%, var(--sky-3)); }
+.l-poles { --sil: color-mix(in oklch, var(--mid) 92%, var(--sky-3)); }
+
+/* everything in a layer takes that layer's single colour, inline wall colours included */
+.l-plain svg :is(rect, path, ellipse, circle),
+.l-mid svg :is(rect, path, ellipse, circle),
+.l-poles svg :is(.s-bush, .s-rtree, .s-rtree *, .s-mile, .s-mile *) {
+  fill: var(--sil) !important;
+}
+
+/* lines that are drawn, not filled, keep their stroke in the same colour */
+.l-mid svg :is(.culm, .roots, .frond, .mast, .legs, .dish, .fairy-wire, .cart-bed, .cart-side, .cart-wheel, .cart-spoke, .pillar),
+.l-plain svg :is(.frond, .ptank, .tower, .s-rows) {
+  fill: none !important;
+  stroke: var(--sil) !important;
+}
+
+/* the fussy small parts disappear into the silhouette */
+.l-mid svg :is(.tiles, .eave, .door-line, .grill, .kolam, .line, .parapet-dots, .tank-ring, .sill, .step, .door-frame,
+  .tier-line, .wall-band, .val-dot, .board-r, .sign-ink, .mari, .niche, .lit, .tulsi-leaf, .bushg),
+.l-plain svg :is(.s-rows, .smoke, .lit),
+.l-poles svg .lit { display: none; }
+
+/* the fields stay a soft band of colour, gently lighter than the trees in front */
+.l-plain svg .s-fields rect { fill: color-mix(in oklch, var(--f1) 55%, var(--sky-3)) !important; }
+
+/* accents: saffron flags keep their colour by day */
+.l-mid svg .flag { fill: color-mix(in oklch, oklch(0.72 0.17 55), var(--sil) 25%) !important; }
+
+/* windows: part of the silhouette by day, warm light after dark */
+.l-mid svg .win { fill: var(--sil) !important; }
+:root:is([data-time="dusk"], [data-time="night"], [data-time="early"]) .l-mid svg :is(.win, .shopglow) { fill: var(--win) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-mid svg :is(.tube) { fill: oklch(0.98 0.02 200) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-mid svg :is(.fb0) { fill: oklch(0.85 0.17 85) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-mid svg :is(.fb1) { fill: oklch(0.7 0.2 25) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-mid svg :is(.fb2) { fill: oklch(0.78 0.15 150) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-mid svg :is(.lampglow) { fill: oklch(0.9 0.13 85) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-mid svg .pumplight { fill: oklch(0.95 0.08 95 / 0.22) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-plain svg :is(.tl1) { fill: oklch(0.88 0.13 85) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-plain svg :is(.tl2) { fill: oklch(0.95 0.03 230) !important; }
+:root:is([data-time="dusk"], [data-time="night"]) .l-plain svg .beacon { fill: oklch(0.62 0.24 27) !important; }
+
+/* the roadside keeps its white-and-red tree bands and the milestone's yellow cap as small accents */
+.l-poles svg .s-rtree .band-w { fill: color-mix(in oklch, oklch(0.95 0.01 90), var(--sil) 30%) !important; }
+.l-poles svg .s-rtree .band-r { fill: color-mix(in oklch, oklch(0.55 0.18 28), var(--sil) 30%) !important; }
+.l-poles svg .s-mile path:first-child { fill: color-mix(in oklch, oklch(0.95 0.01 90), var(--sil) 35%) !important; }
+.l-poles svg .s-mile-cap { fill: color-mix(in oklch, oklch(0.83 0.15 92), var(--sil) 35%) !important; }

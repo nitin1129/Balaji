@@ -1,0 +1,433 @@
+/* ---------- the world outside: sky by the visitor's own time of day ----------
+   six phases: early (first light, sunrise), morning, day, evening (golden hour, sunset),
+   dusk (the blue hour), night. The sun and moon are placed by the real hour (scene.js). */
+
+:root,
+:root[data-time="day"] {
+  --sky-1: oklch(0.56 0.13 248);
+  --sky-2: oklch(0.74 0.1 232);
+  --sky-3: oklch(0.89 0.045 215);
+  --sun: oklch(0.99 0.03 95);
+  --sun-glow: oklch(0.98 0.06 95 / 0.5);
+  --sun-size: clamp(38px, 4.4vw, 64px);
+  --cloud: oklch(0.99 0.005 240);
+  --cloud-shade: oklch(0.86 0.02 250);
+  --far-3: oklch(0.83 0.035 232);
+  --far-2: oklch(0.76 0.045 228);
+  --far: oklch(0.68 0.055 210);
+  --haze: oklch(0.9 0.03 215 / 0.5);
+  --plain-2: oklch(0.6 0.08 150);
+  --f1: oklch(0.66 0.13 135);
+  --f2: oklch(0.72 0.12 118);
+  --f3: oklch(0.8 0.13 98);
+  --mid-2: oklch(0.55 0.09 150);
+  --mid: oklch(0.38 0.08 150);
+  --lit: oklch(0.52 0.11 140);
+  --trunk: oklch(0.36 0.05 55);
+  --pole: oklch(0.32 0.03 60);
+  --verge: oklch(0.6 0.11 45);
+  --road: oklch(0.46 0.012 60);
+  --line: oklch(0.95 0.02 90);
+  --glass: oklch(0.34 0.045 228);
+  --rider: oklch(0.2 0.02 240 / 0.75);
+  --win: oklch(0.32 0.03 240);
+  --dim: 12%;
+  --stars: 0;
+  --beam: 0;
+  --lamp: 0;
+  --mist: 0;
+  --bus-tint: oklch(0.8 0.05 90);
+  --bus-tint-a: 0;
+  --head-shadow: oklch(0.1 0.02 40 / 0.18);
+}
+
+:root[data-time="early"] {
+  --sky-1: oklch(0.42 0.08 280);
+  --sky-2: oklch(0.67 0.1 345);
+  --sky-3: oklch(0.87 0.12 62);
+  --sun: oklch(0.94 0.13 68);
+  --sun-glow: oklch(0.86 0.15 55 / 0.85);
+  --sun-size: clamp(46px, 5.4vw, 80px);
+  --cloud: oklch(0.86 0.08 30);
+  --cloud-shade: oklch(0.6 0.08 330);
+  --far-3: oklch(0.74 0.06 340);
+  --far-2: oklch(0.64 0.06 320);
+  --far: oklch(0.54 0.055 300);
+  --haze: oklch(0.86 0.08 50 / 0.6);
+  --plain-2: oklch(0.44 0.05 270);
+  --f1: oklch(0.48 0.06 200);
+  --f2: oklch(0.52 0.06 185);
+  --f3: oklch(0.58 0.07 110);
+  --mid-2: oklch(0.42 0.05 250);
+  --mid: oklch(0.31 0.04 262);
+  --lit: oklch(0.5 0.08 30);
+  --trunk: oklch(0.27 0.03 270);
+  --pole: oklch(0.24 0.03 270);
+  --verge: oklch(0.48 0.08 35);
+  --road: oklch(0.4 0.02 300);
+  --line: oklch(0.88 0.03 90);
+  --glass: oklch(0.62 0.08 70);
+  --rider: oklch(0.25 0.05 60 / 0.85);
+  --win: oklch(0.84 0.13 85);
+  --dim: 50%;
+  --stars: 0.2;
+  --beam: 0.45;
+  --lamp: 0.5;
+  --mist: 0.8;
+  --bus-tint: oklch(0.7 0.08 340);
+  --bus-tint-a: 0.26;
+}
+
+:root[data-time="morning"] {
+  --sky-1: oklch(0.66 0.1 238);
+  --sky-2: oklch(0.82 0.065 215);
+  --sky-3: oklch(0.92 0.05 82);
+  --sun: oklch(0.98 0.07 92);
+  --sun-glow: oklch(0.96 0.09 85 / 0.55);
+  --cloud: oklch(0.985 0.015 80);
+  --cloud-shade: oklch(0.83 0.03 250);
+  --far-3: oklch(0.86 0.03 225);
+  --far-2: oklch(0.8 0.04 222);
+  --far: oklch(0.72 0.05 210);
+  --haze: oklch(0.92 0.035 80 / 0.6);
+  --plain-2: oklch(0.62 0.08 150);
+  --f1: oklch(0.68 0.13 138);
+  --f2: oklch(0.75 0.12 120);
+  --f3: oklch(0.83 0.13 98);
+  --mid-2: oklch(0.58 0.08 152);
+  --mid: oklch(0.4 0.07 150);
+  --lit: oklch(0.56 0.11 130);
+  --dim: 18%;
+  --mist: 0.35;
+}
+
+:root[data-time="evening"] {
+  --sky-1: oklch(0.52 0.1 262);
+  --sky-2: oklch(0.74 0.11 55);
+  --sky-3: oklch(0.86 0.13 72);
+  --sun: oklch(0.9 0.16 62);
+  --sun-glow: oklch(0.84 0.17 50 / 0.6);
+  --sun-size: clamp(48px, 5.6vw, 84px);
+  --cloud: oklch(0.88 0.09 55);
+  --cloud-shade: oklch(0.6 0.09 22);
+  --far-3: oklch(0.72 0.07 40);
+  --far-2: oklch(0.62 0.07 32);
+  --far: oklch(0.52 0.07 25);
+  --haze: oklch(0.86 0.11 65 / 0.6);
+  --plain-2: oklch(0.46 0.07 70);
+  --f1: oklch(0.52 0.1 100);
+  --f2: oklch(0.58 0.11 88);
+  --f3: oklch(0.68 0.13 78);
+  --mid-2: oklch(0.42 0.07 90);
+  --mid: oklch(0.29 0.06 60);
+  --lit: oklch(0.58 0.13 60);
+  --trunk: oklch(0.28 0.04 40);
+  --pole: oklch(0.24 0.03 50);
+  --verge: oklch(0.52 0.12 40);
+  --road: oklch(0.4 0.02 50);
+  --glass: oklch(0.42 0.06 55);
+  --dim: 38%;
+  --beam: 0.2;
+  --bus-tint: oklch(0.78 0.15 60);
+  --bus-tint-a: 0.22;
+}
+
+:root[data-time="dusk"] {
+  --sky-1: oklch(0.27 0.08 280);
+  --sky-2: oklch(0.47 0.1 318);
+  --sky-3: oklch(0.7 0.14 42);
+  --sun-glow: oklch(0.7 0.16 35 / 0.55);
+  --cloud: oklch(0.56 0.09 345);
+  --cloud-shade: oklch(0.36 0.06 290);
+  --far-3: oklch(0.46 0.08 320);
+  --far-2: oklch(0.38 0.07 305);
+  --far: oklch(0.3 0.06 295);
+  --haze: oklch(0.6 0.11 25 / 0.5);
+  --plain-2: oklch(0.25 0.04 285);
+  --f1: oklch(0.27 0.04 270);
+  --f2: oklch(0.29 0.04 260);
+  --f3: oklch(0.32 0.045 250);
+  --mid-2: oklch(0.23 0.04 280);
+  --mid: oklch(0.16 0.03 280);
+  --lit: oklch(0.26 0.05 300);
+  --trunk: oklch(0.15 0.03 280);
+  --pole: oklch(0.14 0.03 280);
+  --verge: oklch(0.32 0.05 30);
+  --road: oklch(0.27 0.02 290);
+  --line: oklch(0.82 0.04 90);
+  --glass: oklch(0.82 0.13 85);
+  --rider: oklch(0.25 0.05 60 / 0.85);
+  --win: oklch(0.86 0.14 85);
+  --dim: 72%;
+  --stars: 0.4;
+  --beam: 1;
+  --lamp: 1;
+  --bus-tint: oklch(0.4 0.09 295);
+  --bus-tint-a: 0.4;
+}
+
+:root[data-time="night"] {
+  --sky-1: oklch(0.14 0.045 272);
+  --sky-2: oklch(0.24 0.06 280);
+  --sky-3: oklch(0.34 0.06 268);
+  --sun-glow: oklch(0.6 0.05 260 / 0.25);
+  --cloud: oklch(0.38 0.045 272);
+  --cloud-shade: oklch(0.26 0.04 275);
+  --far-3: oklch(0.29 0.05 276);
+  --far-2: oklch(0.24 0.045 278);
+  --far: oklch(0.2 0.04 278);
+  --haze: oklch(0.36 0.05 268 / 0.4);
+  --plain-2: oklch(0.17 0.03 275);
+  --f1: oklch(0.18 0.03 270);
+  --f2: oklch(0.2 0.03 265);
+  --f3: oklch(0.21 0.035 255);
+  --mid-2: oklch(0.17 0.035 272);
+  --mid: oklch(0.12 0.03 265);
+  --lit: oklch(0.18 0.04 270);
+  --trunk: oklch(0.1 0.02 265);
+  --pole: oklch(0.1 0.02 260);
+  --verge: oklch(0.24 0.04 40);
+  --road: oklch(0.21 0.015 280);
+  --line: oklch(0.78 0.04 90);
+  --glass: oklch(0.82 0.13 85);
+  --rider: oklch(0.25 0.05 60 / 0.85);
+  --win: oklch(0.86 0.14 85);
+  --dim: 84%;
+  --stars: 1;
+  --beam: 1;
+  --lamp: 1;
+  --bus-tint: oklch(0.3 0.07 275);
+  --bus-tint-a: 0.5;
+}
+
+.scene {
+  --bar-b: calc(var(--bar-h) + 30px + env(safe-area-inset-bottom));
+  --road-h: clamp(96px, 17vh, 170px);
+  --ground: calc(var(--bar-b) + var(--road-h));
+  --sky-h: calc(100dvh - var(--ground));
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sky {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--sky-1), var(--sky-2) 52%, var(--sky-3) calc(100% - var(--ground) + 4px), var(--sky-3));
+}
+
+/* warmth on the horizon around a low sun */
+.glow {
+  position: absolute;
+  left: var(--glow-x, 50%);
+  top: calc(var(--sky-h) * 0.7);
+  width: 120vmax;
+  height: 70vmax;
+  translate: -50% -50%;
+  opacity: var(--glow-on, 0.3);
+  background: radial-gradient(closest-side, var(--sun-glow), transparent);
+}
+
+.sun,
+.moon {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+
+.sun {
+  left: var(--sun-x, 80%);
+  top: calc(var(--sky-h) * var(--sun-y, 0.2));
+  width: var(--sun-size);
+  opacity: var(--sun-on, 1);
+  background: var(--sun);
+  box-shadow: 0 0 0 14px var(--sun-glow), 0 0 90px 46px var(--sun-glow);
+}
+
+.moon {
+  left: var(--moon-x, 70%);
+  top: calc(var(--sky-h) * var(--moon-y, 0.3));
+  width: clamp(34px, 3.6vw, 54px);
+  opacity: var(--moon-on, 0);
+  background:
+    radial-gradient(circle at 34% 40%, oklch(0.84 0.02 90) 0 9%, transparent 10%),
+    radial-gradient(circle at 62% 64%, oklch(0.85 0.02 90) 0 13%, transparent 14%),
+    radial-gradient(circle at 66% 30%, oklch(0.86 0.02 90) 0 6%, transparent 7%),
+    oklch(0.95 0.02 95);
+  box-shadow: 0 0 34px 10px oklch(0.85 0.04 260 / 0.35), 0 0 120px 40px oklch(0.6 0.05 260 / 0.25);
+}
+
+.stars {
+  position: absolute;
+  inset: 0 0 35% 0;
+  opacity: var(--stars);
+  background-image:
+    radial-gradient(1.4px 1.4px at 12% 18%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 27% 8%, #fff 99%, transparent),
+    radial-gradient(1.6px 1.6px at 41% 26%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 58% 12%, #fff 99%, transparent),
+    radial-gradient(1.3px 1.3px at 66% 31%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 79% 6%, #fff 99%, transparent),
+    radial-gradient(1.4px 1.4px at 91% 22%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 5% 40%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 35% 45%, #fff 99%, transparent),
+    radial-gradient(1.2px 1.2px at 52% 38%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 19% 30%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 72% 48%, #fff 99%, transparent),
+    radial-gradient(1.2px 1.2px at 84% 36%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 47% 5%, #fff 99%, transparent);
+}
+
+.stars--b {
+  background-image:
+    radial-gradient(1px 1px at 8% 9%, #fff 99%, transparent),
+    radial-gradient(1.2px 1.2px at 23% 22%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 33% 14%, #fff 99%, transparent),
+    radial-gradient(1.5px 1.5px at 62% 21%, oklch(0.95 0.05 90) 99%, transparent),
+    radial-gradient(1px 1px at 76% 27%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 88% 12%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 96% 42%, #fff 99%, transparent),
+    radial-gradient(1.2px 1.2px at 15% 50%, #fff 99%, transparent),
+    radial-gradient(1px 1px at 55% 50%, #fff 99%, transparent);
+  animation: twinkle 3.8s ease-in-out infinite alternate;
+}
+
+@keyframes twinkle {
+  from { opacity: calc(var(--stars) * 0.25); }
+  to { opacity: var(--stars); }
+}
+
+
+.layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
+
+.track {
+  display: flex;
+  height: 100%;
+  will-change: transform;
+}
+
+.track > svg,
+.track > img {
+  flex: none;
+  display: block;
+}
+
+.l-clouds { top: 5vh; height: 30vh; visibility: hidden; }
+.l-far { bottom: calc(var(--ground) - 2px); height: clamp(90px, min(30vh, 32vw), 300px); }
+.l-plain { bottom: calc(var(--ground) + 2px); height: clamp(30px, min(8vh, 8vw), 84px); }
+.l-mid { bottom: calc(var(--ground) - 4px); height: clamp(56px, min(18vh, 16vw), 186px); }
+.l-poles { bottom: calc(var(--ground) - 2px); height: clamp(52px, min(15vh, 13vw), 150px); }
+
+/* the air between the viewer and the far hills */
+.l-far::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 30%, var(--haze));
+}
+
+/* early-morning mist lying low over the fields */
+.mist {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--ground) - 4px);
+  height: clamp(50px, 16vh, 170px);
+  opacity: var(--mist);
+  background: linear-gradient(180deg, transparent, var(--haze) 55%, var(--haze));
+  filter: blur(6px);
+}
+
+.s-cloud .cu { fill: var(--cloud); }
+.s-cloud .belly { fill: var(--cloud-shade); opacity: 0.55; }
+.s-cloud .cirrus { fill: none; stroke: var(--cloud); stroke-linecap: round; opacity: 0.45; }
+.s-far3 { fill: var(--far-3); }
+.s-far2 { fill: var(--far-2); }
+.s-far { fill: var(--far); }
+
+.s-plain2 { fill: var(--plain-2); }
+.s-fields .f1 { fill: var(--f1); }
+.s-fields .f2 { fill: var(--f2); }
+.s-fields .f3 { fill: var(--f3); }
+.s-rows { fill: none; stroke: var(--mid); stroke-width: 1; opacity: 0.18; }
+.s-plainprops { fill: var(--mid-2); stroke: var(--mid-2); }
+.s-plainprops .frond { fill: none; }
+.s-plainprops .kiln { fill: color-mix(in oklch, oklch(0.5 0.1 35), var(--mid) var(--dim)); stroke: none; }
+.s-plainprops .smoke { fill: var(--cloud-shade); stroke: none; opacity: 0.5; }
+.s-plainprops .ptank { fill: none; stroke-width: 2; }
+.s-plainprops .ptank-top { stroke: none; }
+.s-plainprops .hay { fill: color-mix(in oklch, oklch(0.75 0.1 85), var(--mid) var(--dim)); stroke: none; }
+
+.s-mid2 { fill: var(--mid-2); }
+.s-mid { fill: var(--mid); stroke: var(--mid); stroke-width: 0; }
+.s-mid .frond { fill: none; stroke-linecap: round; }
+.s-mid .roots { fill: none; stroke-width: 1.2; opacity: 0.8; }
+.s-mid .tk, .s-rtree .tk { fill: var(--trunk); }
+.s-mid .lit, .s-rtree .lit { fill: var(--lit); opacity: 0.3; filter: blur(1.5px); }
+.s-mid .nut { fill: var(--trunk); }
+.s-mid .roof { fill: color-mix(in oklch, oklch(0.5 0.12 35), var(--mid) var(--dim)); }
+.s-mid .parapet { fill: color-mix(in oklch, oklch(0.9 0.02 90), var(--mid) var(--dim)); }
+.s-mid .tank { fill: color-mix(in oklch, oklch(0.3 0.03 240), var(--mid) var(--dim)); }
+.s-mid .tin { fill: color-mix(in oklch, oklch(0.7 0.02 240), var(--mid) var(--dim)); }
+.s-mid .board-y { fill: color-mix(in oklch, oklch(0.85 0.15 95), var(--mid) calc(var(--dim) * 0.7)); }
+.s-mid .board-r { fill: none; stroke: oklch(0.52 0.19 27); stroke-width: 2.4; }
+.s-mid .door { fill: color-mix(in oklch, oklch(0.42 0.08 40), var(--mid) var(--dim)); }
+.s-mid .win { fill: var(--win); }
+.s-mid .dome { fill: color-mix(in oklch, oklch(0.75 0.13 80), var(--mid) var(--dim)); }
+.s-mid .mast { fill: none; stroke-width: 1.2; }
+.s-mid .flag { fill: oklch(0.7 0.18 50); }
+
+.s-bush { fill: var(--mid); }
+.s-grass { fill: none; stroke: var(--mid); stroke-width: 1.4; stroke-linecap: round; }
+.s-rtree { fill: var(--mid); }
+.s-rtree .band-w { fill: color-mix(in oklch, oklch(0.96 0.01 90), var(--mid) calc(var(--dim) * 0.6)); }
+.s-rtree .band-r { fill: color-mix(in oklch, oklch(0.55 0.18 28), var(--mid) calc(var(--dim) * 0.6)); }
+.s-pole { fill: var(--pole); }
+.s-ins { fill: oklch(0.85 0.02 90 / 0.8); }
+.s-wire { fill: none; stroke: var(--pole); stroke-width: 1.2; opacity: 0.7; }
+.s-light .s-arm { fill: none; stroke: var(--pole); stroke-width: 2; }
+.s-light .s-head { fill: var(--pole); }
+.s-light .s-pool { fill: oklch(0.95 0.12 90); opacity: var(--lamp); filter: blur(3px); }
+.s-light .s-cone { fill: oklch(0.92 0.12 85 / 0.16); opacity: var(--lamp); }
+.s-mile { fill: color-mix(in oklch, oklch(0.96 0.01 90), var(--mid) calc(var(--dim) * 0.6)); }
+.s-mile-cap { fill: color-mix(in oklch, oklch(0.83 0.15 92), var(--mid) calc(var(--dim) * 0.6)); }
+.s-mile-ink { fill: none; stroke: oklch(0.25 0.02 60 / 0.7); stroke-width: 2.2; }
+
+/* the road: red-earth verge, painted kerb stones, tarmac, and a centre line that rushes past */
+.l-road {
+  bottom: 0;
+  height: var(--ground);
+  background:
+    linear-gradient(180deg, var(--verge) 0 10px, oklch(0.2 0.02 40 / 0.2) 10px 12px, transparent 12px),
+    linear-gradient(180deg, oklch(1 0 0 / 0.04), oklch(0 0 0 / 0.12)),
+    var(--road);
+}
+
+.l-road .track {
+  position: absolute;
+  inset: 8px auto 0 0;
+  width: calc(100% + 480px);
+  height: auto;
+  background:
+    /* kerb stones, black and yellow, along the far edge */
+    repeating-linear-gradient(90deg, oklch(0.84 0.15 92) 0 30px, oklch(0.22 0.01 60) 30px 60px) 0 0 / 100% 7px no-repeat,
+    /* the centre line */
+    repeating-linear-gradient(90deg, var(--line) 0 110px, transparent 110px 240px) 0 calc(var(--road-h) * 0.58) / 100% 5px no-repeat,
+    /* the edge line on the near side */
+    linear-gradient(var(--line), var(--line)) 0 calc(var(--road-h) * 0.92) / 100% 3px no-repeat,
+    /* tyre-worn strips in the tarmac */
+    linear-gradient(oklch(0 0 0 / 0.08), oklch(0 0 0 / 0.08)) 0 calc(var(--road-h) * 0.3) / 100% 6px no-repeat,
+    linear-gradient(oklch(0 0 0 / 0.08), oklch(0 0 0 / 0.08)) 0 calc(var(--road-h) * 0.78) / 100% 6px no-repeat;
+  opacity: 0.92;
+}
+
+:root[data-time="dusk"] .l-road .track,
+:root[data-time="night"] .l-road .track { opacity: 0.7; }

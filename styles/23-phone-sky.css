@@ -1,0 +1,15 @@
+/* ---------- phones: where the sun and moon travel (loaded last, after the sun and moon styles) ---------- */
+
+@media (max-width: 759px) {
+  /* on a phone the headline fills the middle of the sky, so the sun and moon travel in the open band
+     between the top bar and the headline: high at noon or midnight, lower towards sunrise and sunset.
+     Across, they keep clear of the WhatsApp button at the top right. */
+  .sun { top: calc(100px + (var(--sun-y, 0.2) - 0.1) * 80px); left: calc(6% + var(--sun-x, 50%) * 0.76); }
+  .moon { top: calc(100px + (var(--moon-y, 0.3) - 0.16) * 80px); left: calc(6% + var(--moon-x, 50%) * 0.76); }
+}
+
+/* short phones: the band is narrower, so a smaller, flatter path */
+@media (max-width: 759px) and (max-height: 760px) {
+  .sun { top: calc(94px + (var(--sun-y, 0.2) - 0.1) * 18px); width: calc(var(--sun-size) * 2.6); }
+  .moon { top: calc(96px + (var(--moon-y, 0.3) - 0.16) * 14px); width: 38px; }
+}

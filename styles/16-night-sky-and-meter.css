@@ -1,0 +1,116 @@
+/* ================= round 4: sky, sun, moon, stars, weather clouds, speed meter ================= */
+
+/* the night: deep starry blue, after the reference */
+:root[data-time="night"] {
+  --sky-1: oklch(0.17 0.075 268);
+  --sky-2: oklch(0.28 0.1 263);
+  --sky-3: oklch(0.4 0.1 252);
+  --sun-glow: oklch(0.7 0.08 250 / 0.3);
+  --cloud: oklch(0.34 0.07 262);
+  --cloud-shade: oklch(0.24 0.06 265);
+  --far-3: oklch(0.31 0.08 262);
+  --far-2: oklch(0.25 0.07 264);
+  --far: oklch(0.2 0.06 266);
+  --haze: oklch(0.4 0.09 255 / 0.45);
+  --plain-2: oklch(0.17 0.045 268);
+  --f1: oklch(0.17 0.04 265);
+  --mid-2: oklch(0.16 0.045 268);
+  --mid: oklch(0.12 0.04 268);
+  --road: oklch(0.2 0.025 270);
+}
+
+/* stars live on canvases now (scene.js); they show by night, faintly at dusk and first light */
+.starfield {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: var(--stars);
+  transition: opacity 1.5s ease;
+}
+:root:is([data-weather="overcast"], [data-weather="rain"], [data-weather="storm"], [data-weather="snow"], [data-weather="fog"], [data-weather="drizzle"]) .starfield { opacity: 0; }
+:root[data-weather="cloudy"] .starfield { opacity: calc(var(--stars) * 0.5); }
+
+/* the sun: a bright core darkening a little to its rim, a crisp edge, a soft bloom.
+   Near the horizon it swells and warms, and a band of light spreads along the hills. */
+.sun {
+  width: calc(var(--sun-size) * 3.2 * (1 + var(--sun-low, 0) * 0.3));
+  background: radial-gradient(circle closest-side,
+    oklch(1 0.015 95) 0 12%,
+    color-mix(in oklch, var(--sun), oklch(1 0.02 95) 55%) 20%,
+    var(--sun) 29.4%,
+    color-mix(in oklch, var(--sun-glow), transparent 5%) 30.6%,
+    color-mix(in oklch, var(--sun-glow), transparent 60%) 48%,
+    color-mix(in oklch, var(--sun-glow), transparent 88%) 72%,
+    transparent 100%);
+}
+.sun::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 900%;
+  height: 60%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  opacity: calc(var(--sun-low, 0) * var(--sun-low, 0));
+  background: radial-gradient(closest-side, color-mix(in oklch, var(--sun-glow), transparent 30%), transparent);
+}
+:root[data-time="evening"] { --sun: oklch(0.86 0.16 58); }
+:root[data-time="early"] { --sun: oklch(0.9 0.13 66); }
+
+/* the moon: always full, large and luminous, with a wide soft halo */
+.moon {
+  width: clamp(48px, 4.8vw, 78px);
+}
+.moon::before {
+  content: "";
+  position: absolute;
+  inset: -260%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, oklch(0.9 0.04 250 / 0.28), oklch(0.75 0.06 255 / 0.1) 45%, transparent);
+  pointer-events: none;
+}
+.moon svg { position: relative; filter: drop-shadow(0 0 6px oklch(0.97 0.03 95 / 0.8)) drop-shadow(0 0 26px oklch(0.88 0.05 250 / 0.55)); }
+.moon__lit { fill: url(#moongrad); }
+.moon__maria { fill: oklch(0.8 0.015 250 / 0.42); }
+.moon__craters { stroke: oklch(0.82 0.015 250 / 0.55); }
+
+/* weather clouds: big banks and, when it is properly grey, a full deck across the top */
+:root { --wc: 0; --wcl: 92%; --deck: 0; }
+:root[data-weather="cloudy"] { --wc: 0.92; --wcl: 92%; --deck: 0; --oc: 0.32; }
+:root[data-weather="overcast"] { --wc: 1; --wcl: 68%; --deck: 0.9; }
+:root[data-weather="fog"] { --wc: 0.55; --wcl: 82%; --deck: 0.6; }
+:root[data-weather="drizzle"] { --wc: 1; --wcl: 60%; --deck: 0.85; --oc: 0.6; }
+:root[data-weather="rain"] { --wc: 1; --wcl: 48%; --deck: 1; }
+:root[data-weather="storm"] { --wc: 1; --wcl: 32%; --deck: 1; }
+:root[data-weather="snow"] { --wc: 1; --wcl: 80%; --deck: 0.85; }
+
+.l-wclouds {
+  top: 0;
+  height: clamp(220px, 58vh, 620px);
+  opacity: var(--wc);
+  transition: opacity 1.6s ease;
+  --wcloud: color-mix(in oklch, var(--cloud) var(--wcl), oklch(0.52 0.012 250));
+  --wcloud-shade: color-mix(in oklch, var(--cloud-shade) var(--wcl), oklch(0.4 0.014 250));
+}
+.s-wcloud .wc { fill: var(--wcloud); }
+.s-wcloud .wc-belly { fill: var(--wcloud-shade); opacity: 0.75; }
+.l-wclouds .wc-deck { fill: var(--wcloud-shade); opacity: var(--deck); }
+.l-wclouds .track > svg { filter: blur(0.6px); }
+:root:is([data-weather="overcast"], [data-weather="rain"], [data-weather="storm"], [data-weather="drizzle"], [data-weather="snow"]) .l-clouds { opacity: 0.35; }
+
+/* the steering column and wheel, behind the driver's hands */
+.bus__column { stroke: oklch(0.2 0.02 50); stroke-width: 3.4; stroke-linecap: round; }
+.bus__steer { fill: none; stroke: oklch(0.18 0.02 50); stroke-width: 3.2; }
+
+/* REFERENCE ONLY: the speed meter in the Preview panel */
+.meter { position: relative; margin: 2px 0 4px; }
+.meter svg { display: block; width: 100%; height: auto; }
+.meter__arc { fill: none; stroke: oklch(0.45 0.02 260); stroke-width: 5; stroke-linecap: round; }
+.meter__tick { stroke: oklch(0.85 0.01 90); stroke-width: 1.4; }
+.meter text { fill: oklch(0.85 0.01 90); font: 600 7.5px var(--f-ui); text-anchor: middle; }
+.meter__needle { stroke: var(--red); stroke-width: 2.6; stroke-linecap: round; }
+.meter__hub { fill: oklch(0.95 0.01 90); }
+.meter__read { display: block; margin-top: -4px; text-align: center; font-weight: 700; font-size: 13px; }
+.meter__slide { width: 100%; margin: 4px 0 6px; accent-color: var(--red); }

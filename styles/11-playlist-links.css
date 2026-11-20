@@ -1,0 +1,70 @@
+/* ---------- playlist links under the headline ---------- */
+
+.listen {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.listen__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px 0 12px;
+  border-radius: 22px;
+  background: oklch(0.16 0.02 40 / 0.72);
+  color: var(--cream);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.2s ease, transform 0.2s var(--ease);
+}
+
+.listen__link svg {
+  width: 20px;
+  height: 20px;
+}
+
+#link-spotify svg { fill: oklch(0.74 0.19 150); }
+#link-ytmusic svg { fill: oklch(0.63 0.23 27); }
+
+.listen__link:active { transform: scale(0.97); }
+
+@media (hover: hover) {
+  .listen__link:hover { background: oklch(0.16 0.02 40 / 0.9); }
+}
+
+/* three little bars that dance while music plays */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.eq i {
+  width: 3px;
+  height: 30%;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.is-playing .eq i { animation: eq 0.9s ease-in-out infinite alternate; }
+.is-playing .eq i:nth-child(2) { animation-duration: 0.7s; animation-delay: -0.3s; }
+.is-playing .eq i:nth-child(3) { animation-duration: 1.1s; animation-delay: -0.5s; }
+
+@keyframes eq {
+  from { height: 25%; }
+  to { height: 100%; }
+}
+
+/* the parts of the bus outside the painted body (luggage, rack, ladder, wheels) darken with the light too */
+:root { --obj-b: 1; }
+:root[data-time="early"] { --obj-b: 0.74; }
+:root[data-time="evening"] { --obj-b: 0.9; }
+:root[data-time="dusk"] { --obj-b: 0.62; }
+:root[data-time="night"] { --obj-b: 0.5; }
+#bus .luggage, #bus .bus__rack, #bus .bus__rack-post, #bus .bus__ladder, #bus .bus__ladder-rung, #bus .bus__ladder-bracket, #bus .wheel, #bus .bus__mirror { filter: brightness(var(--obj-b)); }

@@ -1,0 +1,103 @@
+/* Bus Radio.
+   Colours and lettering are taken from an Indian line bus: cream body, red swoosh,
+   red hand-painted letters on a cream route board. */
+
+:root {
+  --cream: oklch(0.93 0.04 88);
+  --cream-2: oklch(0.86 0.05 82);
+  --cream-3: oklch(0.79 0.055 78);
+  --board: oklch(0.97 0.018 92);
+  --red: oklch(0.52 0.19 27);
+  --red-deep: oklch(0.42 0.16 26);
+  --ink: oklch(0.24 0.03 35);
+  --ink-2: oklch(0.46 0.04 45);
+  --night: oklch(0.16 0.02 40);
+  --wa: oklch(0.72 0.17 150);
+
+  --f-ui: "Anek Latin", "Segoe UI", system-ui, sans-serif;
+  --f-head: "Anek Devanagari", var(--f-ui);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --bar-h: 92px;
+  --gut: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+/* the headline follows the language's own script */
+:root[data-lang="hi"] { --f-head: "Anek Devanagari", var(--f-ui); }
+:root[data-lang="ta"] { --f-head: "Anek Tamil", var(--f-ui); }
+:root[data-lang="te"] { --f-head: "Anek Telugu", var(--f-ui); }
+:root[data-lang="ml"] { --f-head: "Anek Malayalam", var(--f-ui); }
+:root[data-lang="kn"] { --f-head: "Anek Kannada", var(--f-ui); }
+:root[data-lang="en"] { --f-head: "Anek Latin", var(--f-ui); }
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* never a sideways scroll, on any screen: anything wider than the window is clipped, not scrolled to */
+html {
+  -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
+}
+
+body {
+  min-height: 100dvh;
+  margin: 0;
+  overflow-x: clip;
+  background: var(--night);
+  color: var(--cream);
+  font-family: var(--f-ui);
+  font-stretch: 92%;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+p,
+h1,
+h2,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+svg {
+  flex: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

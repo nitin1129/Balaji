@@ -1,0 +1,115 @@
+/* ---------- small phones ---------- */
+
+@media (max-width: 380px) {
+  .riders span:last-child { display: none; }
+  .chip span { display: none; }
+  .chip { padding: 0 11px; }
+  .chip--ticket span { display: inline; }
+}
+
+/* phones: the hero sits a little lower in the sky, and WhatsApp moves up beside the language button */
+@media (max-width: 759px) {
+  /* the headline sits lower, closer to the middle of the sky, so there is no empty band above the bus */
+  .hero { padding-top: clamp(18px, 12vh, 110px); }
+  .headline { font-size: clamp(2.5rem, min(13vw, 10vh), 4.5rem); }
+  /* the bus runs nearly edge to edge */
+  .bus { width: clamp(260px, min(100vw, (100dvh - var(--ground) - 300px) * 3), 760px); }
+  /* a smaller sweep of red at the end of the music bar, so it stays clear of the song length */
+  .bar__body::after { background-size: 100% 5px, 64px 36%; }
+  /* the top bar has to fit the narrowest phone: the passenger count keeps its number, drops its word */
+  .riders span:last-child { display: none; }
+  .riders { padding: 0 12px; }
+  /* no full-screen button on a phone: the page already fills it */
+  .fs-btn { display: none !important; }
+  .top__right { gap: 6px; }
+  /* WhatsApp sits up in the sky under the language button, clear of the bus and the road */
+  .wa { left: auto; right: 12px; top: calc(68px + env(safe-area-inset-top)); bottom: auto; width: 42px; height: 42px; }
+  .wa svg { width: 22px; height: 22px; }
+  /* the reference tools are for checking looks on a desktop; on a phone they only cover the bus */
+  .refline, .refpanel { display: none !important; }
+}
+
+/* short phones: a tighter hero so it stays clear of the bus */
+@media (max-width: 759px) and (max-height: 760px) {
+  .hero { gap: 8px; padding-top: 54px; }
+  .hero__sub { font-size: 0.82rem; }
+  .listen__link { height: 34px; font-size: 0.84rem; padding: 0 12px 0 9px; }
+  .listen__link svg { width: 17px; height: 17px; }
+  /* one line of headline and slimmer buttons, so the bus can stay big */
+  .headline { font-size: clamp(2rem, 10vw, 3rem); line-height: 1.05; }
+  .action { height: 38px; font-size: 0.86rem; }
+  .bus { width: clamp(260px, min(100vw, (100dvh - var(--ground) - 220px) * 3), 760px); }
+}
+
+/* ---------- tablets and up ---------- */
+
+@media (min-width: 760px) {
+  .vol { display: flex; }
+  .wa { right: 20px; }
+}
+
+/* ---------- desktop: everything on one line ---------- */
+
+@media (min-width: 1040px) {
+
+  .bar { padding: 0 24px; }
+
+  .bar__body {
+    grid-template-columns: minmax(200px, 1.1fr) auto minmax(220px, 1.5fr) auto;
+    grid-template-areas: "np deck seek tools";
+    gap: 18px;
+    min-height: 84px;
+    padding: 12px 22px 12px 12px;
+  }
+
+  .np__art { width: 60px; height: 60px; }
+
+  .deck {
+    align-self: stretch;
+    margin: -12px 0;
+    padding: 0 34px 0 30px;
+    background: var(--red);
+    color: var(--board);
+    clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
+  }
+
+  .deck__btn { color: var(--board); }
+  .deck__play { background: var(--board); color: var(--red); box-shadow: 0 2px 10px oklch(0.2 0.1 27 / 0.45); }
+  .deck__btn:hover { background: oklch(1 0 0 / 0.14); }
+  .deck__play:hover { background: #fff; }
+  .tools { gap: 10px; }
+  .chip--ticket { margin-left: 0; }
+  .bar__body::after { background-size: 100% 5px, 170px 100%; }
+  .wa { bottom: calc(var(--bar-h) + 44px + env(safe-area-inset-bottom)); }
+
+  .wa {
+    right: 24px;
+    width: auto;
+    height: 48px;
+    gap: 8px;
+    padding: 0 18px 0 14px;
+    border-radius: 26px;
+    grid-auto-flow: column;
+  }
+
+  .wa span {
+    display: inline;
+    font-weight: 700;
+  }
+
+  .sheet {
+    left: auto;
+    right: max(24px, calc((100vw - 1180px) / 2 + 24px));
+    width: 460px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
