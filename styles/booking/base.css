@@ -1,0 +1,99 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bk-paper);
+  color: var(--bk-ink);
+  font-family: 'Anek Latin', 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+.bk {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+.bk > main {
+  flex: 1;
+}
+
+/* the night band behind the header and hero: the sign-in panel's sky, with the red glow low left */
+.bk-night {
+  color: var(--bk-cream);
+  background:
+    radial-gradient(90% 120% at 0% 100%, oklch(0.36 0.12 27 / 0.55), transparent 65%),
+    radial-gradient(60% 80% at 100% 0%, oklch(0.3 0.05 260 / 0.35), transparent 70%),
+    var(--bk-night);
+}
+
+/* section headings: the radio's painted letters, in ink */
+.bk-h2 {
+  margin: 0;
+  color: var(--bk-ink);
+  font-size: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
+  font-weight: 800;
+  font-stretch: 78%;
+  line-height: 1.05;
+  letter-spacing: 0.002em;
+  text-wrap: balance;
+}
+
+/* one focus ring for the booking pages: red on paper, cream on night and on the red ticket */
+.bk a:focus-visible,
+.bk button:focus-visible {
+  outline: 2px solid var(--bk-red);
+  outline-offset: 2px;
+}
+
+.bk-night a:focus-visible,
+.bk-night button:focus-visible,
+.bk-ticket a:focus-visible,
+.bk-ticket button:focus-visible {
+  outline-color: var(--bk-cream-hi);
+}
+
+/* a quiet red button, for actions on paper */
+.bk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bk-red);
+  color: oklch(0.985 0.01 85);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms, scale 150ms var(--bk-ease);
+}
+
+.bk-btn:hover {
+  background: var(--bk-red-deep);
+}
+
+.bk-btn:active {
+  scale: 0.96;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bk *,
+  .bk *::before,
+  .bk *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

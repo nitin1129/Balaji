@@ -1,0 +1,405 @@
+/* The search card: From / swap / To, the date with Today and Tomorrow, Search, and the inline note.
+   Wide: one row (route, date, button) with the chips under the date. Narrow: one column. */
+
+.bk-search-slot {
+  position: relative;
+  z-index: 1;
+  margin-top: -88px;
+}
+
+.bk-search {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) auto;
+  grid-template-areas:
+    'route date go'
+    'note  chips .';
+  gap: 10px 12px;
+  margin: 0;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--bk-card);
+  box-shadow: var(--bk-lift);
+}
+
+.bk-search__route {
+  grid-area: route;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* side by side, To's icon and label move clear of the swap button over the inner edges */
+.bk-seg--to .bk-seg__icon {
+  inset-inline-start: 26px;
+}
+
+.bk-seg--to .bk-seg__label {
+  inset-inline-start: 60px;
+}
+
+.bk-seg--to .bk-seg__input {
+  padding-inline-start: 60px;
+}
+
+/* the date block hands its two parts to the card's grid */
+.bk-search__when {
+  display: contents;
+}
+
+.bk-seg--date {
+  grid-area: date;
+}
+
+.bk-chips {
+  grid-area: chips;
+}
+
+/* ---------- a field: icon, a small label on top, the value under it, all one tap area ---------- */
+
+.bk-seg {
+  position: relative;
+  min-width: 0;
+}
+
+.bk-seg__icon {
+  position: absolute;
+  inset-inline-start: 14px;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  translate: 0 -50%;
+  color: var(--bk-red);
+  pointer-events: none;
+}
+
+.bk-seg__label {
+  position: absolute;
+  inset-inline-start: 48px;
+  top: 10px;
+  color: var(--bk-ink-3);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.bk-seg__input {
+  display: block;
+  width: 100%;
+  height: 64px;
+  margin: 0;
+  padding: 24px 14px 6px 48px;
+  border: 1px solid var(--bk-line-strong);
+  border-radius: 12px;
+  background: var(--bk-card);
+  color: var(--bk-ink);
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color-scheme: light;
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms, background-color 150ms;
+}
+
+.bk-seg__input::placeholder {
+  color: var(--bk-ink-3);
+  font-weight: 400;
+}
+
+.bk-seg__input:hover {
+  border-color: oklch(0.6 0.03 55);
+}
+
+.bk-seg__input:focus {
+  border-color: var(--bk-red);
+  box-shadow: 0 0 0 3px var(--bk-focus);
+}
+
+.bk-seg__input[aria-invalid='true'] {
+  border-color: var(--bk-err);
+  background: var(--bk-err-bg);
+}
+
+/* leave room under the swap button, which sits over the inner edges */
+.bk-seg--from .bk-seg__input {
+  padding-inline-end: 30px;
+}
+
+.bk-seg--date .bk-seg__input::-webkit-calendar-picker-indicator {
+  padding: 6px;
+  border-radius: 6px;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.bk-seg--date .bk-seg__input::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+  background: oklch(0.24 0.03 35 / 0.06);
+}
+
+/* ---------- swap ---------- */
+
+.bk-swap {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  translate: -50% -50%;
+  border: 1px solid var(--bk-line-strong);
+  border-radius: 50%;
+  background: var(--bk-card);
+  color: var(--bk-red);
+  box-shadow: 0 2px 6px -2px oklch(0.3 0.03 40 / 0.25);
+  cursor: pointer;
+  transition: border-color 150ms, background-color 150ms, scale 150ms var(--bk-ease);
+}
+
+.bk-swap svg {
+  width: 22px;
+  height: 22px;
+  /* side by side, the arrows point left and right; each swap turns them half a turn */
+  rotate: calc(90deg + var(--turns, 0) * 180deg);
+  transition: rotate 360ms var(--bk-ease);
+}
+
+.bk-swap:hover {
+  border-color: var(--bk-red);
+  background: var(--bk-red-tint);
+}
+
+.bk-swap:active {
+  scale: 0.96;
+}
+
+/* ---------- date chips ---------- */
+
+.bk-chips {
+  display: flex;
+  align-self: start;
+  gap: 8px;
+}
+
+.bk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--bk-line-strong);
+  border-radius: 999px;
+  background: var(--bk-card);
+  color: var(--bk-ink);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms, color 150ms, scale 150ms var(--bk-ease);
+}
+
+.bk-chip__day {
+  color: var(--bk-ink-3);
+  font-weight: 500;
+}
+
+.bk-chip:hover {
+  border-color: oklch(0.6 0.03 55);
+}
+
+.bk-chip:active {
+  scale: 0.96;
+}
+
+.bk-chip[aria-pressed='true'] {
+  border-color: var(--bk-red);
+  background: var(--bk-red-tint);
+  color: var(--bk-red-deep);
+}
+
+.bk-chip[aria-pressed='true'] .bk-chip__day {
+  color: oklch(0.42 0.16 26 / 0.75);
+}
+
+/* ---------- search ---------- */
+
+.bk-go {
+  grid-area: go;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 64px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bk-red);
+  color: oklch(0.985 0.01 85);
+  box-shadow: 0 1px 0 oklch(1 0 0 / 0.15) inset, 0 1px 2px oklch(0.3 0.08 27 / 0.3);
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms, scale 150ms var(--bk-ease);
+}
+
+.bk-go svg {
+  width: 22px;
+  height: 22px;
+}
+
+.bk-go:hover {
+  background: var(--bk-red-deep);
+}
+
+.bk-go:active {
+  scale: 0.96;
+  background: var(--bk-red-press);
+}
+
+/* ---------- the note under the fields: "Search opens soon", or what to fix ---------- */
+
+.bk-search__note {
+  grid-area: note;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.bk-search__note:empty {
+  display: block;
+}
+
+.bk-search__note svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+}
+
+.bk-search__note--soon,
+.bk-search__note--error {
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.bk-search__note--soon {
+  background: var(--bk-board);
+  border-color: oklch(0.86 0.04 85);
+  color: var(--bk-ink-2);
+}
+
+.bk-search__note--soon strong {
+  color: var(--bk-ink);
+  font-weight: 700;
+}
+
+.bk-search__note--soon svg {
+  color: var(--bk-red);
+}
+
+.bk-search__note--error {
+  background: var(--bk-err-bg);
+  border-color: var(--bk-err-line);
+  color: var(--bk-err);
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bk-search__note--soon,
+  .bk-search__note--error {
+    animation: bk-note-in 260ms var(--bk-ease);
+  }
+}
+
+@keyframes bk-note-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+/* ---------- medium: route on its own row ---------- */
+
+@media (max-width: 1040px) {
+  .bk-search {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'route route'
+      'date  go'
+      'chips chips'
+      'note  note';
+  }
+}
+
+/* ---------- phones: one column, From over To with the swap at the right ---------- */
+
+@media (max-width: 640px) {
+  .bk-search-slot {
+    margin-top: -52px;
+  }
+
+  .bk-search {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'route'
+      'date'
+      'chips'
+      'go'
+      'note';
+    padding: 12px;
+    border-radius: 18px;
+  }
+
+  .bk-search__route {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .bk-seg--to .bk-seg__icon {
+    inset-inline-start: 14px;
+  }
+
+  .bk-seg--to .bk-seg__label {
+    inset-inline-start: 48px;
+  }
+
+  .bk-seg--to .bk-seg__input {
+    padding-inline-start: 48px;
+  }
+
+  .bk-swap {
+    left: auto;
+    inset-inline-end: 14px;
+    translate: 0 -50%;
+  }
+
+  .bk-swap svg {
+    rotate: calc(var(--turns, 0) * 180deg);
+  }
+
+  .bk-seg--from .bk-seg__input,
+  .bk-seg--to .bk-seg__input {
+    padding-inline-end: 66px;
+  }
+
+  .bk-go {
+    width: 100%;
+    height: 56px;
+  }
+
+  .bk-chip {
+    flex: 1;
+    justify-content: center;
+  }
+}

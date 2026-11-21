@@ -1,28 +1,11 @@
-/* A plain, neutral base until this section is designed. Nothing here reaches the radio. */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: #faf7f2;
-  color: #1f1a17;
-  font-family: 'Anek Latin', 'Segoe UI', system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
-  -webkit-text-size-adjust: 100%;
-}
-
-.placeholder {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 3rem 1rem;
-}
-
-.placeholder h1 {
-  margin: 0;
-  font-size: 2rem;
-  font-weight: 700;
-}
+/* The booking section (/book, /account, and the base under /login and /signup).
+   Imported only by the (booking) layout. Every class starts with `bk`, so nothing here reaches the
+   radio, the staff screens or the sign-in pages' own `auth-` classes. */
+@import './tokens.css';
+@import './base.css';
+@import './header.css';
+@import './hero.css';
+@import './search.css';
+@import './sections.css';
+@import './footer.css';
+@import './account.css';

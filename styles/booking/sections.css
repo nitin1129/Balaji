@@ -1,0 +1,330 @@
+/* /book below the search: how booking works, why trust us, and the enquiry ticket. */
+
+.bk-main {
+  width: 100%;
+  max-width: var(--bk-max);
+  margin: 0 auto;
+  padding: 0 var(--bk-gut) clamp(56px, 8vw, 96px);
+}
+
+/* ---------- how booking works: four stops on one route line ---------- */
+
+.bk-how {
+  margin-top: clamp(56px, 8vw, 96px);
+}
+
+.bk-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* the road between the stops, behind them */
+.bk-steps::before {
+  content: '';
+  position: absolute;
+  top: 25px;
+  left: 28px;
+  right: 28px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--bk-line-strong) 0 4px, transparent 4px 11px);
+}
+
+.bk-step {
+  position: relative;
+  min-width: 0;
+}
+
+.bk-step__stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--bk-red);
+  color: var(--bk-cream-hi);
+  /* a ring of paper cuts the road where it meets the stop */
+  box-shadow: 0 0 0 6px var(--bk-paper);
+}
+
+.bk-step__stop svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* the last stop is where you get off: cream, ringed in red */
+.bk-step:last-child .bk-step__stop {
+  background: var(--bk-card);
+  color: var(--bk-red);
+  box-shadow:
+    inset 0 0 0 2px var(--bk-red),
+    0 0 0 6px var(--bk-paper);
+}
+
+.bk-step__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 18px 0 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.bk-step__n {
+  color: var(--bk-red);
+  font-weight: 800;
+}
+
+.bk-step__text {
+  max-width: 32ch;
+  margin: 6px 0 0;
+  color: var(--bk-ink-2);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .bk-steps {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-top: 24px;
+  }
+
+  .bk-steps::before {
+    top: 26px;
+    bottom: 40px;
+    left: 25px;
+    right: auto;
+    width: 2px;
+    height: auto;
+    background: repeating-linear-gradient(180deg, var(--bk-line-strong) 0 4px, transparent 4px 11px);
+  }
+
+  .bk-step {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 16px;
+    padding-bottom: 24px;
+  }
+
+  .bk-step:last-child {
+    padding-bottom: 0;
+  }
+
+  .bk-step__stop {
+    grid-row: 1 / 3;
+  }
+
+  .bk-step__title {
+    margin-top: 4px;
+  }
+}
+
+/* ---------- why trust us ---------- */
+
+.bk-trust {
+  margin-top: clamp(48px, 7vw, 80px);
+  padding: clamp(22px, 3.5vw, 36px);
+  border-radius: 20px;
+  background: var(--bk-board);
+}
+
+.bk-trust__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 24px 36px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bk-trust__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.bk-trust__icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: var(--bk-red);
+}
+
+.bk-trust__title {
+  margin: 2px 0 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.bk-trust__text {
+  margin: 4px 0 0;
+  color: var(--bk-ink-2);
+  font-size: 0.975rem;
+  line-height: 1.5;
+}
+
+/* ---------- send an enquiry: a red ticket with a tear-off stub ---------- */
+
+.bk-ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  margin-top: clamp(48px, 7vw, 80px);
+  overflow: hidden;
+  border-radius: 20px;
+  background:
+    radial-gradient(70% 140% at 100% 0%, oklch(0.58 0.19 30 / 0.55), transparent 70%),
+    var(--bk-red);
+  color: var(--bk-cream-hi);
+}
+
+.bk-ticket__main {
+  padding: clamp(24px, 4vw, 44px);
+}
+
+.bk-ticket .bk-h2 {
+  color: var(--bk-cream-hi);
+  text-shadow: 0.04em 0.04em 0 var(--bk-red-deep);
+}
+
+.bk-ticket__text {
+  max-width: 48ch;
+  margin: 12px 0 0;
+  color: oklch(0.97 0.025 92 / 0.86);
+  font-size: 1.075rem;
+  line-height: 1.55;
+}
+
+.bk-ticket__stub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(24px, 3.5vw, 40px);
+  border-inline-start: 2px dashed oklch(0.97 0.025 92 / 0.38);
+}
+
+/* the notches where the stub tears off: half circles of paper, top and bottom */
+.bk-ticket__stub::before,
+.bk-ticket__stub::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: -13px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bk-paper);
+}
+
+.bk-ticket__stub::before {
+  top: -12px;
+}
+
+.bk-ticket__stub::after {
+  bottom: -12px;
+}
+
+.bk-ticket__small {
+  margin: 0 0 14px;
+  color: oklch(0.97 0.025 92 / 0.86);
+  font-size: 0.975rem;
+  line-height: 1.45;
+}
+
+.bk-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bk-cream-hi);
+  color: var(--bk-red-deep);
+  box-shadow: 0 2px 0 var(--bk-red-deep);
+  font: inherit;
+  font-size: 1.075rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms, scale 150ms var(--bk-ease);
+}
+
+.bk-cta svg {
+  width: 22px;
+  height: 22px;
+}
+
+.bk-cta:hover {
+  background: oklch(0.995 0.01 90);
+}
+
+.bk-cta:active {
+  scale: 0.96;
+}
+
+.bk-cta-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: oklch(0.3 0.08 27 / 0.35);
+  color: var(--bk-cream-hi);
+  font-size: 0.975rem;
+  line-height: 1.45;
+}
+
+.bk-cta-note[hidden] {
+  display: none;
+}
+
+.bk-cta-note svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bk-cta-note:not([hidden]) {
+    animation: bk-note-in 260ms var(--bk-ease);
+  }
+}
+
+@media (max-width: 760px) {
+  .bk-ticket {
+    grid-template-columns: 1fr;
+  }
+
+  .bk-ticket__stub {
+    border-inline-start: 0;
+    border-top: 2px dashed oklch(0.97 0.025 92 / 0.38);
+  }
+
+  .bk-ticket__stub::before,
+  .bk-ticket__stub::after {
+    top: -13px;
+    bottom: auto;
+  }
+
+  .bk-ticket__stub::before {
+    inset-inline-start: -12px;
+  }
+
+  .bk-ticket__stub::after {
+    inset-inline-start: auto;
+    inset-inline-end: -12px;
+  }
+}

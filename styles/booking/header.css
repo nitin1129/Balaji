@@ -1,0 +1,126 @@
+/* The top bar on the night band: wordmark, Back to the radio, account links. */
+
+.bk-head__in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  max-width: var(--bk-max);
+  margin: 0 auto;
+  padding: max(12px, env(safe-area-inset-top)) var(--bk-gut) 8px;
+}
+
+.bk-head__wm {
+  font-size: 2rem;
+  border-radius: 6px;
+}
+
+.bk-head__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--bk-cream-soft);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 150ms, background-color 150ms;
+}
+
+.bk-head__back svg {
+  width: 16px;
+  height: 16px;
+}
+
+.bk-head__back:hover {
+  color: var(--bk-cream-hi);
+  background: oklch(0.93 0.04 88 / 0.08);
+}
+
+.bk-head__acct {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.bk-head__who {
+  max-width: 18ch;
+  overflow: hidden;
+  margin-inline-end: 4px;
+  color: var(--bk-cream-soft);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-head__acct form {
+  margin: 0;
+}
+
+.bk-hbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--bk-cream-hi);
+  font: inherit;
+  font-size: 0.975rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms, scale 150ms var(--bk-ease);
+}
+
+.bk-hbtn:hover {
+  background: oklch(0.93 0.04 88 / 0.1);
+}
+
+.bk-hbtn:active {
+  scale: 0.96;
+}
+
+.bk-hbtn[aria-current='page'] {
+  background: oklch(0.93 0.04 88 / 0.14);
+}
+
+.bk-hbtn--line {
+  border-color: oklch(0.93 0.04 88 / 0.3);
+}
+
+.bk-hbtn--solid {
+  background: var(--bk-red);
+  box-shadow: 0 1px 0 oklch(1 0 0 / 0.15) inset;
+}
+
+.bk-hbtn--solid:hover {
+  background: var(--bk-red-deep);
+}
+
+/* phones: wordmark and account on the first row, Back to the radio under them */
+@media (max-width: 640px) {
+  .bk-head__wm {
+    font-size: 1.625rem;
+  }
+
+  .bk-head__back {
+    order: 3;
+    margin-inline-start: -10px;
+  }
+
+  .bk-head__who {
+    display: none;
+  }
+
+  .bk-hbtn {
+    padding: 0 12px;
+  }
+}

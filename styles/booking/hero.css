@@ -1,0 +1,89 @@
+/* The hero on the night band: the painted headline and the route picture. The search card
+   below pulls up over its bottom edge, as the sign-in card does on phones. */
+
+.bk-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 24px 48px;
+  max-width: var(--bk-max);
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) var(--bk-gut) clamp(104px, 10vw, 136px);
+}
+
+.bk-hero__hello {
+  margin: 0 0 10px;
+  color: var(--bk-cream-soft);
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.bk-hero__title {
+  max-width: 15ch;
+  margin: 0;
+  color: var(--bk-cream-hi);
+  font-size: clamp(2.75rem, 1.2rem + 5.2vw, 5.25rem);
+  font-weight: 800;
+  font-stretch: 76%;
+  line-height: 0.96;
+  letter-spacing: 0.004em;
+  text-wrap: balance;
+  /* the radio's painted letters: a stacked red edge, deeper at the back */
+  text-shadow:
+    0.02em 0.02em 0 var(--bk-red),
+    0.04em 0.04em 0 var(--bk-red),
+    0.06em 0.06em 0 var(--bk-red-deep),
+    0.075em 0.075em 0 var(--bk-red-deep);
+}
+
+.bk-hero__sub {
+  max-width: 44ch;
+  margin: 22px 0 0;
+  color: var(--bk-cream-soft);
+  font-size: clamp(1.05rem, 1rem + 0.3vw, 1.2rem);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.bk-hero__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: -8px;
+}
+
+@media (max-width: 900px) {
+  .bk-hero {
+    grid-template-columns: 1fr;
+    padding-top: 16px;
+    padding-bottom: 76px;
+  }
+
+  .bk-hero__title {
+    max-width: 13ch;
+  }
+
+  .bk-hero__art {
+    max-width: 560px;
+    margin-top: 4px;
+  }
+}
+
+/* phones: no stars, so the road and the bus rise into their place and the search card comes sooner */
+@media (max-width: 640px) {
+  .bk-hero {
+    padding-bottom: 68px;
+  }
+
+  .bk-hero__sub {
+    margin-top: 16px;
+  }
+
+  .bk-hero__art {
+    margin-top: -10%;
+  }
+
+  .bk-hero__art .art-stars {
+    display: none;
+  }
+}

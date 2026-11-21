@@ -120,6 +120,23 @@ export async function getSessionUser(id: number, sessionVersion: number, databas
   return row ? { ...row, busId: row.busId ?? null } : null;
 }
 
+/** What /account shows a customer about themselves. */
+export type CustomerProfile = { name: string; phone: string | null; email: string | null };
+
+/**
+ * A customer's own details for /account: name, phone (as stored) and email. Null for any other
+ * role, a disabled account, or an id that matches nobody, so the page never shows staff details.
+ */
+export async function getCustomerProfile(id: number, database: DbOrTx = appDb): Promise<CustomerProfile | null> {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const [row] = await database
+    .select({ name: users.name, phone: users.phone, email: users.email })
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.role, 'customer'), eq(users.status, 'active')))
+    .limit(1);
+  return row ? { name: row.name, phone: row.phone ?? null, email: row.email ?? null } : null;
+}
+
 /** Raise an account's session version: every session signed in before now stops working. */
 export const nextSessionVersion = sql`${users.sessionVersion} + 1`;
 

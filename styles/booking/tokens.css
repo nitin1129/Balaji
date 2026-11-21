@@ -1,0 +1,29 @@
+/* The radio's own colours (styles/01-base.css, 02-sky-and-scene.css), copied, not imported:
+   cream bus body, red swoosh, night sky, warm ink. Same values as the sign-in pages (styles/auth). */
+:root {
+  --bk-night: oklch(0.2 0.035 28);
+  --bk-red: oklch(0.52 0.19 27);
+  --bk-red-deep: oklch(0.42 0.16 26);
+  --bk-red-press: oklch(0.37 0.14 26);
+  --bk-red-tint: oklch(0.95 0.03 27);
+  --bk-cream: oklch(0.93 0.04 88);
+  --bk-cream-hi: oklch(0.97 0.025 92);
+  --bk-cream-soft: oklch(0.93 0.04 88 / 0.74);
+  --bk-board: oklch(0.95 0.028 88);
+  --bk-paper: oklch(0.965 0.012 80);
+  --bk-card: oklch(0.995 0.004 85);
+  --bk-ink: oklch(0.24 0.03 35);
+  --bk-ink-2: oklch(0.45 0.035 45);
+  --bk-ink-3: oklch(0.56 0.03 50);
+  --bk-line: oklch(0.86 0.018 70);
+  --bk-line-strong: oklch(0.74 0.025 60);
+  --bk-focus: oklch(0.52 0.19 27 / 0.22);
+  --bk-err: oklch(0.47 0.17 27);
+  --bk-err-bg: oklch(0.965 0.025 25);
+  --bk-err-line: oklch(0.86 0.07 25);
+  --bk-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --bk-gut: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --bk-max: 1180px;
+  --bk-lift:
+    0 0 0 1px oklch(0.3 0.03 40 / 0.07), 0 1px 2px oklch(0.3 0.03 40 / 0.05), 0 16px 40px -12px oklch(0.3 0.03 40 / 0.18);
+}
