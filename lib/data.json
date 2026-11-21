@@ -7963,64 +7963,94 @@
   ],
   "en": [
    {
-    "n": "Shaiva Lahari",
-    "u": "https://radio.shaivam.org/listen/shaiva-lahari/radio.mp3",
-    "g": "spirituals"
+    "n": "Heart 80s",
+    "u": "https://media-ssl.musicradio.com/Heart80sMP3",
+    "g": "80s · national"
    },
    {
-    "n": "Free FM Top 100 India",
-    "u": "https://stream.zeno.fm/a5h7vfret68uv",
-    "g": "#freefm · #top100"
+    "n": "Dance Wave! | MP3",
+    "u": "https://dancewave.online/dance.mp3",
+    "g": "club dance electronic house trance"
    },
    {
-    "n": "Radio 24",
-    "u": "https://s7.everestcast.com:1155/stream",
-    "g": "bollywood · bollywood music"
+    "n": "CAPITAL - The UK's No.1 Hit Music Station",
+    "u": "https://media-ssl.musicradio.com/CapitalUK",
+    "g": "capital · capital fm"
    },
    {
-    "n": "RadioNev (24x Hits Music Station)",
-    "u": "https://a7.asurahosting.com:8140/radio.mp3",
-    "g": "90s · forever"
+    "n": "SomaFM Groove Salad (128k MP3)",
+    "u": "https://ice5.somafm.com/groovesalad-128-mp3",
+    "g": "ambient · chillout"
    },
    {
-    "n": "Free FM Bombay",
-    "u": "https://rocafmadrid.radioca.st/",
-    "g": "#free · #freefm"
+    "n": "TOP 100 DJ CHARTS - DJ REMIX & CHARTS RADIO ",
+    "u": "https://breakz-high.rautemusik.fm/?ref=radiobrowser-top100-djcharts",
+    "g": "90s · charts"
    },
    {
-    "n": "93.5 jamshedpur",
-    "u": "https://stream-281.surfernetwork.com/9phrkb1e3v8uv?zt=eyJhbGciOiJIUzI1NiJ9.eyJzdHJlYW0iOiI5cGhya2IxZTN2OHV2IiwiaG9zdCI6InN0cmVhbS0yODEuc3VyZmVybmV0d29yay5jb20iLCJydHRsIjo1LCJqdGkiOiJIc2hqLVN5dVJoMm5ZZ0Fvbi1Fbm13IiwiaWF0IjoxNzkzMTE2MDcxLCJleHAiOjE3OTMxMTYxMzF9.NyLqCeI1zRJzbG5WcSSBHDNUC07p0mSR-O9hsmopGUk",
-    "g": "high energy · rock"
+    "n": "RdMix Classic Rock 70s 80s 90s",
+    "u": "https://cast1.torontocast.com:4610/stream",
+    "g": "60s · 60s and 70s."
    },
    {
-    "n": "Pew Hits Desi",
-    "u": "https://pewhits.duckdns.org/stream/pewhitsdesi",
-    "g": "bollywood"
+    "n": "Intense Radio - We love Dance 256K",
+    "u": "https://secure.live-streams.nl/main",
+    "g": "clubhouse · dance"
    },
    {
-    "n": "Mahakatha Radio",
-    "u": "https://mahakatharadio.com/api/station/live.mp3",
-    "g": "bhakti · buddhist"
+    "n": "SomaFM Indie Pop Rocks! (128k AAC)",
+    "u": "https://ice5.somafm.com/indiepop-128-aac",
+    "g": "indie · indie pop"
    },
    {
-    "n": "AURAL RADIO",
-    "u": "https://live.auralradiokerala.in/auralradio/mp3",
-    "g": "english · english music"
+    "n": "Smooth Chill",
+    "u": "https://media-ssl.musicradio.com/ChillMP3",
+    "g": "chillout · national"
    },
    {
-    "n": "Pew_Hits",
-    "u": "https://pewhits.duckdns.org/stream/pewhits",
-    "g": "hollywood"
+    "n": "80s Drive",
+    "u": "https://samcloud.spacial.com/api/listen?sid=111415&m=sc&rid=293634&t=ssl?&80sradio128mp3stereo44",
+    "g": "80s · 1980"
    },
    {
-    "n": "JAVA MASTIKHOR",
-    "u": "https://javamastikhor.duckdns.org/live",
-    "g": "bollywood · desi"
+    "n": "Heart 90s",
+    "u": "https://media-ssl.musicradio.com/Heart90sMP3",
+    "g": "90s · national"
    },
    {
-    "n": "Heaven Radio (India)",
-    "u": "https://stream.zeno.fm/eequgfw72hhvv",
-    "g": "christian"
+    "n": "Smooth Jazz Lounge",
+    "u": "https://radio4.vip-radios.fm:18060/stream-128kmp3-SmoothJazzLounge",
+    "g": "jazz · smooth jazz"
+   },
+   {
+    "n": "SomaFM Secret Agent (128k MP3)",
+    "u": "https://ice6.somafm.com/secretagent-128-mp3",
+    "g": "ambient · downtempo"
+   },
+   {
+    "n": "FM4 | ORF | HQ",
+    "u": "https://orf-live.ors-shoutcast.at/fm4-q2a",
+    "g": "orf · alternative mainstream"
+   },
+   {
+    "n": "_DEEJAY REMIXE_ Your Radio for finest House,",
+    "u": "https://breakz-high.rautemusik.fm/?ref=radiobrowser-deejay-remixes-radio",
+    "g": "mashup · bass"
+   },
+   {
+    "n": "IBIZA CHILLOUT LOUNGE - Ambient, Deep House,",
+    "u": "https://0nlineradio.radioho.st/lounge-ibiza-chillout-lounge?ref=rb26",
+    "g": "ambient · balearic"
+   },
+   {
+    "n": "Heart Dance",
+    "u": "https://media-ssl.musicradio.com/HeartDanceMP3",
+    "g": "dance · national"
+   },
+   {
+    "n": "Gold",
+    "u": "https://media-ssl.musicradio.com/GoldMP3",
+    "g": "classic hits · national"
    }
   ]
  }

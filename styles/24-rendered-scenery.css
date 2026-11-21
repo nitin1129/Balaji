@@ -1,0 +1,61 @@
+/* ---------- rendered scenery and bus (art/SCENERY-PLAN.md) ----------
+   Nothing here changes the page until public/media/scene/renders.json names a render: the two new
+   layers stay empty, and every other rule hangs off .is-render, which the scene engine adds only once a
+   render is in place. The sky is not touched; the strips sit in front of it. */
+
+/* two layers only renders fill: the mid hills between the far ranges and the fields, and the grassy verge
+   along the far edge of the road (in front of the road's own earth band, behind the bus) */
+.l-hills { bottom: calc(var(--ground) + 2px); height: clamp(60px, min(20vh, 20vw), 200px); }
+.l-verge { bottom: calc(var(--ground) - 8px); height: clamp(16px, min(4.5vh, 4.5vw), 48px); }
+
+.layer.is-render img { display: block; }
+
+/* Rendered layers stand taller than the drawn ones, so they read as the backdrop, but the far ranges stay
+   low: their highest ridges sit only a little above the bus roof on a laptop and well below the hero's
+   buttons, with open sky between. The far strip is nearly full of ridges, so its height is where the peaks
+   end; the vh term is fitted to where the bus roof and the hero sit (65vh - 340px peaks just over the roof
+   at 1920x947 and keeps clear of the buttons on a 1280x720 screen), the vw term holds a phone down to a
+   low band of hills. The 1x renders are cut at the max heights here (settings.py, px): keep them in step. */
+.l-far.is-render   { height: clamp(56px, min(65vh - 340px, 16vw), 300px); }
+.l-hills.is-render { height: clamp(48px, min(60vh - 330px, 14vw), 260px); }
+.l-plain.is-render { height: clamp(40px, min(11vh, 5vw + 30px), 110px); }
+/* the village stands back from the road: smaller, and lifted so a band of fields shows in front of it
+   (the bus is 3 m tall; a house there is about half the bus's height, as it would be some way off) */
+.l-mid.is-render   { height: clamp(64px, min(20vh, 9vw + 40px), 210px); bottom: calc(var(--ground) + clamp(6px, 2.8vh, 28px)); }
+.l-poles.is-render { height: clamp(70px, min(20vh, 9vw + 45px), 200px); }
+/* the drawn far layer hazes its lower 70%; a tall rendered strip would carry that haze up into the sky,
+   and the renders carry their own haze, so only the foot of the ranges gets it */
+.l-far.is-render::after { background: linear-gradient(180deg, transparent 72%, var(--haze)); }
+
+/* Four hours are lit on their own (early, day, evening, night). Morning borrows day and dusk borrows
+   night; data-lit says which set is showing, so only a borrowed set is nudged towards its hour.
+   The filter sits on the pictures, so the weather's filter on the layer still applies over it. */
+:root[data-time="morning"] .layer.is-render[data-lit="day"] img { filter: sepia(0.08) saturate(1.04) brightness(1.03); }
+:root[data-time="dusk"] .layer.is-render[data-lit="night"] img { filter: brightness(1.25) saturate(1.15) hue-rotate(16deg); }
+/* while only a day set exists (an early test run), stand-in tints for the other hours */
+:root[data-time="early"] .layer.is-render[data-lit="day"] img { filter: sepia(0.18) saturate(0.9) brightness(0.86) hue-rotate(-12deg); }
+:root[data-time="evening"] .layer.is-render[data-lit="day"] img { filter: sepia(0.32) saturate(1.12) brightness(0.92); }
+:root[data-time="dusk"] .layer.is-render[data-lit="day"] img { filter: brightness(0.5) saturate(0.7) hue-rotate(20deg); }
+:root[data-time="night"] .layer.is-render[data-lit="day"] img { filter: brightness(0.3) saturate(0.55) hue-rotate(30deg); }
+
+/* weather: the new layers follow their neighbours (18-sky-per-weather.css), and snow pales the renders
+   (the drawn layers get no snow treatment, so this stays render-only) */
+:root[data-weather="fog"] .l-hills { opacity: 0.3; }
+:root[data-weather="overcast"] :is(.l-hills, .l-verge) { filter: saturate(0.7) brightness(0.9); }
+:root[data-weather="drizzle"] :is(.l-hills, .l-verge) { filter: saturate(0.6) brightness(0.8); }
+:root[data-weather="storm"] :is(.l-hills, .l-verge) { filter: saturate(0.5) brightness(0.62); }
+:root[data-weather="rain"] .l-hills { filter: saturate(0.85) brightness(0.95); }
+:root[data-weather="snow"] .layer.is-render { filter: saturate(0.6) brightness(1.06); }
+
+/* ---------- the rendered bus ----------
+   The engine puts the body render in the SVG over the glass and passengers (its windows are holes) and
+   under the lamps, garland and horn; the drawn parts the render replaces are hidden. Everything the
+   engines move or light stays: passengers, wheels (spun), luggage (bounced), lamps and markers (glow
+   after dark), the name (redrawn on top), the song board. The hour's tint is masked to the body. */
+#bus.is-render :is(.chassis, .bus__ladder, .bus__ladder-rung, .bus__ladder-bracket, .bus__rack, .bus__rack-post,
+  .bus__paint, [clip-path], .bus__door, .bus__shadeov, .bus__sill, .bus__valance, .bus__curtains, .bus__frames,
+  .bus__glint, .bus__step, .bus__arch, .bus__arch-lip, .bus__flap, .bus__reflector, .bus__mirror-arm, .bus__mirror,
+  .bus__lamp-ring, .bus__bumper, .bus__bumper-chrome, .bus__plate, .bus__tailbezel, .bus__handle),
+#bus.is-render .bus__tint:not(.bus__tint--render),
+#bus.has-render-wheels .wheel > :not(.wheel__render),
+#bus.has-render-luggage .luggage > :not(.luggage__render) { display: none; }

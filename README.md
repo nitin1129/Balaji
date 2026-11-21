@@ -35,9 +35,10 @@ lib/
   engine/                 the parts that move: weather, scene, sky, player (app)
 styles/                   the stylesheet in ordered sections (index.css imports them in order)
 public/media/sky/         cloud strips from Poly Haven panoramas (CC0)
-public/media/scene/       painted scenery strips go here (see ART-BRIEF.md)
+public/media/scene/       rendered scenery strips and bus, listed in renders.json (art/SCENERY-PLAN.md)
 public/media/horns/       four horns, one per tap (listed under horns in lib/config.js)
 tools/                    song lists, live stations, cloud strips
+art/                      the Blender scenery pipeline: SCENERY-PLAN.md and blender/ scripts
 ```
 
 ## How it fits together
@@ -50,8 +51,9 @@ by id and class, so keep those when editing a component.
 
 ## Still to do
 
-- Contact details, support hours, Spotify playlists (`lib/config.js`, marked TODO).
-- Painted scenery layers (`ART-BRIEF.md`).
+- Contact details, Spotify playlists (`lib/config.js`, marked TODO).
+- Rendered scenery and bus from Blender (`art/SCENERY-PLAN.md`): pipeline ready, stand-in models, awaiting
+  sign-off of the look and approval of CC0 models.
 - Remove the reference tools once the looks are signed off: the line across the top (`#refline`) and the
   Preview panel (REFERENCE ONLY block in `lib/engine/weather.js`, `styles/15-reference-tools.css`).
 - The booking backend (API routes, seats, payments).

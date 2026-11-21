@@ -4,3 +4,12 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 .env*.local
+
+# Blender scenery pipeline (art/): lossless masters, test renders, the saved scene, Python caches
+art/renders/
+art/renders-test/
+art/blender/scene.blend*
+__pycache__/
+
+# downloaded model archives (only the used files are kept, under art/assets/)
+art/assets/_downloads/

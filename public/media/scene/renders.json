@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "note": "Written by art/blender/render.py from the files in this folder. See art/SCENERY-PLAN.md.",
+  "v": "202611211121",
+  "base": "/media/scene",
+  "lit": {
+    "early": "early",
+    "morning": "day",
+    "day": "day",
+    "evening": "evening",
+    "dusk": "night",
+    "night": "night"
+  },
+  "layers": {
+    "far": {
+      "ratio": 5,
+      "h": [
+        300,
+        600
+      ],
+      "sets": [
+        "day",
+        "early",
+        "evening",
+        "night"
+      ]
+    },
+    "hills": {
+      "ratio": 6,
+      "h": [
+        260,
+        520
+      ],
+      "sets": [
+        "day",
+        "early",
+        "evening",
+        "night"
+      ]
+    },
+    "plain": {
+      "ratio": 9,
+      "h": [
+        110,
+        220
+      ],
+      "sets": [
+        "day",
+        "early",
+        "evening",
+        "night"
+      ]
+    },
+    "mid": {
+      "ratio": 8,
+      "h": [
+        210,
+        420
+      ],
+      "sets": [
+        "day",
+        "early",
+        "evening",
+        "night"
+      ]
+    },
+    "poles": {
+      "ratio": 4.5,
+      "h": [
+        200,
+        400
+      ],
+      "sets": [
+        "day",
+        "early",
+        "evening",
+        "night"
+      ]
+    },
+    "verge": {
+      "ratio": 10,
+      "h": [
+        48,
+        96
+      ],
+      "sets": [
+        "day",
+        "early",
+        "evening",
+        "night"
+      ]
+    }
+  },
+  "bus": {
+    "w": [
+      1200,
+      2400
+    ],
+    "parts": [
+      "body",
+      "luggage",
+      "wheel"
+    ]
+  }
+}

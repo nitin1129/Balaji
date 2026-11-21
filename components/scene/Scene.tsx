@@ -16,12 +16,15 @@ export default function Scene() {
       <span className="rainbow" />
       <div className="flock" />
       <div className="layer l-far"><div className="track" /></div>
+      {/* hills and verge are filled only by Blender renders (art/SCENERY-PLAN.md); empty until then */}
+      <div className="layer l-hills"><div className="track" /></div>
       <div className="layer l-plain"><div className="track" /></div>
       <div className="layer l-mid"><div className="track" /></div>
       <span className="mist" />
       <div className="layer l-poles"><div className="track" /></div>
       <span className="wetveil" />
       <div className="layer l-road"><div className="track" /></div>
+      <div className="layer l-verge"><div className="track" /></div>
       <Bus />
       <span className="flash" />
     </div>

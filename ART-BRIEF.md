@@ -1,5 +1,8 @@
 # Bus Radio: painted scenery brief
 
+> Superseded by the Blender pipeline in `art/SCENERY-PLAN.md`. Painted strips listed under `scene.layers`
+> still work and win over renders, so this brief stays for that route.
+
 Four painted strips make the scenery behind the bus. Each one scrolls past at its own speed, so the
 far hills drift slowly and the roadside rushes by. The sky (clouds, sun, moon, stars, weather) stays
 as it is; these strips sit in front of it.
