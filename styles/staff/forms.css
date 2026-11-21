@@ -1,0 +1,442 @@
+/* Staff form controls: field, input, select, password input, switch, segmented choice, error
+   summary and callout. Same tokens, radii and states as the buttons in components.css. */
+
+/* ---------- field: label above, control, error, hint ---------- */
+
+.st-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.st-field__label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--st-2);
+  padding: 0;
+  color: var(--st-ink);
+  font-size: var(--st-text-md);
+  font-weight: 550;
+  line-height: 1.35;
+}
+
+.st-field__opt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-weight: 400;
+}
+
+.st-field__hint {
+  max-width: 60ch;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.st-field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--st-danger);
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+  line-height: 1.45;
+}
+
+.st-field__error .st-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+/* ---------- text input and select ---------- */
+
+.st-input,
+.st-select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--st-3);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-family: var(--st-font);
+  font-size: var(--st-text-md);
+  line-height: 1.3;
+  box-shadow: inset 0 1px 1px oklch(0.3 0.03 40 / 0.04);
+  transition-property: border-color, box-shadow, background-color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.st-input--short {
+  max-width: 280px;
+}
+
+.st-input--mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', monospace;
+  font-size: var(--st-text-md);
+  letter-spacing: 0.02em;
+}
+
+.st-input::placeholder {
+  color: var(--st-ink-4);
+}
+
+.st-input:hover,
+.st-select:hover {
+  border-color: var(--st-ink-4);
+}
+
+.st-app .st-input:focus-visible,
+.st-app .st-select:focus-visible,
+.st-input:focus,
+.st-select:focus {
+  outline: none;
+  border-color: var(--st-focus);
+  box-shadow: var(--st-focus-ring);
+}
+
+.st-input[aria-invalid='true'],
+.st-select[aria-invalid='true'] {
+  border-color: var(--st-danger);
+}
+
+.st-input[aria-invalid='true']:focus,
+.st-select[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px oklch(0.5 0.18 27 / 0.18);
+}
+
+.st-input:disabled,
+.st-select:disabled {
+  cursor: not-allowed;
+  background: var(--st-surface-2);
+  color: var(--st-ink-3);
+}
+
+.st-select {
+  padding-inline-end: var(--st-8);
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23786b62' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  background-size: 18px;
+  cursor: pointer;
+}
+
+/* an input with a button inside its end (show / hide password) */
+.st-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.st-input-wrap .st-input {
+  padding-inline-end: 44px;
+}
+
+.st-input-wrap__btn {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--st-r-md) var(--st-r-md) 0;
+  background: transparent;
+  color: var(--st-ink-3);
+  cursor: pointer;
+  transition: color var(--st-fast) var(--st-ease);
+}
+
+.st-input-wrap__btn:hover {
+  color: var(--st-ink);
+}
+
+/* ---------- password: input, Generate, and the copy-it-now note ---------- */
+
+.st-pass {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+}
+
+.st-pass__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+  max-width: 460px;
+}
+
+.st-pass__row .st-input-wrap {
+  flex: 1 1 220px;
+}
+
+.st-pass__note {
+  max-width: 460px;
+}
+
+/* ---------- switch ---------- */
+
+.st-switch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-3);
+}
+
+.st-switch-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 9px;
+}
+
+.st-switch-row__text .st-field__label {
+  cursor: pointer;
+}
+
+/* 44 x 40 to hit; the track inside is 40 x 24 */
+.st-switch {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--st-r-md);
+  background: transparent;
+  cursor: pointer;
+}
+
+.st-switch__track {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--st-line-strong);
+  transition: background-color var(--st-fast) var(--st-ease);
+}
+
+.st-switch__thumb {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--st-surface);
+  box-shadow: 0 1px 2px oklch(0.3 0.03 40 / 0.25);
+  transition: translate var(--st-mid) var(--st-ease);
+}
+
+.st-switch:hover .st-switch__track {
+  background: var(--st-ink-4);
+}
+
+.st-switch[aria-checked='true'] .st-switch__track {
+  background: var(--st-red);
+}
+
+.st-switch[aria-checked='true']:hover .st-switch__track {
+  background: var(--st-red-hover);
+}
+
+.st-switch[aria-checked='true'] .st-switch__thumb {
+  translate: 16px 0;
+}
+
+.st-switch:focus-visible {
+  outline: none;
+}
+
+.st-switch:focus-visible .st-switch__track {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.st-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ---------- segmented choice (radio buttons) ---------- */
+
+.st-seg {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-3);
+}
+
+.st-seg__opt {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+/* the real radio sits under the label: invisible, still focusable and announced */
+.st-seg__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.st-seg__label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 var(--st-4);
+  border-radius: 5px;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+  font-weight: 550;
+  white-space: nowrap;
+  pointer-events: none;
+  transition-property: background-color, color, box-shadow;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.st-seg__opt:hover .st-seg__label {
+  color: var(--st-ink);
+}
+
+.st-seg__input:checked + .st-seg__label {
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px oklch(0.3 0.03 40 / 0.12), 0 0 0 1px var(--st-line);
+}
+
+.st-seg__input:focus-visible + .st-seg__label {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 1px;
+}
+
+/* ---------- error summary ---------- */
+
+.st-summary {
+  display: flex;
+  gap: var(--st-3);
+  padding: var(--st-3) var(--st-4);
+  border: 1px solid var(--st-danger-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-danger-bg);
+  color: var(--st-ink);
+}
+
+.st-summary > .st-icon {
+  margin-top: 2px;
+  color: var(--st-danger);
+}
+
+.st-summary:focus-visible,
+.st-summary:focus {
+  outline: 2px solid var(--st-danger);
+  outline-offset: 2px;
+}
+
+.st-summary__title {
+  font-weight: 600;
+}
+
+.st-summary__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--st-1);
+}
+
+.st-summary__list a {
+  color: var(--st-danger);
+  font-size: var(--st-text-md);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.st-summary__note {
+  margin-top: var(--st-2);
+  color: var(--st-ink-2);
+}
+
+/* ---------- callout: a note in place, toned like the badges ---------- */
+
+.st-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-3);
+  padding: var(--st-3) var(--st-4);
+  border: 1px solid var(--st-neutral-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-neutral-bg);
+  font-size: var(--st-text-md);
+  line-height: 1.45;
+}
+
+.st-callout > p {
+  flex: 1 1 240px;
+  text-wrap: pretty;
+}
+
+.st-callout--info {
+  border-color: var(--st-info-line);
+  background: var(--st-info-bg);
+}
+
+.st-callout--success {
+  border-color: var(--st-success-line);
+  background: var(--st-success-bg);
+}
+
+.st-callout--warning {
+  border-color: var(--st-warning-line);
+  background: var(--st-warning-bg);
+}
+
+.st-callout--danger {
+  border-color: var(--st-danger-line);
+  background: var(--st-danger-bg);
+}
+
+/* the confirming step of a destructive action: solid red */
+.st-btn--danger-solid,
+.st-btn--danger-solid:hover:not(:disabled) {
+  border-color: var(--st-danger);
+  background: var(--st-danger);
+  color: var(--st-on-red);
+}
+
+.st-btn--danger-solid:hover:not(:disabled) {
+  background: var(--st-red-hover);
+}
+
+/* ---------- phones and touch ---------- */
+
+/* 16px stops iOS zooming into a field when it is focused */
+@media (max-width: 639.98px) {
+  .st-input,
+  .st-select {
+    font-size: 1rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .st-seg__label {
+    min-height: 40px;
+  }
+}

@@ -35,7 +35,8 @@ const STEPS: Step[] = [
   { key: 'trips', title: 'Schedule trips', text: 'The days and departure time for each bus.', page: 'schedules', action: 'Schedule trips' },
 ];
 
-function SetupChecklist({ setup }: { setup: Overview['setup'] }) {
+function SetupChecklist({ setup, needConductors }: { setup: Overview['setup']; needConductors: boolean }) {
+  const staffHref = navHref('admin', 'staff');
   const done = STEPS.filter((s) => setup[s.key]).length;
   if (done === STEPS.length) return null;
   const nextKey = STEPS.find((s) => !setup[s.key])?.key;
@@ -84,6 +85,15 @@ function SetupChecklist({ setup }: { setup: Overview['setup'] }) {
           );
         })}
       </ol>
+      {needConductors && staffHref ? (
+        <p className="ov-setup__also">
+          Also{' '}
+          <a className="st-link" href={`${staffHref}/new?role=conductor`}>
+            add a conductor for each bus
+          </a>
+          , so passengers and agents have someone to call. It doesn’t hold up selling.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -112,6 +122,16 @@ function Figures({ o, now }: { o: Overview; now: Date }) {
       label: 'Trips in the next 7 days',
       value: o.tripsNext7Days,
       note: `Scheduled departures up to ${formatIstDate(weekEnd)}.`,
+    },
+    {
+      label: 'Staff',
+      value: o.staff.conductors + o.staff.team,
+      note:
+        o.staff.conductors + o.staff.team === 0
+          ? 'No conductors or ticket team yet.'
+          : `${plural(o.staff.conductors, 'conductor')}, ${o.staff.team} on the ticket team${
+              o.staff.conductors < o.busesInService ? '. Some buses have no conductor.' : '.'
+            }`,
     },
   ];
 
@@ -306,7 +326,7 @@ export default async function AdminOverviewPage() {
             : 'Set up buses, routes and fares, then schedule trips to start selling seats.'
         }
       />
-      <SetupChecklist setup={overview.setup} />
+      <SetupChecklist setup={overview.setup} needConductors={overview.staff.conductors < Math.max(1, overview.busesInService)} />
       <Figures o={overview} now={now} />
       <div className="ov-grid">
         <div className="ov-grid__main">

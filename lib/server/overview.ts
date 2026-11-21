@@ -225,8 +225,24 @@ function subject(entity: string, entityId: number | null, userId: number | null,
   }
 }
 
+/** How a staff role reads after "added Suresh": "as a conductor", "to the ticket team". */
+function joinedAs(role: unknown): string {
+  switch (role) {
+    case 'admin':
+      return ' as an admin';
+    case 'team':
+      return ' to the ticket team';
+    case 'conductor':
+      return ' as a conductor';
+    default:
+      return '';
+  }
+}
+
 /** One log entry as a sentence without its subject: "saved the seat layout of bus_101". */
-function sentence(action: string, entity: string, thing: string): string {
+function sentence(action: string, entity: string, thing: string, detail: Detail, self: boolean): string {
+  // whose: "Suresh’s" or, for a change someone made to their own account, "their own"
+  const whose = self ? 'their own' : `${thing}’s`;
   switch (action) {
     case 'sign_in':
       return 'signed in';
@@ -247,6 +263,16 @@ function sentence(action: string, entity: string, thing: string): string {
       return `reordered the photos of ${thing}`;
     case 'delete_bus':
       return `deleted ${thing}`;
+    case 'create_staff':
+      return `added ${thing}${joinedAs(detail.role)}`;
+    case 'update_staff':
+      return `updated ${whose} details`;
+    case 'reset_password':
+      return `reset ${whose} password`;
+    case 'disable_staff':
+      return `disabled ${whose} account`;
+    case 'enable_staff':
+      return `enabled ${whose} account again`;
     // plain verbs, whatever the entity
     case 'create':
       return `added ${thing}`;
@@ -286,6 +312,7 @@ export async function recentActivity(limit: number, database: DbOrTx = appDb): P
   return rows.map((r) => {
     const detail = asDetail(parseActivityData(r.data));
     const thing = subject(r.entity, r.entityId, r.userId, detail, busCodes);
-    return { at: r.at, who: r.who ?? 'Someone', text: sentence(r.action, r.entity, thing) };
+    const self = r.entity === 'user' && r.entityId !== null && r.entityId === r.userId;
+    return { at: r.at, who: r.who ?? 'Someone', text: sentence(r.action, r.entity, thing, detail, self) };
   });
 }

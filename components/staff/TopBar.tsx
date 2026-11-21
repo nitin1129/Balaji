@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { forwardRef } from 'react';
 import { CalendarIcon, MenuIcon, RadioIcon } from '@/components/icons';
 import { currentNav, type StaffSection } from './nav';
@@ -15,10 +16,13 @@ type Props = {
 
 /**
  * The bar above every staff page: the menu button (drawer screens only), where you are
- * ("Operations / Overview"), today's date in India time and a quiet way back to the radio.
+ * ("Operations / Overview"; on a page inside a section the section's name links back to it),
+ * today's date in India time and a quiet way back to the radio.
  */
 const TopBar = forwardRef<HTMLButtonElement, Props>(function TopBar({ section, pathname, today, drawerOpen, onMenu }, menuRef) {
   const current = currentNav(section, pathname);
+  // on a page inside a section (Staff > Suresh), the section's name leads back to its list
+  const atItem = current !== null && (pathname.replace(/\/+$/, '') || '/') === current.item.href;
 
   return (
     <div className="st-top">
@@ -34,14 +38,24 @@ const TopBar = forwardRef<HTMLButtonElement, Props>(function TopBar({ section, p
         <span className="sr-only">Open menu</span>
       </button>
 
-      <nav className="st-crumbs" aria-label="Breadcrumb">
-        {current ? (
+      {current ? (
+        <nav className="st-crumbs" aria-label="Breadcrumb">
           <ol>
             <li className="st-crumbs__group">{current.group.label}</li>
-            <li aria-current="page">{current.item.label}</li>
+            {atItem ? (
+              <li aria-current="page">{current.item.label}</li>
+            ) : (
+              <li>
+                <Link className="st-crumbs__link" href={current.item.href ?? '/'}>
+                  {current.item.label}
+                </Link>
+              </li>
+            )}
           </ol>
-        ) : null}
-      </nav>
+        </nav>
+      ) : (
+        <span className="st-crumbs" aria-hidden="true" />
+      )}
 
       <div className="st-top__end">
         <span className="st-top__date">

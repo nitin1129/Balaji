@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIstDate, formatIstTime, formatRupees, formatTimeAgo, initials, istDateKey } from '@/lib/format';
+import { busLabel, formatIstDate, formatIstDateTime, formatIstTime, formatPhone, formatRupees, formatTimeAgo, initials, istDateKey } from '@/lib/format';
 
 describe('formatRupees', () => {
   it('shows paise as rupees with Indian digit grouping', () => {
@@ -51,5 +51,24 @@ describe('initials', () => {
     expect(initials('  ravi  kumar reddy ')).toBe('RR');
     expect(initials('Meena')).toBe('ME');
     expect(initials('')).toBe('?');
+  });
+});
+
+describe('staff list helpers', () => {
+  it('says a bus code the way people say it', () => {
+    expect(busLabel('bus_101')).toBe('Bus 101');
+    expect(busLabel('night-rider')).toBe('Night rider');
+  });
+
+  it('spaces an Indian mobile 5 and 5, and leaves other numbers alone', () => {
+    expect(formatPhone('9840012345')).toBe('98400 12345');
+    expect(formatPhone('+447700900123')).toBe('+447700900123');
+  });
+
+  it('gives a date and time in India time, adding the year only when it is not this one', () => {
+    const now = new Date('2026-11-21T06:30:00Z');
+    expect(formatIstDateTime(new Date('2026-11-21T16:00:00Z'), now)).toBe('21 Nov, 9:30 PM');
+    expect(formatIstDateTime(new Date('2025-12-31T19:00:00Z'), now)).toBe('1 Jan, 12:30 AM') // already 2026 in India;
+    expect(formatIstDateTime(new Date('2025-03-02T04:00:00Z'), now)).toBe('2 Mar 2025, 9:30 AM');
   });
 });

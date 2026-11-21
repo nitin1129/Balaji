@@ -10,6 +10,8 @@ export type Column<T> = {
   /** The column that names the row: shown as the block's heading on phones. */
   primary?: boolean;
   width?: string;
+  /** Extra class on this column's cells, for a page's own narrow-screen layout. */
+  className?: string;
 };
 
 export default function DataTable<T>({
@@ -18,6 +20,7 @@ export default function DataTable<T>({
   rows,
   rowKey,
   empty,
+  className,
 }: {
   /** Read out by screen readers; not shown. */
   caption: string;
@@ -25,11 +28,13 @@ export default function DataTable<T>({
   rows: T[];
   rowKey: (row: T) => string | number;
   empty?: React.ReactNode;
+  /** Extra class on the table, e.g. to give its rows a page's own phone layout. */
+  className?: string;
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>;
 
   return (
-    <table className="st-table">
+    <table className={className ? `st-table ${className}` : 'st-table'}>
       <caption className="sr-only">{caption}</caption>
       <thead>
         <tr>
@@ -47,7 +52,7 @@ export default function DataTable<T>({
               <td
                 key={c.key}
                 data-label={c.header}
-                className={[c.align === 'end' ? 'is-end' : '', c.primary ? 'is-primary' : ''].join(' ').trim() || undefined}
+                className={[c.align === 'end' ? 'is-end' : '', c.primary ? 'is-primary' : '', c.className ?? ''].join(' ').trim() || undefined}
               >
                 {c.cell(row)}
               </td>

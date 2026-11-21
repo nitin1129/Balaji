@@ -61,7 +61,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
     {
       label: 'People',
       items: [
-        { key: 'staff', label: 'Staff', icon: StaffIcon, tag: 'Soon' },
+        { key: 'staff', label: 'Staff', icon: StaffIcon, href: '/admin/staff' },
         { key: 'agents', label: 'Agents', icon: AgentIcon, tag: 'Later' },
       ],
     },

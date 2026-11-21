@@ -28,6 +28,11 @@ export const ROLE_LABEL: Record<Role, string> = {
   customer: 'customer',
 };
 
+/** A role as a title, for badges and messages: "Conductor", "Ticket team". */
+export function roleTitle(role: Role): string {
+  return ROLE_LABEL[role].replace(/^./, (c) => c.toUpperCase());
+}
+
 /** Who a section is for, as in "This page is for ___". */
 export const ROLE_AUDIENCE: Record<Role, string> = {
   admin: 'admin staff',

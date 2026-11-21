@@ -71,3 +71,23 @@ export function initials(name: string): string {
   if (words.length === 1) return [...words[0]].slice(0, 2).join('').toUpperCase();
   return ([...words[0]][0] + [...words[words.length - 1]][0]).toUpperCase();
 }
+
+/** "bus_101" -> "Bus 101": a bus code as people say it. */
+export function busLabel(code: string): string {
+  const words = code.replace(/[_-]+/g, ' ').trim();
+  return words.replace(/^./, (c) => c.toUpperCase());
+}
+
+/** A stored phone number for reading: an Indian mobile as "98400 12345", anything else as stored. */
+export function formatPhone(phone: string): string {
+  return /^\d{10}$/.test(phone) ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone;
+}
+
+const dayMonthYear = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
+
+/** "21 Nov, 9:30 PM" in India time, with the year when it is not this year's. */
+export function formatIstDateTime(d: Date, now: Date = new Date()): string {
+  const parts = Object.fromEntries(dayMonthYear.formatToParts(d).map((p) => [p.type, p.value]));
+  const sameYear = parts.year === Object.fromEntries(dayMonthYear.formatToParts(now).map((p) => [p.type, p.value])).year;
+  return `${parts.day} ${parts.month}${sameYear ? '' : ` ${parts.year}`}, ${formatIstTime(d)}`;
+}

@@ -230,6 +230,37 @@ describe('recentActivity', () => {
     ]);
   });
 
+  it('words the staff account changes, naming the person and their role', async () => {
+    const userId = await addUser('Dev Admin');
+    const t0 = new Date('2026-11-21T05:00:00Z').getTime();
+    const actions: [string, number, Record<string, string>][] = [
+      ['create_staff', 50, { name: 'Suresh', role: 'conductor' }],
+      ['create_staff', 51, { name: 'Meena', role: 'team' }],
+      ['create_staff', 52, { name: 'Anita', role: 'admin' }],
+      ['update_staff', 50, { name: 'Suresh', role: 'conductor' }],
+      ['reset_password', 50, { name: 'Suresh', role: 'conductor' }],
+      ['disable_staff', 50, { name: 'Suresh', role: 'conductor' }],
+      ['enable_staff', 50, { name: 'Suresh', role: 'conductor' }],
+      ['reset_password', userId, { name: 'Dev Admin', role: 'admin' }],
+      ['update_staff', userId, { name: 'Dev Admin', role: 'admin' }],
+    ];
+    await db.insert(activityLog).values(
+      actions.map(([action, entityId, data], i) => ({ userId, action, entity: 'user', entityId, data, createdAt: new Date(t0 + i * 60_000) })),
+    );
+    const texts = (await recentActivity(10, db)).map((e) => e.text);
+    expect(texts).toEqual([
+      'updated their own details',
+      'reset their own password',
+      'enabled Suresh’s account again',
+      'disabled Suresh’s account',
+      'reset Suresh’s password',
+      'updated Suresh’s details',
+      'added Anita as an admin',
+      'added Meena to the ticket team',
+      'added Suresh as a conductor',
+    ]);
+  });
+
   it('keeps to the limit and names a removed person plainly', async () => {
     await db.insert(activityLog).values([
       { userId: null, action: 'sign_in', entity: 'user', entityId: null },

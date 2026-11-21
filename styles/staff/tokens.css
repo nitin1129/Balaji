@@ -15,7 +15,7 @@
   /* text */
   --st-ink: oklch(0.24 0.03 35);
   --st-ink-2: oklch(0.44 0.03 45);
-  --st-ink-3: oklch(0.56 0.025 50);
+  --st-ink-3: oklch(0.53 0.025 50); /* clears 4.5:1 on --st-bg and --st-surface-2 */
   --st-ink-4: oklch(0.68 0.02 55);
 
   /* brand red: the radio's --red and its pressed shades */

@@ -5,6 +5,8 @@ import '@/styles/staff/base.css';
 import '@/styles/staff/components.css';
 import '@/styles/staff/shell.css';
 import '@/styles/staff/overview.css';
+import '@/styles/staff/forms.css';
+import '@/styles/staff/staff.css';
 
 export const metadata: Metadata = {
   title: 'Staff · Bus Radio',

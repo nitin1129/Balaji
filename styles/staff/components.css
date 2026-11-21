@@ -247,6 +247,12 @@
   color: var(--st-danger);
 }
 
+.st-badge--plain {
+  border-color: var(--st-line-strong);
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+}
+
 .st-badge--info {
   border-color: var(--st-info-line);
   background: var(--st-info-bg);

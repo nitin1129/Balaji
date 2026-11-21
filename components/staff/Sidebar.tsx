@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { forwardRef } from 'react';
 import { CloseIcon, SignOutIcon } from '@/components/icons';
 import { initials } from '@/lib/format';
-import { ROLE_LABEL, type SessionUser } from '@/lib/roles';
+import { roleTitle, type SessionUser } from '@/lib/roles';
 import { signOutAction } from '@/lib/server/auth-actions';
 import { NAV, currentNav, type StaffSection } from './nav';
 
@@ -70,7 +70,7 @@ const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section,
                 if (!item.href) {
                   return (
                     <li key={item.key}>
-                      <span className="st-nav__item is-off" aria-disabled="true">
+                      <span className="st-nav__item is-off">
                         <IconEl />
                         <span className="st-nav__text">{item.label}</span>
                         <span className="st-nav__tag">
@@ -101,7 +101,7 @@ const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section,
         </span>
         <span className="st-user__who">
           <span className="st-user__name">{user.name}</span>
-          <span className="st-user__role">{ROLE_LABEL[user.role].replace(/^./, (c) => c.toUpperCase())}</span>
+          <span className="st-user__role">{roleTitle(user.role)}</span>
         </span>
         <form action={signOutAction} className="st-user__out">
           <button className="st-signout" type="submit">

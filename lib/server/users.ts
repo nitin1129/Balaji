@@ -118,8 +118,16 @@ const DUPLICATE_EMAIL = 'That email already has an account';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** MySQL's duplicate-key error, as mysql2 gives it or as Drizzle wraps it. */
-function duplicateKey(error: unknown): string | null {
+/** Something with one @ and a dot after it, short enough to store: good enough to send mail to. */
+export function isEmail(email: string): boolean {
+  return email.length <= 191 && EMAIL.test(email);
+}
+
+/** What a field says when the email cannot be used. */
+export const BAD_EMAIL = 'Type an email address, like name@example.com';
+
+/** MySQL's duplicate-key error, as mysql2 gives it or as Drizzle wraps it: its message, or null. */
+export function duplicateKey(error: unknown): string | null {
   for (let e: unknown = error, depth = 0; e && depth < 3; e = (e as { cause?: unknown }).cause, depth++) {
     const { code, message } = e as { code?: unknown; message?: unknown };
     if (code === 'ER_DUP_ENTRY') return typeof message === 'string' ? message : '';
@@ -145,7 +153,7 @@ export async function signUpCustomer(
   if (!name) throw new SignupError('name', 'Type your name');
   if (name.length > 191) throw new SignupError('name', 'Use a shorter name');
   if (!phone) throw new SignupError('phone', BAD_PHONE);
-  if (email.length > 191 || !EMAIL.test(email)) throw new SignupError('email', 'Type an email address, like name@example.com');
+  if (!isEmail(email)) throw new SignupError('email', BAD_EMAIL);
   if (password.length < MIN_PASSWORD) throw new SignupError('password', `Use at least ${MIN_PASSWORD} characters`);
   if (password.length > MAX_PASSWORD) throw new SignupError('password', `Use ${MAX_PASSWORD} characters or fewer`);
 

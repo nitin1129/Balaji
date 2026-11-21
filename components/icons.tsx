@@ -197,3 +197,51 @@ export const PlusIcon: Icon = (p) => (
     <path d="M10 4.5v11M4.5 10h11" />
   </Svg>
 );
+
+export const SearchIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="8.75" cy="8.75" r="5" />
+    <path d="m12.5 12.5 4 4" />
+  </Svg>
+);
+
+export const EyeIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M2.25 10S5 4.75 10 4.75 17.75 10 17.75 10 15 15.25 10 15.25 2.25 10 2.25 10Z" />
+    <circle cx="10" cy="10" r="2.5" />
+  </Svg>
+);
+
+export const EyeOffIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M8.2 5a7.6 7.6 0 0 1 1.8-.25c5 0 7.75 5.25 7.75 5.25a13 13 0 0 1-1.9 2.6M5.4 6.4A12.7 12.7 0 0 0 2.25 10S5 15.25 10 15.25a7.4 7.4 0 0 0 3.6-.9" />
+    <path d="M8.25 8.25a2.5 2.5 0 0 0 3.5 3.5M3 3l14 14" />
+  </Svg>
+);
+
+export const CopyIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="7" y="7" width="9.75" height="9.75" rx="2" />
+    <path d="M13 7V5.25a2 2 0 0 0-2-2H5.25a2 2 0 0 0-2 2V11a2 2 0 0 0 2 2H7" />
+  </Svg>
+);
+
+export const KeyIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="6.75" cy="13.25" r="3.5" />
+    <path d="m9.25 10.75 7-7M14 6l2 2M12 8l1.5 1.5" />
+  </Svg>
+);
+
+export const ArrowLeftIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M15.5 10h-11M9 5.5 4.5 10 9 14.5" />
+  </Svg>
+);
+
+export const LockIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="4" y="8.75" width="12" height="8.5" rx="2" />
+    <path d="M6.75 8.75V6.5a3.25 3.25 0 0 1 6.5 0v2.25" />
+  </Svg>
+);

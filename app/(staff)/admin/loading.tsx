@@ -13,7 +13,7 @@ export default function AdminLoading() {
       </div>
       <div className="st-skel ov-skel-block" style={{ height: 196 }} />
       <div className="ov-figs" aria-hidden="true">
-        {[0, 1, 2, 3].map((i) => (
+        {[0, 1, 2, 3, 4].map((i) => (
           <div className="ov-fig" key={i}>
             <span className="st-skel" style={{ width: '60%', height: 14 }} />
             <span className="st-skel" style={{ width: 56, height: 30, marginTop: 8 }} />

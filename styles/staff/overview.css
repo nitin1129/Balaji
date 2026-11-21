@@ -183,11 +183,20 @@
   }
 }
 
+.ov-setup__also {
+  padding: var(--st-3) var(--st-5) var(--st-4);
+  border-top: 1px solid var(--st-line);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+  text-wrap: pretty;
+}
+
 /* ---------- key figures: one strip, hairlines between ---------- */
 
 .ov-figs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* five figures: one row when wide, 3 + 2 in the middle, pairs on phones (the last one wide) */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1px;
   margin: 0 0 var(--st-6);
   overflow: hidden;
@@ -232,9 +241,32 @@
   text-wrap: pretty;
 }
 
+@container (max-width: 1039.98px) {
+  .ov-figs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .ov-fig {
+    grid-column: span 2;
+  }
+
+  .ov-fig:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
 @container (max-width: 639.98px) {
   .ov-figs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ov-fig,
+  .ov-fig:nth-child(n + 4) {
+    grid-column: auto;
+  }
+
+  .ov-fig:last-child:nth-child(odd) {
+    grid-column: span 2;
   }
 
   .ov-fig {
