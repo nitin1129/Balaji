@@ -132,8 +132,12 @@ the English radio stations, the docs, and `art/`. Commit only when the owner say
 - **Databases:** local MySQL `bustickets_dev` / `bustickets_test`, user `bustickets`; connection and the dev admin
   login only in `busradio/.env.local` (git-ignored). Run `npm run db:migrate` after pulling.
 - **Before going live** and other follow-ups: `docs/booking-followups.md`.
-- **Next (step 2):** bus types (AC/non-AC; seater / sleeper / seater + sleeper; patterns) with a guided Add-a-bus
-  and the redBus-convention seat map, then routes and fares, trips, search and the customer seat map.
+- **Step 2 done:** bus types (AC/non-AC; seater / sleeper / seater + sleeper; 2+2, 2+1, 1+1), guided Add-a-bus
+  (`/admin/buses/new`), the redBus-convention seat map (lower and upper decks side by side, berths 2 rows long,
+  doubles), the Buses list and the bus page (layout editor, details, photos). Plan
+  `docs/superpowers/plans/2026-11-21-booking-step2.md`. Sample data: `npm run seed:demo` (add `-- --reset-layouts`
+  to rebuild the sample buses' layouts).
+- **Next:** routes and stops, fares and surcharges, schedules and trips, then search and the customer seat map.
 
 ## The ticket booking system (design)
 
