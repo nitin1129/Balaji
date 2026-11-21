@@ -1,0 +1,53 @@
+/* The 404 page only. System fonts, no section styles. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #faf7f2;
+  color: #1f1a17;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+.nf {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 4rem 1rem;
+}
+
+.nf__code {
+  margin: 0;
+  color: #b8262a;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.nf h1 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+.nf__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.nf__links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #b8262a;
+  font-weight: 600;
+}
+
+.nf__links a:focus-visible {
+  outline: 2px solid #b8262a;
+  outline-offset: 2px;
+}

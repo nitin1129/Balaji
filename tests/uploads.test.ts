@@ -1,0 +1,178 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// a real 1x1 PNG
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x1a, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(16)]);
+
+let root: string;
+let uploadDir: string;
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'busradio-uploads-'));
+  uploadDir = path.join(root, 'uploads');
+  fs.mkdirSync(uploadDir);
+  vi.stubEnv('DATABASE_URL', 'x');
+  vi.stubEnv('AUTH_SECRET', 'x');
+  vi.stubEnv('APP_URL', 'http://localhost:3000');
+  vi.stubEnv('UPLOAD_DIR', uploadDir);
+  vi.resetModules();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+const file = (bytes: Buffer | string, name: string, type = '') => new File([new Uint8Array(Buffer.from(bytes))], name, { type });
+
+describe('saveImage', () => {
+  it('saves a real PNG under a random name and returns a path relative to UPLOAD_DIR', async () => {
+    const { saveImage } = await import('@/lib/server/uploads');
+    const { path: saved } = await saveImage(file(PNG, 'bus.png', 'image/png'), 'bus-photos');
+    expect(saved).toMatch(/^bus-photos\/[0-9a-f]{32}\.png$/);
+    expect(fs.readFileSync(path.join(uploadDir, saved)).equals(PNG)).toBe(true);
+  });
+
+  it('takes the extension from what the bytes are, not from the file name', async () => {
+    const { saveImage } = await import('@/lib/server/uploads');
+    const a = await saveImage(file(JPEG, 'photo.png'), 'payments');
+    const b = await saveImage(file(WEBP, 'photo.jpg'), 'payments');
+    expect(a.path).toMatch(/^payments\/[0-9a-f]{32}\.jpg$/);
+    expect(b.path).toMatch(/^payments\/[0-9a-f]{32}\.webp$/);
+  });
+
+  it('gives two uploads of the same file different names', async () => {
+    const { saveImage } = await import('@/lib/server/uploads');
+    const a = await saveImage(file(PNG, 'a.png'), 'bus-photos');
+    const b = await saveImage(file(PNG, 'a.png'), 'bus-photos');
+    expect(a.path).not.toBe(b.path);
+  });
+
+  it('creates the folder when it is missing', async () => {
+    const { saveImage } = await import('@/lib/server/uploads');
+    expect(fs.existsSync(path.join(uploadDir, 'payments'))).toBe(false);
+    await saveImage(file(PNG, 'a.png'), 'payments');
+    expect(fs.existsSync(path.join(uploadDir, 'payments'))).toBe(true);
+  });
+
+  it('refuses a text file named x.jpg', async () => {
+    const { saveImage, UploadError } = await import('@/lib/server/uploads');
+    const p = saveImage(file('not an image at all', 'x.jpg', 'image/jpeg'), 'bus-photos');
+    await expect(p).rejects.toBeInstanceOf(UploadError);
+    await expect(p).rejects.toThrow('Only JPEG, PNG or WebP images');
+    expect(fs.existsSync(path.join(uploadDir, 'bus-photos'))).toBe(false);
+  });
+
+  it('refuses an empty file and a RIFF file that is not WebP', async () => {
+    const { saveImage } = await import('@/lib/server/uploads');
+    await expect(saveImage(file('', 'e.png'), 'bus-photos')).rejects.toThrow('Only JPEG, PNG or WebP images');
+    await expect(saveImage(file('RIFF\0\0\0\0WAVEfmt ', 'a.webp'), 'bus-photos')).rejects.toThrow(
+      'Only JPEG, PNG or WebP images',
+    );
+  });
+
+  it('refuses a 12 MB file', async () => {
+    const { saveImage, UploadError } = await import('@/lib/server/uploads');
+    const big = Buffer.concat([PNG, Buffer.alloc(12 * 1024 * 1024)]);
+    const p = saveImage(file(big, 'big.png', 'image/png'), 'bus-photos');
+    await expect(p).rejects.toBeInstanceOf(UploadError);
+    await expect(p).rejects.toThrow('Images must be under 10 MB');
+  });
+
+  it('checks the size before reading the file into memory', async () => {
+    const { saveImage } = await import('@/lib/server/uploads');
+    const big = file(PNG, 'big.png');
+    Object.defineProperty(big, 'size', { value: 50 * 1024 * 1024 });
+    const read = vi.spyOn(big, 'arrayBuffer');
+    const slice = vi.spyOn(big, 'slice');
+    await expect(saveImage(big, 'bus-photos')).rejects.toThrow('Images must be under 10 MB');
+    expect(read).not.toHaveBeenCalled();
+    expect(slice).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /media/[...path]', () => {
+  const call = async (segments: string[]) => {
+    const { GET } = await import('@/app/media/[...path]/route');
+    return GET(new Request('http://localhost:3000/media/x'), { params: Promise.resolve({ path: segments }) });
+  };
+
+  it('serves a saved file with its content type and a long cache', async () => {
+    const { saveImage } = await import('@/lib/server/uploads');
+    const { path: saved } = await saveImage(file(PNG, 'a.png'), 'bus-photos');
+    const res = await call(saved.split('/'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(Buffer.from(await res.arrayBuffer()).equals(PNG)).toBe(true);
+  });
+
+  it('uses the right content type for jpg, jpeg and webp', async () => {
+    fs.mkdirSync(path.join(uploadDir, 'bus-photos'));
+    const cases = [
+      ['a.jpg', 'image/jpeg'],
+      ['b.jpeg', 'image/jpeg'],
+      ['c.webp', 'image/webp'],
+    ];
+    for (const [name, type] of cases) {
+      fs.writeFileSync(path.join(uploadDir, 'bus-photos', name), 'x');
+      const res = await call(['bus-photos', name]);
+      expect(res.headers.get('content-type')).toBe(type);
+    }
+  });
+
+  it('answers 404 for a file that is not there', async () => {
+    const res = await call(['bus-photos', 'nope.png']);
+    expect(res.status).toBe(404);
+  });
+
+  it('refuses a ../etc path', async () => {
+    fs.writeFileSync(path.join(root, 'secret.png'), 'secret');
+    const attempts = [['..', 'etc'], ['..', 'secret.png'], ['bus-photos', '..', '..', 'secret.png']];
+    for (const segs of attempts) {
+      const res = await call(segs);
+      expect([400, 404]).toContain(res.status);
+      expect(await res.text()).not.toContain('secret');
+    }
+  });
+
+  it('refuses absolute, backslash, encoded and empty segments', async () => {
+    fs.writeFileSync(path.join(root, 'secret.png'), 'secret');
+    const bad: string[][] = [
+      ['', 'secret.png'],
+      ['C:', 'secret.png'],
+      ['..\\secret.png'],
+      ['bus-photos\\..\\..\\secret.png'],
+      ['..%2fsecret.png'],
+      ['%2e%2e', 'secret.png'],
+      ['../secret.png'],
+      ['.', 'secret.png'],
+      ['a\0b.png'],
+      [],
+    ];
+    for (const segs of bad) {
+      const res = await call(segs);
+      expect([400, 404], JSON.stringify(segs)).toContain(res.status);
+      expect(await res.text()).not.toContain('secret');
+    }
+  });
+
+  it('only serves jpg, jpeg, png and webp', async () => {
+    fs.writeFileSync(path.join(uploadDir, 'notes.txt'), 'hello');
+    fs.writeFileSync(path.join(uploadDir, 'page.html'), '<script>1</script>');
+    expect((await call(['notes.txt'])).status).toBe(404);
+    expect((await call(['page.html'])).status).toBe(404);
+  });
+
+  it('does not serve a directory', async () => {
+    fs.mkdirSync(path.join(uploadDir, 'folder.png'));
+    expect((await call(['folder.png'])).status).toBe(404);
+  });
+});

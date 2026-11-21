@@ -13,3 +13,6 @@ __pycache__/
 
 # downloaded model archives (only the used files are kept, under art/assets/)
 art/assets/_downloads/
+
+# booking uploads when UPLOAD_DIR points inside the app (keep it outside in production)
+uploads/

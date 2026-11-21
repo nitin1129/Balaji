@@ -1,0 +1,215 @@
+import {
+  bigint,
+  boolean,
+  date,
+  datetime,
+  index,
+  int,
+  json,
+  mysqlEnum,
+  mysqlTable,
+  timestamp,
+  uniqueIndex,
+  varchar,
+} from 'drizzle-orm/mysql-core';
+
+/*
+ * One schema for MySQL 8 (local) and MariaDB 10.6+ (Hostinger): no CHECK
+ * constraints, no generated columns. Rules are enforced in code and by the
+ * unique keys below.
+ *
+ *  - money is integer paise
+ *  - DATETIME columns hold UTC (the connection pins its session to UTC)
+ *  - DATE columns reach code as "YYYY-MM-DD" strings
+ *  - `row`, `key`, `value` and `point` are reserved or awkward words in MySQL:
+ *    always backtick them in hand-written SQL (Drizzle does it for you)
+ */
+
+/** bigint unsigned auto_increment primary key */
+const id = () => bigint('id', { mode: 'number', unsigned: true }).autoincrement().primaryKey();
+/** bigint unsigned column, to match an id */
+const idRef = (name: string) => bigint(name, { mode: 'number', unsigned: true });
+const createdAt = () => timestamp('created_at').notNull().defaultNow();
+
+export const buses = mysqlTable(
+  'buses',
+  {
+    id: id(),
+    code: varchar('code', { length: 64 }).notNull(), // e.g. bus_101
+    name: varchar('name', { length: 191 }).notNull(),
+    amenities: json('amenities').$type<string[]>().notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('buses_code_unique').on(t.code)],
+);
+
+export const users = mysqlTable(
+  'users',
+  {
+    id: id(),
+    role: mysqlEnum('role', ['admin', 'team', 'conductor', 'agent', 'customer']).notNull(),
+    name: varchar('name', { length: 191 }).notNull(),
+    phone: varchar('phone', { length: 32 }),
+    email: varchar('email', { length: 191 }),
+    passwordHash: varchar('password_hash', { length: 255 }),
+    busId: idRef('bus_id').references(() => buses.id, { onDelete: 'restrict' }), // conductors
+    canEditUpi: boolean('can_edit_upi').notNull().default(false),
+    status: mysqlEnum('status', ['active', 'pending', 'disabled']).notNull().default('active'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('users_phone_unique').on(t.phone), uniqueIndex('users_email_unique').on(t.email)],
+);
+
+export const busPhotos = mysqlTable('bus_photos', {
+  id: id(),
+  busId: idRef('bus_id')
+    .notNull()
+    .references(() => buses.id, { onDelete: 'restrict' }),
+  path: varchar('path', { length: 255 }).notNull(),
+  sort: int('sort').notNull().default(0),
+  createdAt: createdAt(),
+});
+
+export const seats = mysqlTable(
+  'seats',
+  {
+    id: id(),
+    busId: idRef('bus_id')
+      .notNull()
+      .references(() => buses.id, { onDelete: 'restrict' }),
+    label: varchar('label', { length: 16 }).notNull(),
+    kind: mysqlEnum('kind', ['seater', 'sleeper']).notNull(),
+    deck: mysqlEnum('deck', ['main', 'lower', 'upper']).notNull(),
+    row: int('row').notNull(),
+    col: int('col').notNull(),
+    isQuota: boolean('is_quota').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('seats_bus_label_unique').on(t.busId, t.label),
+    uniqueIndex('seats_bus_deck_row_col_unique').on(t.busId, t.deck, t.row, t.col),
+  ],
+);
+
+export const routes = mysqlTable('routes', {
+  id: id(),
+  name: varchar('name', { length: 191 }).notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const stops = mysqlTable(
+  'stops',
+  {
+    id: id(),
+    routeId: idRef('route_id')
+      .notNull()
+      .references(() => routes.id, { onDelete: 'restrict' }),
+    seq: int('seq').notNull(), // 0-based position along the route
+    city: varchar('city', { length: 128 }).notNull(),
+    point: varchar('point', { length: 191 }).notNull(),
+    minutesFromStart: int('minutes_from_start').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('stops_route_seq_unique').on(t.routeId, t.seq)],
+);
+
+export const fares = mysqlTable(
+  'fares',
+  {
+    id: id(),
+    routeId: idRef('route_id')
+      .notNull()
+      .references(() => routes.id, { onDelete: 'restrict' }),
+    fromSeq: int('from_seq').notNull(),
+    toSeq: int('to_seq').notNull(),
+    seatClass: mysqlEnum('seat_class', ['seater', 'sleeper_lower', 'sleeper_upper']).notNull(),
+    amountPaise: int('amount_paise').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('fares_route_from_to_class_unique').on(t.routeId, t.fromSeq, t.toSeq, t.seatClass)],
+);
+
+export const surcharges = mysqlTable('surcharges', {
+  id: id(),
+  name: varchar('name', { length: 191 }).notNull(),
+  percent: int('percent').notNull(),
+  dateFrom: date('date_from', { mode: 'string' }),
+  dateTo: date('date_to', { mode: 'string' }),
+  weekdays: int('weekdays'), // bitmask, Sun=1 ... Sat=64
+  routeId: idRef('route_id').references(() => routes.id, { onDelete: 'restrict' }),
+  busId: idRef('bus_id').references(() => buses.id, { onDelete: 'restrict' }),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const schedules = mysqlTable('schedules', {
+  id: id(),
+  busId: idRef('bus_id')
+    .notNull()
+    .references(() => buses.id, { onDelete: 'restrict' }),
+  routeId: idRef('route_id')
+    .notNull()
+    .references(() => routes.id, { onDelete: 'restrict' }),
+  departTime: varchar('depart_time', { length: 5 }).notNull(), // HH:MM, IST
+  weekdays: int('weekdays').notNull(), // bitmask, Sun=1 ... Sat=64
+  dateFrom: date('date_from', { mode: 'string' }).notNull(),
+  dateTo: date('date_to', { mode: 'string' }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const trips = mysqlTable(
+  'trips',
+  {
+    id: id(),
+    scheduleId: idRef('schedule_id').references(() => schedules.id, { onDelete: 'restrict' }),
+    busId: idRef('bus_id')
+      .notNull()
+      .references(() => buses.id, { onDelete: 'restrict' }),
+    routeId: idRef('route_id')
+      .notNull()
+      .references(() => routes.id, { onDelete: 'restrict' }),
+    departAt: datetime('depart_at', { mode: 'date' }).notNull(), // UTC, leaving stop 0
+    status: mysqlEnum('status', ['scheduled', 'cancelled', 'departed']).notNull().default('scheduled'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('trips_bus_depart_unique').on(t.busId, t.departAt)],
+);
+
+export const seatLegs = mysqlTable(
+  'seat_legs',
+  {
+    id: id(),
+    tripId: idRef('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'restrict' }),
+    seatId: idRef('seat_id')
+      .notNull()
+      .references(() => seats.id, { onDelete: 'restrict' }),
+    fromSeq: int('from_seq').notNull(),
+    toSeq: int('to_seq').notNull(),
+    kind: mysqlEnum('kind', ['booked', 'hold', 'request']).notNull(),
+    expiresAt: datetime('expires_at', { mode: 'date' }), // UTC
+    bookingId: idRef('booking_id'), // Stage 2
+    createdBy: idRef('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('seat_legs_trip_seat_idx').on(t.tripId, t.seatId)],
+);
+
+export const activityLog = mysqlTable('activity_log', {
+  id: id(),
+  userId: idRef('user_id'),
+  action: varchar('action', { length: 64 }).notNull(),
+  entity: varchar('entity', { length: 64 }).notNull(),
+  entityId: idRef('entity_id'),
+  data: json('data'),
+  createdAt: createdAt(),
+});
+
+export const settings = mysqlTable('settings', {
+  key: varchar('key', { length: 128 }).primaryKey(),
+  value: json('value').notNull(),
+  createdAt: createdAt(),
+});
