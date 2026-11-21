@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Badge from '@/components/staff/Badge';
 import Button from '@/components/staff/Button';
 import DataTable from '@/components/staff/DataTable';
@@ -190,8 +191,8 @@ function Fleet({ fleet }: { fleet: FleetBus[] }) {
             <li className="ov-bus" key={bus.id}>
               <span className="ov-bus__thumb">
                 {bus.photo ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- served by our own /uploads route
-                  <img src={`/uploads/${bus.photo}`} alt="" width={72} height={48} loading="lazy" decoding="async" />
+                  // resized by next/image from our own /uploads route (images.localPatterns in next.config.mjs)
+                  <Image src={`/uploads/${bus.photo}`} alt="" width={72} height={48} />
                 ) : (
                   <ImageIcon />
                 )}

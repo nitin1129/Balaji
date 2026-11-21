@@ -52,7 +52,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
     {
       label: 'Setup',
       items: [
-        { key: 'buses', label: 'Buses', icon: BusIcon, tag: 'Soon' },
+        { key: 'buses', label: 'Buses', icon: BusIcon, href: '/admin/buses' },
         { key: 'routes', label: 'Routes & stops', icon: RouteIcon, tag: 'Soon' },
         { key: 'fares', label: 'Fares & surcharges', icon: FareIcon, tag: 'Soon' },
         { key: 'schedules', label: 'Schedules', icon: ScheduleIcon, tag: 'Soon' },

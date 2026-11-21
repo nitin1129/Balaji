@@ -1,0 +1,537 @@
+/* Buses (/admin/buses, /new, /[id]): the fleet table, the guided Add-a-bus form and the bus page.
+   The seat map itself is in seatmap.css. */
+
+.bx-page--form > * {
+  max-width: 1040px;
+}
+
+.bx-muted {
+  color: var(--st-ink-3);
+}
+
+.bx-nowrap {
+  white-space: nowrap;
+}
+
+/* ---------- the fleet table ---------- */
+
+.bx-list {
+  container: bx-list / inline-size;
+  overflow: hidden;
+}
+
+.bx-bus {
+  display: flex;
+  align-items: center;
+  gap: var(--st-3);
+  min-width: 0;
+}
+
+.bx-thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--st-r-sm);
+  background: var(--st-surface-3);
+  color: var(--st-ink-4);
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+
+.bx-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bx-bus__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bx-bus__code {
+  color: var(--st-ink);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--st-r-sm);
+}
+
+.bx-bus__code:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bx-bus__name {
+  overflow: hidden;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bx-bus.is-off .bx-thumb {
+  opacity: 0.55;
+}
+
+.bx-table .bx-c-photos {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bx-table .bx-c-open,
+.bx-table .bx-c-conductor {
+  width: 1%;
+  white-space: nowrap;
+}
+
+/* narrow: each bus is a block, photo and number on top with its status, the rest beneath */
+@container bx-list (max-width: 859.98px) {
+  .bx-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .bx-table,
+  .bx-table tbody {
+    display: block;
+  }
+
+  .bx-table tr {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'bus bus status'
+      '. type type'
+      '. seats seats'
+      '. conductor conductor'
+      '. photos open';
+    align-items: center;
+    gap: 0 var(--st-3);
+    padding: var(--st-4);
+    border-bottom: 1px solid var(--st-line);
+  }
+
+  .bx-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .bx-table td,
+  .bx-table td.is-primary {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    font-weight: inherit;
+    text-align: start;
+  }
+
+  .bx-table td::before {
+    content: none;
+  }
+
+  .bx-table td.is-end:not(.bx-c-open) {
+    text-align: start;
+  }
+
+  .bx-table td:not(.bx-c-bus, .bx-c-status) {
+    margin-top: 4px;
+    color: var(--st-ink-2);
+    font-size: var(--st-text-sm);
+  }
+
+  .bx-table .bx-c-bus {
+    grid-area: bus;
+  }
+
+  .bx-table .bx-c-status {
+    grid-area: status;
+    align-self: start;
+  }
+
+  .bx-table .bx-c-type {
+    grid-area: type;
+    color: var(--st-ink);
+    font-weight: 550;
+  }
+
+  .bx-table .bx-c-seats {
+    grid-area: seats;
+  }
+
+  .bx-table .bx-c-conductor {
+    grid-area: conductor;
+    width: auto;
+    white-space: normal;
+  }
+
+  .bx-table td.bx-c-conductor::before {
+    content: 'Conductor: ';
+  }
+
+  .bx-table .bx-c-photos {
+    grid-area: photos;
+  }
+
+  .bx-table .bx-c-open {
+    grid-area: open;
+    width: auto;
+  }
+
+  .bx-table .bx-c-open .st-btn {
+    min-height: 40px;
+    margin-inline-end: calc(-1 * var(--st-3));
+  }
+
+  .bx-nowrap {
+    white-space: normal;
+  }
+}
+
+/* ---------- Add a bus ---------- */
+
+.bx-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--st-5) var(--st-4);
+  max-width: 460px;
+}
+
+.bx-ac,
+.bx-types-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bx-ac .st-seg {
+  min-width: 220px;
+}
+
+.bx-ac[data-invalid] .st-seg,
+.bx-types-field[data-invalid] .bx-type__card {
+  border-color: var(--st-danger);
+}
+
+/* the three types: radio cards with a little top view of a deck */
+.bx-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--st-3);
+}
+
+.bx-type {
+  position: relative;
+  display: block;
+}
+
+.bx-type__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bx-type__card {
+  display: flex;
+  align-items: center;
+  gap: var(--st-3);
+  height: 100%;
+  min-height: 84px;
+  padding: var(--st-3) var(--st-4) var(--st-3) var(--st-3);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  pointer-events: none;
+  transition-property: border-color, background-color, box-shadow;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.bx-type:hover .bx-type__card {
+  border-color: var(--st-ink-4);
+}
+
+.bx-type__input:checked + .bx-type__card {
+  border-color: var(--st-red);
+  background: var(--st-red-soft);
+  box-shadow: inset 0 0 0 1px var(--st-red);
+}
+
+.bx-type__input:focus-visible + .bx-type__card {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.bx-sketch {
+  flex: none;
+  width: 40px;
+  height: 56px;
+}
+
+.bx-sketch__body {
+  fill: var(--st-surface-2);
+  stroke: var(--st-line-strong);
+  stroke-width: 1.5;
+}
+
+.bx-sketch__seats rect {
+  fill: var(--st-surface);
+  stroke: var(--st-ink-3);
+  stroke-width: 1.1;
+}
+
+.bx-type__input:checked + .bx-type__card .bx-sketch__body {
+  fill: var(--st-surface);
+  stroke: var(--st-red-line);
+}
+
+.bx-type__input:checked + .bx-type__card .bx-sketch__seats rect {
+  stroke: var(--st-red);
+}
+
+.bx-type__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bx-type__title {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.bx-type__desc {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.35;
+}
+
+.bx-type__tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--st-line-strong);
+  border-radius: 50%;
+  color: transparent;
+  align-self: flex-start;
+}
+
+.bx-type__tick .st-icon,
+.bx-type__tick svg {
+  width: 12px;
+  height: 12px;
+}
+
+.bx-type__input:checked + .bx-type__card .bx-type__tick {
+  border-color: var(--st-red);
+  background: var(--st-red);
+  color: var(--st-on-red);
+}
+
+.bx-fixed {
+  font-size: var(--st-text-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* rows: a number with a step button either side */
+.bx-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  width: max-content;
+}
+
+.bx-stepper__btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--st-line-strong);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  transition-property: background-color, border-color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.bx-stepper__btn:first-child {
+  border-start-start-radius: var(--st-r-md);
+  border-end-start-radius: var(--st-r-md);
+}
+
+.bx-stepper__btn:last-child {
+  border-start-end-radius: var(--st-r-md);
+  border-end-end-radius: var(--st-r-md);
+}
+
+.bx-stepper__btn:hover:not(:disabled) {
+  background: var(--st-surface-2);
+}
+
+.bx-stepper__btn:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--st-focus);
+  outline-offset: 1px;
+}
+
+.bx-stepper__btn:disabled {
+  color: var(--st-ink-4);
+  cursor: not-allowed;
+}
+
+.bx-stepper__input.st-input {
+  width: 64px;
+  border-radius: 0;
+  border-inline: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* amenities: toggle chips (real checkboxes) */
+.bx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.bx-chip {
+  position: relative;
+  display: inline-flex;
+}
+
+.bx-chip__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bx-chip__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 var(--st-3);
+  border: 1px solid var(--st-line-strong);
+  border-radius: 999px;
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+  font-weight: 550;
+  white-space: nowrap;
+  pointer-events: none;
+  transition-property: background-color, border-color, color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+/* the tick takes no room until the chip is on, so chips don't jump around */
+.bx-chip__label svg {
+  width: 0;
+  height: 14px;
+  opacity: 0;
+  transition-property: opacity;
+  transition-duration: var(--st-fast);
+}
+
+.bx-chip:hover .bx-chip__label {
+  border-color: var(--st-ink-4);
+  color: var(--st-ink);
+}
+
+.bx-chip__input:checked + .bx-chip__label {
+  border-color: var(--st-ink);
+  background: var(--st-ink);
+  color: var(--st-surface);
+}
+
+.bx-chip__input:checked + .bx-chip__label svg {
+  width: 14px;
+  opacity: 1;
+}
+
+.bx-chip__input:focus-visible + .bx-chip__label {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .bx-chip__label {
+    min-height: 40px;
+  }
+
+  .bx-stepper__btn {
+    width: 48px;
+    min-height: 44px;
+  }
+}
+
+/* the preview runs the whole width of the form, under its heading */
+.bx-preview.sf-section {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bx-summary {
+  color: var(--st-ink);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.bx-next {
+  padding: var(--st-5) var(--st-6);
+  border-top: 1px solid var(--st-line);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* ---------- the bus page ---------- */
+
+.bx-facts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-3);
+}
+
+.bx-facts__name {
+  color: var(--st-ink);
+  font-weight: 550;
+}
+
+.bx-soon {
+  margin-top: var(--st-4);
+  font-size: var(--st-text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bx-type__card,
+  .bx-chip__label,
+  .bx-chip__label svg,
+  .bx-stepper__btn {
+    transition: none;
+  }
+}
