@@ -14,25 +14,48 @@ import { onDeck, pairDoubles, type MapSeat, type SeatState } from './geometry';
    - seats: each seat's place (SeatSpec) plus, on a trip, its state and a ready-made price ("₹850").
    - decks: each deck's size; a deck with 0 rows is left out (a seater bus has no upper deck).
    - mode: 'view' draws the seats; 'edit' also shows dashed spots where a seat could be added.
-   - selected: labels drawn as chosen (filled red).
-   - onSeatClick: makes seats buttons (arrow keys move between them); booked or held ones stay
-     reachable but do nothing in view mode.
-   - onCellClick: edit mode only, makes the empty spots buttons.
+   - selected: labels (or, for seats that carry one, uids) drawn as chosen (filled red).
+   - onSeatClick(label, seat): makes seats buttons (arrow keys move between them); booked or held
+     ones stay reachable but do nothing in view mode. Required in edit mode, so every seat the
+     arrow keys reach can take focus.
+   - onSeatKey(event, seat): edit mode, keys other than the arrows pressed on a seat (Delete...).
+   - onCellClick: edit mode only, makes the empty spots buttons; spotLabel says what they do.
+   - flagged: labels drawn as part of a layout problem (edit mode).
+   - ghost: the uid of a seat being moved (edit mode): its own places count as open spots.
    - legend: show the key under the map (on by default). */
 
 export type SeatMapSeat = MapSeat;
 export type { SeatState };
 
-export type SeatMapProps = {
+type CommonProps = {
   seats: MapSeat[];
   decks: DeckSizes;
-  mode: 'view' | 'edit';
   selected?: string[];
-  onSeatClick?: (label: string) => void;
-  onCellClick?: (deck: DeckName, row: number, col: number) => void;
   legend?: boolean;
   className?: string;
 };
+
+export type SeatMapProps = CommonProps &
+  (
+    | {
+        mode: 'view';
+        onSeatClick?: (label: string, seat: MapSeat) => void;
+        onSeatKey?: never;
+        onCellClick?: never;
+        spotLabel?: never;
+        flagged?: never;
+        ghost?: never;
+      }
+    | {
+        mode: 'edit';
+        onSeatClick: (label: string, seat: MapSeat) => void;
+        onSeatKey?: (event: React.KeyboardEvent<HTMLButtonElement>, seat: MapSeat) => void;
+        onCellClick?: (deck: DeckName, row: number, col: number) => void;
+        spotLabel?: string;
+        flagged?: string[];
+        ghost?: string;
+      }
+  );
 
 /** Below this width the decks are tabs: two 4-column decks side by side need about this much. */
 const SIDE_BY_SIDE = 540;
@@ -46,12 +69,14 @@ const STATE_KEY: { state: SeatState; label: string }[] = [
   { state: 'quota', label: 'Quota' },
 ];
 
-export default function SeatMap({ seats, decks, mode, selected, onSeatClick, onCellClick, legend = true, className }: SeatMapProps) {
+export default function SeatMap(props: SeatMapProps) {
+  const { seats, decks, mode, selected, onSeatClick, onSeatKey, onCellClick, spotLabel, flagged, ghost, legend = true, className } = props;
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const shown = DECKS.filter((d) => decks[d].rows > 0);
   const byDeck = useMemo(() => Object.fromEntries(DECKS.map((d) => [d, onDeck(seats, d)])) as Record<DeckName, MapSeat[]>, [seats]);
   const chosen = useMemo(() => new Set(selected ?? []), [selected]);
+  const problems = useMemo(() => new Set(flagged ?? []), [flagged]);
   const showState = seats.some((s) => s.state !== undefined);
 
   const [tab, setTab] = useState<DeckName>(shown[0] ?? 'lower');
@@ -132,9 +157,13 @@ export default function SeatMap({ seats, decks, mode, selected, onSeatClick, onC
             seats={byDeck[d]}
             mode={mode}
             selected={chosen}
+            flagged={problems}
             showState={showState}
             onSeatClick={onSeatClick}
+            onSeatKey={onSeatKey}
             onCellClick={mode === 'edit' ? onCellClick : undefined}
+            spotLabel={spotLabel}
+            ghost={ghost}
             titleId={`${id}-title-${d}`}
             hidden={tabbed && d !== activeTab}
             panelProps={{ id: `${id}-panel-${d}`, ...(asTabs ? { role: 'tabpanel' } : {}) }}

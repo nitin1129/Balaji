@@ -7,7 +7,8 @@ import type { Join, MapSeat } from './geometry';
    - a seat is a small rounded square with its backrest bar on the front edge, towards the driver;
    - a berth is a tall rounded bed (one column, two rows) with a pillow at the head;
    - the two halves of a double berth share an edge and read as one bed for two;
-   - booked: grey with a cross; held: dashed with a clock; partly booked: half filled; quota: a "Q".
+   - booked: grey with a cross; held: dashed with a clock; partly booked: half filled; quota: a "Q";
+   - flagged (the editor, a layout problem): a red dashed ring and "!" beside the label.
    With an onClick it is a button (aria-pressed when it can be selected); without, a labelled image. */
 
 type Props = {
@@ -18,6 +19,10 @@ type Props = {
   selected?: boolean;
   /** Reachable but does nothing when pressed (a booked or held seat on the public map). */
   blocked?: boolean;
+  /** Part of a layout problem (the editor): drawn with a red dashed ring. */
+  flagged?: boolean;
+  /** "deck:row:col" of its front cell, so the editor can find it again after a change. */
+  cell?: string;
   /** Roving tabindex: 0 for the one seat in the deck that takes Tab, -1 for the rest. */
   tabIndex?: number;
   onClick?: () => void;
@@ -39,7 +44,7 @@ const Clock = () => (
 );
 
 const SeatGlyph = forwardRef<HTMLButtonElement, Props>(function SeatGlyph(
-  { seat, name, join, selected = false, blocked = false, tabIndex, onClick, onKeyDown, onFocus },
+  { seat, name, join, selected = false, blocked = false, flagged = false, cell, tabIndex, onClick, onKeyDown, onFocus },
   ref,
 ) {
   const state = seat.state ?? 'free';
@@ -49,6 +54,7 @@ const SeatGlyph = forwardRef<HTMLButtonElement, Props>(function SeatGlyph(
     `sm-seat--${seat.kind}`,
     join ? `sm-seat--join-${join.role}` : '',
     selected ? 'is-selected' : '',
+    flagged ? 'is-flagged' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -89,6 +95,7 @@ const SeatGlyph = forwardRef<HTMLButtonElement, Props>(function SeatGlyph(
       type="button"
       className={cls}
       data-state={state}
+      data-cell={cell}
       style={style}
       aria-label={name}
       aria-pressed={selected}

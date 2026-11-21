@@ -1,19 +1,30 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
-import { db as appDb, type DbOrTx } from '@/lib/db/client';
-import { buses, busPhotos, seats, users } from '@/lib/db/schema';
+import { unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import { db as appDb, type Db, type DbOrTx } from '@/lib/db/client';
+import { buses, busPhotos, schedules, seatLegs, seats, surcharges, trips, users } from '@/lib/db/schema';
 import { allowedPatterns, generateLayout } from '@/lib/domain/generateLayout';
 import {
   BUS_TYPES,
+  DECKS,
+  MAX_COLS,
+  MAX_ROWS,
   busTypeLine,
+  cleanLabel,
   deckSizes,
+  labelProblem,
   seatSummary,
+  validateLayout,
   type BusType,
   type Deck,
   type DeckSizes,
   type SeatKind,
   type SeatPattern,
+  type SeatSpec,
 } from '@/lib/domain/layout';
+import { env } from '@/lib/env';
 import { logActivity } from '@/lib/server/activity';
+import { saveImage } from '@/lib/server/uploads';
 import { duplicateKey } from '@/lib/server/users';
 
 /* Buses and their seat layouts, ported from the reviewed bustickets code (dd49c99) and moved to
@@ -22,7 +33,19 @@ import { duplicateKey } from '@/lib/server/users';
    test database. Changes take the acting admin's id and log themselves in the same transaction;
    the Server Actions (bus-actions.ts) check the role first. */
 
-export type BusField = 'code' | 'name' | 'registration' | 'makeModel' | 'isAc' | 'busType' | 'pattern' | 'rows' | 'amenities' | 'form';
+export type BusField =
+  | 'code'
+  | 'name'
+  | 'registration'
+  | 'makeModel'
+  | 'isAc'
+  | 'isActive'
+  | 'busType'
+  | 'pattern'
+  | 'rows'
+  | 'amenities'
+  | 'layout'
+  | 'form';
 
 /** A refusal the admin can be shown as it is, with the field it is about when there is one. */
 export class BusError extends Error {
@@ -31,6 +54,16 @@ export class BusError extends Error {
     super(message);
     this.name = 'BusError';
     this.field = field;
+  }
+}
+
+/** A layout that did not pass: one plain sentence per problem. Nothing was changed. */
+export class LayoutError extends BusError {
+  readonly problems: string[];
+  constructor(problems: string[]) {
+    super(problems.join('. '), 'layout');
+    this.name = 'LayoutError';
+    this.problems = problems;
   }
 }
 
@@ -43,6 +76,8 @@ export type BusSeat = {
   col: number;
   isQuota: boolean;
   isDouble: boolean;
+  /** It has a booking, hold or request on some trip: it can be renamed or moved on its deck, never removed. */
+  hasBookings: boolean;
 };
 export type BusPhoto = { id: number; path: string; sort: number };
 
@@ -62,6 +97,11 @@ export type BusDetail = {
   seats: BusSeat[];
   /** Each deck's size as its seats need it (an unused deck is 0 x 0). */
   decks: DeckSizes;
+  /**
+   * What is wrong with the saved layout, in the layout rules' words ([] when it is sound). A layout
+   * saved before the rules (a migrated berth overlapping another) still opens, so it can be repaired.
+   */
+  problems: string[];
   photos: BusPhoto[];
 };
 
@@ -150,6 +190,12 @@ export function cleanMakeModel(value: unknown): string | null {
   return m;
 }
 
+/** AC or not has to be answered: a missing value is never taken as Non-AC. */
+function cleanIsAc(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new BusError('Choose AC or Non-AC', 'isAc');
+  return value;
+}
+
 const isBusType = (v: unknown): v is BusType => typeof v === 'string' && (BUS_TYPES as readonly string[]).includes(v);
 
 export type CreateBusInput = {
@@ -189,8 +235,11 @@ export async function createBusWithLayout(input: CreateBusInput, actorId: number
     throw new BusError(`Choose ${MIN_ROWS} to ${MAX_ROWS_ASKED} rows`, 'rows');
   }
   const amenities = cleanAmenities(input.amenities);
-  const isAc = input.isAc === true;
+  const isAc = cleanIsAc(input.isAc);
   const layout = generateLayout({ busType, pattern, rows, fullBackRow: input.fullBackRow !== false });
+  // the generator is tested, but nothing is stored without passing the same rules as an edited layout
+  const problems = validateLayout(layout.seats, layout.decks);
+  if (problems.length) throw new LayoutError(problems);
 
   const taken = async (db: DbOrTx) => {
     const [other] = await db.select({ name: buses.name }).from(buses).where(eq(buses.code, code)).limit(1);
@@ -260,8 +309,19 @@ export async function getBus(id: number, database: DbOrTx = appDb): Promise<BusD
       .where(eq(busPhotos.busId, id))
       .orderBy(asc(busPhotos.sort), asc(busPhotos.id)),
   ]);
-  const list = seatRows.map((s) => ({ ...s, isQuota: Boolean(s.isQuota), isDouble: Boolean(s.isDouble) }));
+  const booked = new Set(
+    seatRows.length
+      ? (
+          await database
+            .selectDistinct({ seatId: seatLegs.seatId })
+            .from(seatLegs)
+            .where(inArray(seatLegs.seatId, seatRows.map((s) => s.id)))
+        ).map((r) => r.seatId)
+      : [],
+  );
+  const list = seatRows.map((s) => ({ ...s, isQuota: Boolean(s.isQuota), isDouble: Boolean(s.isDouble), hasBookings: booked.has(s.id) }));
   const pattern = asPattern(bus.seatPattern);
+  const decks = deckSizes(list);
   return {
     id: bus.id,
     code: bus.code,
@@ -275,7 +335,8 @@ export async function getBus(id: number, database: DbOrTx = appDb): Promise<BusD
     amenities: parseAmenities(bus.amenities),
     isActive: Boolean(bus.isActive),
     seats: list,
-    decks: deckSizes(list),
+    decks,
+    problems: validateLayout(list, decks),
     photos: photoRows,
   };
 }
@@ -319,4 +380,305 @@ export async function listBuses(database: DbOrTx = appDb): Promise<BusListItem[]
       conductor: c ? { id: c.id, name: c.name } : null,
     };
   });
+}
+
+// ---------- the bus page: details, layout, photos, delete ----------
+
+async function mustExist(id: number, database: DbOrTx): Promise<void> {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new BusError('That bus does not exist');
+  const [row] = await database.select({ id: buses.id }).from(buses).where(eq(buses.id, id)).limit(1);
+  if (!row) throw new BusError('That bus does not exist');
+}
+
+export type UpdateBusInput = {
+  name: string;
+  registration?: string;
+  makeModel?: string;
+  isAc: boolean;
+  amenities: string[];
+  isActive: boolean;
+};
+
+/**
+ * Change a bus's details: name, registration, make and model, AC, amenities and whether it is in
+ * service. The number, type and pattern stay. Saved and logged (`update_bus`) together.
+ */
+export async function updateBus(busId: number, input: UpdateBusInput, actorId: number, database: DbOrTx = appDb): Promise<void> {
+  const name = cleanName(input?.name);
+  const registration = cleanRegistration(input?.registration);
+  const makeModel = cleanMakeModel(input?.makeModel);
+  const isAc = cleanIsAc(input?.isAc);
+  if (typeof input?.isActive !== 'boolean') throw new BusError('Choose whether the bus is in service', 'isActive');
+  const isActive = input.isActive;
+  const amenities = cleanAmenities(input.amenities);
+  await mustExist(busId, database);
+  await (database as Db).transaction(async (tx) => {
+    await tx.update(buses).set({ name, registration, makeModel, isAc, amenities, isActive }).where(eq(buses.id, busId));
+    await logActivity(actorId, 'update_bus', 'bus', busId, { name, registration, makeModel, isAc, amenities, isActive }, tx);
+  });
+}
+
+/** One seat as the layout editor sends it. `id` is set for a seat that is already saved. */
+export type SeatInput = SeatSpec & { id?: number };
+
+const KINDS: readonly SeatKind[] = ['seater', 'sleeper'];
+
+/** What a Server Action may have been sent: never trust its shape. */
+type RawSeat = { [K in keyof SeatInput]?: unknown };
+
+/** Check the shape of what the editor sent, before the layout rules. Decks and kinds are whitelisted here. */
+function normalise(input: unknown): { seats: SeatInput[]; problems: string[] } {
+  const problems: string[] = [];
+  if (!Array.isArray(input)) return { seats: [], problems: ['The layout did not arrive. Try again.'] };
+  if (input.length > 200) problems.push('A bus can have at most 200 seats');
+  const out: SeatInput[] = [];
+  for (const item of input.slice(0, 200)) {
+    const raw: RawSeat = item !== null && typeof item === 'object' ? (item as RawSeat) : {};
+    const label = cleanLabel(typeof raw.label === 'string' ? raw.label : '');
+    const where = label || 'A seat';
+    const bad = labelProblem(label);
+    if (bad) problems.push(bad);
+    if (!DECKS.includes(raw.deck as Deck) || !KINDS.includes(raw.kind as SeatKind)) {
+      problems.push(`${where} has an unknown deck or seat type`);
+      continue;
+    }
+    const row = Number(raw.row);
+    const col = Number(raw.col);
+    if (!Number.isInteger(row) || !Number.isInteger(col) || row < 0 || col < 0 || row >= MAX_ROWS || col >= MAX_COLS) {
+      problems.push(`${where} is off the grid`);
+      continue;
+    }
+    const kind = raw.kind as SeatKind;
+    const id = raw.id == null ? undefined : Number(raw.id);
+    out.push({
+      id: id !== undefined && Number.isSafeInteger(id) && id > 0 ? id : undefined,
+      label,
+      kind,
+      deck: raw.deck as Deck,
+      row,
+      col,
+      isQuota: raw.isQuota === true,
+      // only a berth can be half of a double berth
+      isDouble: kind === 'sleeper' && raw.isDouble === true,
+    });
+  }
+  return { seats: out, problems };
+}
+
+/** The deck sizes the editor sent, each held to the largest grid; a size left out is the largest grid. */
+function cleanDecks(raw: unknown): DeckSizes {
+  const given = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const size = (value: unknown, max: number) => {
+    const n = Number(value);
+    return value != null && Number.isInteger(n) && n >= 0 ? Math.min(n, max) : max;
+  };
+  const deck = (d: Deck) => {
+    const v = given[d] !== null && typeof given[d] === 'object' ? (given[d] as Record<string, unknown>) : {};
+    return { rows: size(v.rows, MAX_ROWS), cols: size(v.cols, MAX_COLS) };
+  };
+  return { lower: deck('lower'), upper: deck('upper') };
+}
+
+/**
+ * Replace a bus's layout with this one, given as the seats alone or with the deck sizes the editor
+ * shows (each held to MAX_ROWS x MAX_COLS; every seat must fit its deck). Seats sent with their id are
+ * kept (renamed or moved in place); one sent without takes over the saved seat with the same label,
+ * or is new. Saved seats left out are removed. A seat with seat legs (a booking, hold or request on
+ * any trip) can be renamed or moved on its deck, but never removed or moved to the other deck.
+ * All or nothing, logged as `update_layout`; rejects with a LayoutError listing every problem.
+ */
+export async function saveLayout(
+  busId: number,
+  layout: SeatInput[] | { seats: SeatInput[]; decks?: Partial<DeckSizes> },
+  actorId: number,
+  database: DbOrTx = appDb,
+): Promise<void> {
+  await mustExist(busId, database);
+  const sent = Array.isArray(layout) ? { seats: layout, decks: undefined } : layout;
+  const { seats: wanted, problems } = normalise(sent?.seats);
+  problems.push(...validateLayout(wanted, cleanDecks(sent?.decks)));
+  if (problems.length) throw new LayoutError([...new Set(problems)]);
+
+  // inside a caller's transaction this becomes a savepoint, so either way it is all or nothing
+  await (database as Db).transaction(async (tx) => {
+    const existing = await tx.select({ id: seats.id, label: seats.label, deck: seats.deck }).from(seats).where(eq(seats.busId, busId));
+    const byId = new Map(existing.map((s) => [s.id, s]));
+
+    // match each wanted seat to a saved one: by id first, then by label
+    const claimed = new Set<number>();
+    for (const s of wanted) {
+      if (s.id === undefined) continue;
+      if (!byId.has(s.id)) throw new LayoutError([`${s.label} belongs to another bus. Reload the page and try again.`]);
+      if (claimed.has(s.id)) throw new LayoutError([`${s.label} was sent twice. Reload the page and try again.`]);
+      claimed.add(s.id);
+    }
+    const matched = wanted.map((s) => {
+      if (s.id !== undefined) return s;
+      const same = existing.find((e) => !claimed.has(e.id) && e.label.toUpperCase() === s.label);
+      if (!same) return s;
+      claimed.add(same.id);
+      return { ...s, id: same.id };
+    });
+
+    // seats with any seat legs stay on their deck and are never removed
+    const used = new Set(
+      existing.length
+        ? (
+            await tx
+              .selectDistinct({ seatId: seatLegs.seatId })
+              .from(seatLegs)
+              .where(inArray(seatLegs.seatId, existing.map((e) => e.id)))
+          ).map((r) => r.seatId)
+        : [],
+    );
+    const removed = existing.filter((e) => !claimed.has(e.id));
+    const refusals: string[] = [];
+    for (const e of removed) {
+      if (used.has(e.id)) refusals.push(`${e.label} has bookings, so it can't be removed`);
+    }
+    for (const s of matched) {
+      const before = s.id !== undefined ? byId.get(s.id) : undefined;
+      if (before && used.has(before.id) && before.deck !== s.deck) {
+        refusals.push(`${before.label} has bookings, so it can't move to the other deck`);
+      }
+    }
+    if (refusals.length) throw new LayoutError(refusals);
+
+    if (removed.length) await tx.delete(seats).where(inArray(seats.id, removed.map((e) => e.id)));
+
+    // kept seats may swap labels or places: park them on spare values first so no unique key trips
+    const kept = matched.filter((s): s is SeatInput & { id: number } => s.id !== undefined);
+    for (const s of kept) {
+      await tx
+        .update(seats)
+        .set({ label: `~${s.id}`.slice(0, 16), row: -s.id, col: -1 })
+        .where(and(eq(seats.id, s.id), eq(seats.busId, busId)));
+    }
+    for (const s of kept) {
+      await tx
+        .update(seats)
+        .set({ label: s.label, kind: s.kind, deck: s.deck, row: s.row, col: s.col, isQuota: s.isQuota === true, isDouble: s.isDouble === true })
+        .where(and(eq(seats.id, s.id), eq(seats.busId, busId)));
+    }
+    const fresh = matched.filter((s) => s.id === undefined);
+    if (fresh.length) {
+      await tx.insert(seats).values(
+        fresh.map((s) => ({
+          busId,
+          label: s.label,
+          kind: s.kind,
+          deck: s.deck,
+          row: s.row,
+          col: s.col,
+          isQuota: s.isQuota === true,
+          isDouble: s.isDouble === true,
+        })),
+      );
+    }
+    await logActivity(
+      actorId,
+      'update_layout',
+      'bus',
+      busId,
+      { seats: matched.length, added: fresh.length, removed: removed.length, layout: seatSummary(matched) },
+      tx,
+    );
+  });
+}
+
+const MAX_PHOTOS = 12;
+
+/** Store a photo for a bus, after the ones it already has, and log `add_photo`. */
+export async function addBusPhoto(busId: number, file: File, actorId: number, database: DbOrTx = appDb): Promise<BusPhoto> {
+  await mustExist(busId, database);
+  const [{ n }] = await database.select({ n: count() }).from(busPhotos).where(eq(busPhotos.busId, busId));
+  if (Number(n) >= MAX_PHOTOS) throw new BusError(`A bus can have up to ${MAX_PHOTOS} photos. Remove one first.`);
+  const { path: saved } = await saveImage(file, 'bus-photos');
+  try {
+    return await (database as Db).transaction(async (tx) => {
+      const [{ top }] = await tx
+        .select({ top: sql<number | null>`max(${busPhotos.sort})` })
+        .from(busPhotos)
+        .where(eq(busPhotos.busId, busId));
+      const sort = top == null ? 0 : Number(top) + 1;
+      const [res] = await tx.insert(busPhotos).values({ busId, path: saved, sort });
+      const id = Number(res.insertId);
+      await logActivity(actorId, 'add_photo', 'bus', busId, { photoId: id }, tx);
+      return { id, path: saved, sort };
+    });
+  } catch (error) {
+    await removeFile(saved);
+    throw error;
+  }
+}
+
+/** Remove one photo, then its file, logging `remove_photo`. Returns its bus, or null if it was already gone. */
+export async function removeBusPhoto(photoId: number, actorId: number, database: DbOrTx = appDb): Promise<number | null> {
+  if (!Number.isSafeInteger(photoId) || photoId <= 0) return null;
+  const [photo] = await database.select().from(busPhotos).where(eq(busPhotos.id, photoId)).limit(1);
+  if (!photo) return null;
+  await (database as Db).transaction(async (tx) => {
+    await tx.delete(busPhotos).where(eq(busPhotos.id, photoId));
+    await logActivity(actorId, 'remove_photo', 'bus', photo.busId, { photoId }, tx);
+  });
+  await removeFile(photo.path);
+  return photo.busId;
+}
+
+/** Put a bus's photos in this order (the first is the cover). Every photo of the bus must be named once. */
+export async function reorderBusPhotos(busId: number, photoIds: number[], actorId: number, database: DbOrTx = appDb): Promise<void> {
+  await mustExist(busId, database);
+  const current = await database.select({ id: busPhotos.id }).from(busPhotos).where(eq(busPhotos.busId, busId));
+  const ids = new Set(current.map((p) => p.id));
+  const list = Array.isArray(photoIds) ? photoIds : [];
+  if (list.length !== ids.size || new Set(list).size !== ids.size || !list.every((id) => ids.has(id))) {
+    throw new BusError('The photos changed while you were ordering them. Reload the page and try again.');
+  }
+  await (database as Db).transaction(async (tx) => {
+    for (const [i, id] of list.entries()) {
+      await tx.update(busPhotos).set({ sort: i }).where(and(eq(busPhotos.id, id), eq(busPhotos.busId, busId)));
+    }
+    await logActivity(actorId, 'reorder_photos', 'bus', busId, { photoIds: list }, tx);
+  });
+}
+
+/**
+ * Remove a bus that has never run, with its seats and photos, and log `delete_bus`. Refused while any
+ * trip, schedule, conductor (anyone tied to it) or surcharge refers to it. Returns its number.
+ */
+export async function deleteBus(busId: number, actorId: number, database: DbOrTx = appDb): Promise<string> {
+  await mustExist(busId, database);
+  const n = async (q: Promise<{ n: number }[]>) => Number((await q)[0]?.n ?? 0);
+  const [tripCount, scheduleCount, peopleCount, surchargeCount] = await Promise.all([
+    n(database.select({ n: count() }).from(trips).where(eq(trips.busId, busId))),
+    n(database.select({ n: count() }).from(schedules).where(eq(schedules.busId, busId))),
+    n(database.select({ n: count() }).from(users).where(eq(users.busId, busId))),
+    n(database.select({ n: count() }).from(surcharges).where(eq(surcharges.busId, busId))),
+  ]);
+  if (tripCount) {
+    throw new BusError(`This bus has ${tripCount === 1 ? 'a trip' : `${tripCount} trips`}. Take it out of service instead of deleting it.`);
+  }
+  if (scheduleCount) throw new BusError('This bus is on a schedule. Remove the schedule first.');
+  if (peopleCount) throw new BusError('A conductor is tied to this bus. Move them to another bus first.');
+  if (surchargeCount) throw new BusError('A surcharge is set for this bus. Remove it first.');
+
+  const [bus] = await database.select({ code: buses.code, name: buses.name }).from(buses).where(eq(buses.id, busId));
+  const photos = await database.select({ path: busPhotos.path }).from(busPhotos).where(eq(busPhotos.busId, busId));
+  await (database as Db).transaction(async (tx) => {
+    await tx.delete(busPhotos).where(eq(busPhotos.busId, busId));
+    await tx.delete(seats).where(eq(seats.busId, busId));
+    await tx.delete(buses).where(eq(buses.id, busId));
+    await logActivity(actorId, 'delete_bus', 'bus', busId, { code: bus.code, name: bus.name }, tx);
+  });
+  await Promise.all(photos.map((p) => removeFile(p.path)));
+  return bus.code;
+}
+
+/** Delete a stored upload, quietly: a missing file is already the wanted result. Never outside UPLOAD_DIR. */
+async function removeFile(relative: string): Promise<void> {
+  const base = path.resolve(env.UPLOAD_DIR);
+  const target = path.resolve(base, relative);
+  const rel = path.relative(base, target);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return;
+  await unlink(target).catch(() => {});
 }

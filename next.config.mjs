@@ -14,6 +14,12 @@ const nextConfig = {
     globalNotFound: true,
     // forbidden() and the (staff)/(booking) forbidden.tsx pages: "This page is for admin staff"
     authInterrupts: true,
+    // bus photos go up one per Server Action, each under 10 MB (lib/server/uploads.ts); the limit is
+    // on the whole multipart body, so leave room for its boundaries and the other fields
+    serverActions: { bodySizeLimit: '11mb' },
+    // proxy.ts runs on /admin, and buffers the request body up to this size: without it a photo
+    // over the 10 MB default would reach the action cut short
+    proxyClientMaxBodySize: '11mb',
   },
 };
 export default nextConfig;

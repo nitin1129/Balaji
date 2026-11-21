@@ -79,20 +79,24 @@
   opacity: 0.55;
 }
 
-/* seven columns: tighter gutters between them than the default table, the panel edges keep theirs */
-.bx-table th,
-.bx-table td {
-  padding-inline: var(--st-3);
-}
+/* seven columns: tighter gutters between them than the default table, the panel edges keep theirs.
+   Only while it is a table: the stacked layout below sets its own padding, and these (0,2,1) would
+   beat its (0,1,1) reset and push the Open button off its optical edge. */
+@container bx-list (min-width: 860px) {
+  .bx-table th,
+  .bx-table td {
+    padding-inline: var(--st-3);
+  }
 
-.bx-table th:first-child,
-.bx-table td:first-child {
-  padding-inline-start: var(--st-5);
-}
+  .bx-table th:first-child,
+  .bx-table td:first-child {
+    padding-inline-start: var(--st-5);
+  }
 
-.bx-table th:last-child,
-.bx-table td:last-child {
-  padding-inline-end: var(--st-5);
+  .bx-table th:last-child,
+  .bx-table td:last-child {
+    padding-inline-end: var(--st-5);
+  }
 }
 
 .bx-table .bx-c-type {
@@ -564,16 +568,559 @@
   font-weight: 550;
 }
 
-.bx-soon {
-  margin-top: var(--st-4);
+.bx-facts__more {
+  color: var(--st-ink-2);
+}
+
+/* two columns when there is room: the layout editor, and beside it the seat inspector, the details,
+   the photos and the danger zone. One column below that, the inspector following the map. */
+.bp-page {
+  container: bp / inline-size;
+}
+
+.bp-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-5);
+  align-items: start;
+}
+
+.bp-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-5);
+  min-width: 0;
+}
+
+@container bp (min-width: 880px) {
+  .bp-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 360px);
+  }
+}
+
+/* one column: the inspector is a direct child of the grid, so while a seat is chosen it can stay at
+   the foot of the screen over the map */
+@container bp (max-width: 879.98px) {
+  .bp-side {
+    display: contents;
+  }
+
+  .bp-inspector[data-open] {
+    position: sticky;
+    bottom: var(--st-3);
+    z-index: 2;
+    box-shadow: var(--st-shadow-pop);
+  }
+
+  /* kept short while it floats, so the map above stays in sight: the title says what it is, the
+     hints go (the field names say enough), the label and quota share a row */
+  .bp-inspector[data-open] > .st-panel__head {
+    min-height: 44px;
+    padding-block: 4px;
+  }
+
+  .bp-inspector[data-open] > .st-panel__body {
+    gap: var(--st-3);
+    padding: var(--st-3) var(--st-4) var(--st-4);
+  }
+
+  .bp-inspector[data-open] .st-field__hint,
+  .bp-inspector[data-open] .bp-where {
+    display: none;
+  }
+
+  .bp-inspector[data-open] .bp-booked {
+    padding: 4px var(--st-2);
+  }
+
+  .bp-inspector[data-open] .bp-inspector__fields {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--st-2) var(--st-4);
+  }
+
+  .bp-inspector[data-open] .bp-inspector__fields .st-field {
+    flex: 1 1 120px;
+  }
+
+  .bp-inspector[data-open] .st-switch-row__text {
+    padding-top: 0;
+  }
+
+  .bp-inspector[data-open] .st-switch-row {
+    align-items: center;
+    padding-bottom: 2px;
+  }
+}
+
+.bp-inspector__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+}
+
+/* ---------- the layout editor ---------- */
+
+/* on a narrow card the seat count drops under the title instead of squeezing it */
+.bp-editor > .st-panel__head {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.bp-editor > .st-panel__head .st-panel__title {
+  white-space: nowrap;
+}
+
+.bp-editor__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+}
+
+.bp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--st-2) var(--st-4);
+}
+
+.bp-tools .st-seg-field {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.bp-hint {
+  padding-bottom: 10px;
+  color: var(--st-ink-3);
   font-size: var(--st-text-sm);
+}
+
+/* what the last press did, or why it did nothing; empty, it takes no room */
+.bp-notice {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+}
+
+.bp-notice:empty {
+  display: none;
+}
+
+/* while a seat is being moved, the places it could go are drawn a little stronger and the seat
+   itself fades back under them */
+.sm.is-moving button.sm-spot {
+  border-color: var(--st-red-line);
+  opacity: 1;
+}
+
+.sm.is-moving .sm-seat.is-selected {
+  opacity: 0.45;
+}
+
+.bp-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-3) var(--st-6);
+}
+
+.bp-rows__deck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-3);
+}
+
+.bp-rows__name {
+  min-width: 9ch;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+}
+
+.bp-rows__value {
+  display: grid;
+  place-items: center;
+  min-width: 12ch;
+  padding: 0 var(--st-2);
+  border-block: 1px solid var(--st-line-strong);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-problems {
+  display: block;
+}
+
+.bp-problems:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.bp-problems__title {
+  font-weight: 600;
+}
+
+.bp-problems__list {
+  margin: var(--st-1) 0 0;
+  padding-inline-start: 1.25em;
+}
+
+.bp-problems__list li + li {
+  margin-top: 2px;
+}
+
+.bp-savebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--st-2) var(--st-3);
+  padding: var(--st-3) var(--st-5);
+  border-top: 1px solid var(--st-line);
+  border-end-start-radius: var(--st-r-lg);
+  border-end-end-radius: var(--st-r-lg);
+  background: var(--st-surface-2);
+}
+
+.bp-savebar__state {
+  margin-inline-end: auto;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.bp-savebar__state[data-dirty] {
+  color: var(--st-ink);
+  font-weight: 550;
+}
+
+/* ---------- the seat inspector ---------- */
+
+.bp-done {
+  min-height: 40px;
+  padding: 0 var(--st-2);
+  border: 0;
+  border-radius: var(--st-r-sm);
+  background: none;
+  color: var(--st-ink-2);
+  font: inherit;
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.bp-done:hover {
+  color: var(--st-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bp-done:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 1px;
+}
+
+.bp-inspector__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+}
+
+.bp-where {
+  margin-top: calc(-1 * var(--st-2));
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+.bp-booked {
+  padding: var(--st-2) var(--st-3);
+  border: 1px solid var(--st-info-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-info-bg);
+  font-size: var(--st-text-sm);
+  text-wrap: pretty;
+}
+
+.bp-inspector__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.bp-inspector__empty {
+  color: var(--st-ink-2);
+  text-wrap: pretty;
+}
+
+.bp-keys {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  text-wrap: pretty;
+}
+
+/* the keyboard line means nothing on a touch screen */
+@media (pointer: coarse) {
+  .bp-keys {
+    display: none;
+  }
+}
+
+/* ---------- details ---------- */
+
+.bp-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-5);
+}
+
+.bp-form > .st-summary {
+  margin: 0;
+}
+
+.bp-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--st-5) var(--st-4);
+}
+
+.bp-fieldset .st-seg {
+  min-width: 200px;
+}
+
+.bp-fieldset[data-invalid] .st-seg {
+  border-color: var(--st-danger);
+}
+
+.bp-form__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- photos ---------- */
+
+.bp-photos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+}
+
+.bp-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--st-4) var(--st-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bp-photo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-1);
+  min-width: 0;
+}
+
+.bp-photo__img {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-3);
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+
+.bp-photo__img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bp-photo__cover,
+.bp-photo__state {
+  position: absolute;
+  top: var(--st-2);
+  inset-inline-start: var(--st-2);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: oklch(0.24 0.03 35 / 0.82);
+  color: var(--st-on-red);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+}
+
+.bp-photo--upload .bp-photo__img img {
+  opacity: 0.6;
+}
+
+.bp-photo--upload.is-bad .bp-photo__img {
+  outline-color: var(--st-danger);
+}
+
+.bp-photo__tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bp-photo__tools .st-iconbtn:disabled {
+  background: none;
+  color: var(--st-ink-4);
+  cursor: not-allowed;
+}
+
+.bp-photo__tools .st-iconbtn:focus-visible,
+.bp-photo__remove:focus-visible,
+.bp-photo__retry:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 1px;
+}
+
+.bp-photo__remove,
+.bp-photo__retry {
+  min-height: 40px;
+  margin-inline-start: auto;
+  padding: 0 var(--st-2);
+  border: 0;
+  border-radius: var(--st-r-md);
+  background: none;
+  color: var(--st-ink-2);
+  font: inherit;
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+  cursor: pointer;
+  transition-property: background-color, color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.bp-photo__remove:hover:not(:disabled),
+.bp-photo__retry:hover {
+  background: var(--st-surface-3);
+  color: var(--st-ink);
+}
+
+.bp-photo__remove.is-sure,
+.bp-photo__remove.is-sure:hover:not(:disabled) {
+  background: var(--st-danger);
+  color: var(--st-on-red);
+}
+
+.bp-photo__problem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-1);
+  color: var(--st-danger);
+  font-size: var(--st-text-sm);
+}
+
+.bp-photo__problem p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.bp-photo__problem .st-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.bp-photos__none {
+  display: flex;
+  align-items: center;
+  gap: var(--st-3);
+  padding: var(--st-4);
+  border: 1px dashed var(--st-line-strong);
+  border-radius: var(--st-r-md);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.bp-photos__none .st-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.bp-photos__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-3);
+}
+
+.bp-photos__pick {
+  cursor: pointer;
+}
+
+/* the real file input is hidden; its label is the button, and shows the input's focus */
+.sr-only:focus-visible + .bp-photos__pick {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.bp-photos__pick.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------- danger zone ---------- */
+
+.bp-danger {
+  border-color: var(--st-danger-line);
+}
+
+.bp-danger__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--st-3);
+}
+
+.bp-danger__text {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  text-wrap: pretty;
+}
+
+.bp-danger__body > .st-callout {
+  align-self: stretch;
+}
+
+.bp-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+}
+
+.bp-confirm__q {
+  font-weight: 550;
+  text-wrap: pretty;
+}
+
+.bp-confirm__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .bx-type__card,
   .bx-chip__label,
   .bx-chip__label svg,
-  .bx-stepper__btn {
+  .bx-stepper__btn,
+  .bp-photo__remove,
+  .bp-photo__retry {
     transition: none;
   }
+}
+
+/* a booked seat's Remove: pressable (it says why it does nothing) but drawn off */
+.bp-inspector .st-btn--danger[aria-disabled='true']:hover {
+  border-color: var(--st-danger-line);
+  background: var(--st-surface);
+  color: var(--st-danger);
 }

@@ -7,13 +7,20 @@ import { seatHeight, type Deck, type DeckSize, type SeatSpec } from '@/lib/domai
 export type SeatState = 'free' | 'booked' | 'held' | 'partly' | 'quota';
 
 /** One seat as the map draws it: its place, plus (for a trip) its state and a ready-made price like "₹850". */
-export type MapSeat = SeatSpec & { id?: number; state?: SeatState; price?: string };
+export type MapSeat = SeatSpec & {
+  id?: number;
+  /** A key that stays put while the label is being changed (the editor's own seats); the label otherwise. */
+  uid?: string;
+  state?: SeatState;
+  price?: string;
+};
 
 export type Side = 'left' | 'right' | 'middle';
 
 /** Columns that are floor, not seats: covered in fewer than half the deck's rows (the 2+2 back row may cross one). */
 export function aisleColumns(seats: Pick<SeatSpec, 'kind' | 'row' | 'col'>[], size: DeckSize): number[] {
-  if (size.rows === 0) return [];
+  // with nothing on the deck there is no aisle to see: every place is open
+  if (size.rows === 0 || seats.length === 0) return [];
   const covered = new Array<number>(size.cols).fill(0);
   for (const s of seats) {
     if (s.col >= 0 && s.col < size.cols) covered[s.col] += seatHeight(s);
@@ -58,9 +65,14 @@ export function pairDoubles(seats: Pick<SeatSpec, 'label' | 'deck' | 'row' | 'co
 
 /**
  * Empty cells where the editor could put a seat: not covered by any seat or berth, and not in the
- * aisle, except along the back row (where a 2+2 bus has its fifth seat).
+ * aisle. With `backRowAisle` (a deck that takes seats: the lower deck of a seater or seater + sleeper
+ * bus) the aisle is open along the back row too, where a 2+2 bus has its fifth seat.
  */
-export function openCells(seats: Pick<SeatSpec, 'kind' | 'row' | 'col'>[], size: DeckSize): { row: number; col: number }[] {
+export function openCells(
+  seats: Pick<SeatSpec, 'kind' | 'row' | 'col'>[],
+  size: DeckSize,
+  { backRowAisle = false }: { backRowAisle?: boolean } = {},
+): { row: number; col: number }[] {
   const taken = new Set<string>();
   for (const s of seats) for (let r = s.row; r < s.row + seatHeight(s); r++) taken.add(`${r}:${s.col}`);
   const aisles = aisleColumns(seats, size);
@@ -68,7 +80,7 @@ export function openCells(seats: Pick<SeatSpec, 'kind' | 'row' | 'col'>[], size:
   for (let row = 0; row < size.rows; row++) {
     for (let col = 0; col < size.cols; col++) {
       if (taken.has(`${row}:${col}`)) continue;
-      if (aisles.includes(col) && row !== size.rows - 1) continue;
+      if (aisles.includes(col) && !(backRowAisle && row === size.rows - 1)) continue;
       out.push({ row, col });
     }
   }
@@ -88,10 +100,11 @@ const SIDE_WORDS: Record<Side, string> = { left: 'left', right: 'right', middle:
 /** What a screen reader hears for a seat: "Berth L3, lower deck, row 2, left". */
 export function seatName(
   seat: MapSeat,
-  ctx: { side: Side; join?: Join; selected?: boolean; showState?: boolean },
+  ctx: { side: Side; join?: Join; selected?: boolean; showState?: boolean; flagged?: boolean },
 ): string {
   const parts = [`${seat.kind === 'sleeper' ? 'Berth' : 'Seat'} ${seat.label}`, `${seat.deck} deck`, `row ${rowNumber(seat)}`, SIDE_WORDS[ctx.side]];
   if (ctx.join) parts.push(`double berth with ${ctx.join.partner}`);
+  if (ctx.flagged) parts.push('needs fixing');
   if (seat.isQuota && seat.state !== 'quota') parts.push('quota');
   if (ctx.showState && seat.state) parts.push(STATE_WORDS[seat.state]);
   if (ctx.selected) parts.push('selected');

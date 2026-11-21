@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Deck as DeckName, DeckSize } from '@/lib/domain/layout';
 import SeatGlyph from './SeatGlyph';
 import { aisleColumns, nextItem, openCells, pairDoubles, seatName, sideOf, type ArrowKey, type MapSeat, type NavItem } from './geometry';
@@ -8,7 +8,8 @@ import { aisleColumns, nextItem, openCells, pairDoubles, seatName, sideOf, type 
 /* One deck drawn as the long body of a bus, front at the top: a rounded nose, the driver's cab
    (steering wheel front right and the door gap front left on the lower deck), then the seats on a
    plain floor, the aisle left as floor. Arrow keys move between seats (one Tab stop per deck). In
-   edit mode the empty places a seat could go show as faint dashed spots. */
+   edit mode the empty places a seat could go show as faint dashed spots; when a spot or seat that
+   had focus is replaced (a seat added or removed from the keyboard), focus stays on that place. */
 
 const TITLE: Record<DeckName, string> = { lower: 'Lower deck', upper: 'Upper deck' };
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
@@ -22,6 +23,9 @@ export function deckCount(seats: MapSeat[]): string {
   const parts = [berths ? plural(berths, 'berth', 'berths') : '', chairs ? plural(chairs, 'seat', 'seats') : ''].filter(Boolean);
   return parts.join(', ') || 'Empty';
 }
+
+/** The key a seat goes by: its uid in the editor (labels change while typing), its label otherwise. */
+export const seatKey = (seat: MapSeat) => `seat:${seat.uid ?? seat.label}`;
 
 const Wheel = () => (
   <svg className="sm-wheel" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
@@ -37,9 +41,13 @@ export default function Deck({
   seats,
   mode,
   selected,
+  flagged,
   showState,
   onSeatClick,
+  onSeatKey,
   onCellClick,
+  spotLabel = 'Add here',
+  ghost,
   titleId,
   panelProps,
   hidden,
@@ -49,11 +57,20 @@ export default function Deck({
   /** This deck's seats only. */
   seats: MapSeat[];
   mode: 'view' | 'edit';
+  /** Uids (editor) or labels drawn as chosen. */
   selected: Set<string>;
+  /** Labels drawn as part of a layout problem. */
+  flagged: Set<string>;
   /** Say each seat's state to screen readers (a trip's map), not on a bare layout. */
   showState: boolean;
-  onSeatClick?: (label: string) => void;
+  onSeatClick?: (label: string, seat: MapSeat) => void;
+  /** Keys other than the arrows, pressed on a seat (the editor: Delete, Escape). */
+  onSeatKey?: (event: React.KeyboardEvent<HTMLButtonElement>, seat: MapSeat) => void;
   onCellClick?: (deck: DeckName, row: number, col: number) => void;
+  /** What pressing an empty spot does, for screen readers: "Add here", "Move here". */
+  spotLabel?: string;
+  /** A seat being moved (its uid): the places it covers count as open, so it can shift by a row. */
+  ghost?: string;
   titleId: string;
   /** Tab panel wiring when the decks are tabs (phones). */
   panelProps?: React.HTMLAttributes<HTMLElement>;
@@ -62,14 +79,28 @@ export default function Deck({
 }) {
   const aisles = useMemo(() => aisleColumns(seats, size), [seats, size]);
   const joins = useMemo(() => pairDoubles(seats), [seats]);
-  const spots = useMemo(() => (mode === 'edit' ? openCells(seats, size) : []), [mode, seats, size]);
+  // the back-row aisle (a 2+2 bus's fifth seat) only opens on a deck that takes seats
+  const takesSeats = deck === 'lower' && seats.some((s) => s.kind === 'seater');
+  const spots = useMemo(
+    () =>
+      mode === 'edit'
+        ? openCells(
+            ghost ? seats.filter((s) => s.uid !== ghost) : seats,
+            size,
+            { backRowAisle: takesSeats },
+          )
+        : [],
+    [mode, seats, size, takesSeats, ghost],
+  );
 
-  // what the arrow keys move between, front to back, left to right
+  // what the arrow keys move between, front to back, left to right: only what can take focus
   const items = useMemo<NavItem[]>(() => {
-    const list: NavItem[] = seats.map((s) => ({ key: `seat:${s.label}`, row: s.row, col: s.col, height: s.kind === 'sleeper' ? 2 : 1 }));
+    const list: NavItem[] = onSeatClick
+      ? seats.map((s) => ({ key: seatKey(s), row: s.row, col: s.col, height: s.kind === 'sleeper' ? 2 : 1 }))
+      : [];
     if (onCellClick) for (const c of spots) list.push({ key: `spot:${c.row}:${c.col}`, row: c.row, col: c.col, height: 1 });
     return list.sort((a, b) => a.row - b.row || a.col - b.col);
-  }, [seats, spots, onCellClick]);
+  }, [seats, spots, onSeatClick, onCellClick]);
 
   const [active, setActive] = useState<string | null>(null);
   const current = active && items.some((i) => i.key === active) ? active : (items[0]?.key ?? null);
@@ -79,8 +110,31 @@ export default function Deck({
     else refs.current.delete(key);
   };
 
-  function onKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, key: string) {
-    if (!ARROWS.has(event.key)) return;
+  // the place that last had focus: when its button is replaced (a spot filled, a seat removed) and
+  // focus fell back to the page, put it on whatever now covers that place
+  const lastFocus = useRef<NavItem | null>(null);
+  function focused(key: string) {
+    setActive(key);
+    lastFocus.current = items.find((i) => i.key === key) ?? null;
+  }
+  useLayoutEffect(() => {
+    const last = lastFocus.current;
+    if (!last || items.some((i) => i.key === last.key)) return;
+    const now = document.activeElement;
+    // focus went somewhere on purpose (the label field, a button): leave it there
+    if (now && now !== document.body && now.isConnected) return;
+    const cover = items.find((i) => i.col === last.col && last.row >= i.row && last.row < i.row + i.height);
+    if (!cover) return;
+    lastFocus.current = cover;
+    setActive(cover.key);
+    refs.current.get(cover.key)?.focus({ preventScroll: true });
+  }, [items]);
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, key: string, seat?: MapSeat) {
+    if (!ARROWS.has(event.key)) {
+      if (seat && onSeatKey) onSeatKey(event, seat);
+      return;
+    }
     const next = nextItem(items, key, event.key as ArrowKey);
     event.preventDefault();
     if (!next) return;
@@ -115,11 +169,18 @@ export default function Deck({
           {deck === 'lower' ? <span className="sm-door-gap" aria-hidden="true" /> : null}
           <div className="sm-grid" role="group" aria-labelledby={titleId}>
             {seats.map((seat) => {
-              const key = `seat:${seat.label}`;
+              const key = seatKey(seat);
               const join = joins.get(seat.label);
-              const isSelected = selected.has(seat.label);
+              const isSelected = selected.has(seat.uid ?? seat.label);
+              const isFlagged = flagged.has(seat.label);
               const state = seat.state ?? 'free';
-              const name = seatName(seat, { side: sideOf(seat.col, aisles, size.cols), join, selected: isSelected, showState });
+              const name = seatName(seat, {
+                side: sideOf(seat.col, aisles, size.cols),
+                join,
+                selected: isSelected,
+                showState,
+                flagged: isFlagged,
+              });
               return (
                 <SeatGlyph
                   key={key}
@@ -128,11 +189,13 @@ export default function Deck({
                   name={name}
                   join={join}
                   selected={isSelected}
+                  flagged={isFlagged}
+                  cell={`${deck}:${seat.row}:${seat.col}`}
                   blocked={mode === 'view' && (state === 'booked' || state === 'held' || state === 'partly')}
                   tabIndex={key === current ? 0 : -1}
-                  onClick={onSeatClick ? () => onSeatClick(seat.label) : undefined}
-                  onKeyDown={(e) => onKeyDown(e, key)}
-                  onFocus={() => setActive(key)}
+                  onClick={onSeatClick ? () => onSeatClick(seat.label, seat) : undefined}
+                  onKeyDown={(e) => onKeyDown(e, key, seat)}
+                  onFocus={() => focused(key)}
                 />
               );
             })}
@@ -145,12 +208,13 @@ export default function Deck({
                   ref={setRef(key)}
                   type="button"
                   className="sm-spot"
+                  data-cell={`${deck}:${c.row}:${c.col}`}
                   style={{ gridRow: c.row + 1, gridColumn: c.col + 1 }}
-                  aria-label={`Empty place, ${where}. Add here`}
+                  aria-label={`Empty place, ${where}. ${spotLabel}`}
                   tabIndex={key === current ? 0 : -1}
                   onClick={() => onCellClick(deck, c.row, c.col)}
                   onKeyDown={(e) => onKeyDown(e, key)}
-                  onFocus={() => setActive(key)}
+                  onFocus={() => focused(key)}
                 />
               ) : (
                 <span key={key} className="sm-spot" style={{ gridRow: c.row + 1, gridColumn: c.col + 1 }} aria-hidden="true" />

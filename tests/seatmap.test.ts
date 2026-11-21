@@ -45,12 +45,28 @@ describe('seat map geometry', () => {
       { kind: 'seater' as const, row: 0, col: 4 },
       { kind: 'seater' as const, row: 1, col: 0 },
     ];
-    expect(openCells(seats, { rows: 2, cols: 5 })).toEqual([
+    expect(openCells(seats, { rows: 2, cols: 5 }, { backRowAisle: true })).toEqual([
       { row: 1, col: 1 },
       { row: 1, col: 2 },
       { row: 1, col: 3 },
       { row: 1, col: 4 },
     ]);
+  });
+
+  it('keeps the back-row aisle closed on decks that take no seats (upper, or berths only)', () => {
+    const { seats, decks } = generateLayout({ busType: 'sleeper', pattern: '2+1', rows: 2 });
+    const upper = onDeck(seats, 'upper').filter((s) => s.label !== 'U1');
+    // U1 gone: its two cells come back; the aisle column (1) stays closed on the back row too
+    expect(openCells(upper, decks.upper)).toEqual([
+      { row: 0, col: 0 },
+      { row: 1, col: 0 },
+    ]);
+    expect(openCells(upper, decks.upper, { backRowAisle: false })).toEqual(openCells(upper, decks.upper));
+  });
+
+  it('sees no aisle on a deck with no seats at all, so every place is open', () => {
+    expect(aisleColumns([], { rows: 2, cols: 3 })).toEqual([]);
+    expect(openCells([], { rows: 1, cols: 3 })).toHaveLength(3);
   });
 
   it('moves with the arrow keys to the nearest seat that way', () => {
