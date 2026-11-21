@@ -9,15 +9,12 @@
   color: var(--st-ink-3);
 }
 
-.bx-nowrap {
-  white-space: nowrap;
-}
-
 /* ---------- the fleet table ---------- */
 
 .bx-list {
   container: bx-list / inline-size;
-  overflow: hidden;
+  /* last resort: if the columns ever need more room than there is, scroll inside the panel, never clip */
+  overflow-x: auto;
 }
 
 .bx-bus {
@@ -51,10 +48,15 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* a long number or name is cut with an ellipsis instead of widening the column */
+  max-width: 20ch;
 }
 
 .bx-bus__code {
+  overflow: hidden;
   color: var(--st-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
   text-decoration: none;
   border-radius: var(--st-r-sm);
@@ -77,14 +79,55 @@
   opacity: 0.55;
 }
 
+/* seven columns: tighter gutters between them than the default table, the panel edges keep theirs */
+.bx-table th,
+.bx-table td {
+  padding-inline: var(--st-3);
+}
+
+.bx-table th:first-child,
+.bx-table td:first-child {
+  padding-inline-start: var(--st-5);
+}
+
+.bx-table th:last-child,
+.bx-table td:last-child {
+  padding-inline-end: var(--st-5);
+}
+
+.bx-table .bx-c-type {
+  text-wrap: balance;
+}
+
+/* with room to spare the type reads on one line */
+@container bx-list (min-width: 1000px) {
+  .bx-table .bx-c-type {
+    white-space: nowrap;
+  }
+}
+
+.bx-table .bx-c-status {
+  white-space: nowrap;
+}
+
 .bx-table .bx-c-photos {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.bx-table .bx-c-open,
-.bx-table .bx-c-conductor {
+.bx-table .bx-c-open {
   width: 1%;
+  white-space: nowrap;
+}
+
+/* conductor names wrap rather than push Status and Open off the panel */
+.bx-table .bx-c-conductor {
+  min-width: 9ch;
+  max-width: 18ch;
+  overflow-wrap: anywhere;
+}
+
+.bx-table .bx-c-conductor .bx-muted {
   white-space: nowrap;
 }
 
@@ -167,8 +210,11 @@
 
   .bx-table .bx-c-conductor {
     grid-area: conductor;
-    width: auto;
-    white-space: normal;
+    max-width: none;
+  }
+
+  .bx-bus__text {
+    max-width: none;
   }
 
   .bx-table td.bx-c-conductor::before {
@@ -187,10 +233,6 @@
   .bx-table .bx-c-open .st-btn {
     min-height: 40px;
     margin-inline-end: calc(-1 * var(--st-3));
-  }
-
-  .bx-nowrap {
-    white-space: normal;
   }
 }
 

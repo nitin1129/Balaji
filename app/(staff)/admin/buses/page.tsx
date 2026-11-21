@@ -73,12 +73,14 @@ export default async function BusesPage() {
                     <a className="bx-bus__code" href={`/admin/buses/${b.id}`}>
                       {b.code}
                     </a>
-                    <span className="bx-bus__name">{b.name}</span>
+                    <span className="bx-bus__name" title={b.name}>
+                      {b.name}
+                    </span>
                   </span>
                 </span>
               ),
             },
-            { key: 'type', header: 'Type', className: 'bx-c-type', cell: (b) => <span className="bx-nowrap">{b.typeLine}</span> },
+            { key: 'type', header: 'Type', className: 'bx-c-type', cell: (b) => b.typeLine },
             { key: 'seats', header: 'Seats', className: 'bx-c-seats', cell: (b) => b.summary },
             {
               key: 'photos',
