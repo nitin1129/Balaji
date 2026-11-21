@@ -122,19 +122,18 @@ and check day/early/evening/night on desktop 1920x947 and phone 390x844.
 **Uncommitted:** everything since `4440e47`, namely the scenery pipeline and renders, the phone fixes,
 the English radio stations, the docs, and `art/`. Commit only when the owner says so.
 
-## Ticket booking: Stage 1 in progress (2026-11-21)
+## Ticket booking: step 1 done (2026-11-21)
 
-- **Where:** the app is `work/bustickets/` (port 3001), built on git branch `tickets` (not pushed), one
-  commit per task. Progress ledger, task briefs, reports and reviews live in
-  `work/.superpowers/sdd/2026-11-20-tickets-stage1/` (git-ignored); `progress.md` there is the source of truth.
-- **Databases:** local MySQL `bustickets_dev` / `bustickets_test`, user `bustickets`; the password and a dev
-  admin login are only in `bustickets/.env.local` (git-ignored).
-- **Done and reviewed:** Task 1 app, theme, formatting · 2 database schema · 3 seat state · 4 fares, surcharges,
-  schedules, layout rules · 5 staff sign-in (Auth.js v5, `proxy.ts`), roles, activity log · 6 image uploads.
-- **In progress:** Task 7 admin buses, seat layout editor, photos. Then 8 routes/fares/surcharges, 9 schedules
-  and trips, 10 public search, 11 seat map, 12 the radio's Book ticket link.
-- **Owed before production:** sign-in attempt limits, revoke sessions on password reset, gate payment
-  screenshots behind auth (all in the ledger's deferred list).
+- **One app:** booking lives inside `busradio/` (route groups `(radio)`, `(booking)`, `(staff)`); the separate
+  `bustickets/` app was removed at the owner's request. Design: `docs/superpowers/specs/2026-11-21-booking-one-app-design.md`;
+  plan: `docs/superpowers/plans/2026-11-21-booking-step1.md`. Branch `tickets`, not pushed.
+- **Built and reviewed:** one login for every role (`/login`), customer sign-up (`/signup`), staff shell with the
+  admin overview (`/admin`), staff accounts (`/admin/staff`), the booking front page (`/book`) and `/account`.
+- **Databases:** local MySQL `bustickets_dev` / `bustickets_test`, user `bustickets`; connection and the dev admin
+  login only in `busradio/.env.local` (git-ignored). Run `npm run db:migrate` after pulling.
+- **Before going live** and other follow-ups: `docs/booking-followups.md`.
+- **Next (step 2):** bus types (AC/non-AC; seater / sleeper / seater + sleeper; patterns) with a guided Add-a-bus
+  and the redBus-convention seat map, then routes and fares, trips, search and the customer seat map.
 
 ## The ticket booking system (design)
 
