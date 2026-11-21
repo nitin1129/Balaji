@@ -1,0 +1,81 @@
+/* Staff base: the page itself, text defaults and focus. Nothing here reaches the radio. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--st-bg);
+  color: var(--st-ink);
+  font-family: var(--st-font);
+  font-size: var(--st-text-md);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* element defaults inside the shell only, so the 403 page (auth styles) keeps its own */
+.st-app :where(h1, h2, h3, p, ol, ul, figure) {
+  margin: 0;
+}
+
+.st-app :where(ol, ul) {
+  padding: 0;
+  list-style: none;
+}
+
+.st-app :where(img, svg) {
+  display: block;
+  max-width: 100%;
+}
+
+.st-app :where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+.st-app :where(a) {
+  color: inherit;
+}
+
+.st-app :focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: oklch(0.52 0.19 27 / 0.18);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

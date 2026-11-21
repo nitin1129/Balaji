@@ -1,0 +1,199 @@
+/* The staff screens' line icons: one set, drawn on a 20 x 20 grid with a 1.5px round stroke in
+   currentColor, so every state (hover, current, disabled) comes from CSS colour alone.
+   Decorative by default: give the control beside them the words. */
+
+import type { SVGProps } from 'react';
+
+export type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'>;
+export type Icon = (props: IconProps) => React.JSX.Element;
+
+function Svg({ children, className = '', ...rest }: IconProps & { children: React.ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className={`st-icon ${className}`.trim()}
+      {...rest}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const OverviewIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="6" height="7" rx="1.5" />
+    <rect x="11" y="3" width="6" height="4" rx="1.5" />
+    <rect x="3" y="12" width="6" height="5" rx="1.5" />
+    <rect x="11" y="9" width="6" height="8" rx="1.5" />
+  </Svg>
+);
+
+export const TripIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="5" cy="15" r="2" />
+    <circle cx="15" cy="5" r="2" />
+    <path d="M7 15h5.5a2.5 2.5 0 0 0 0-5h-5a2.5 2.5 0 0 1 0-5H13" />
+  </Svg>
+);
+
+export const TicketIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h11A1.5 1.5 0 0 1 17 6.5V8a2 2 0 0 0 0 4v1.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 13.5V12a2 2 0 0 0 0-4Z" />
+    <path d="M12 5v1.5M12 9.25v1.5M12 13.5V15" />
+  </Svg>
+);
+
+export const BusIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="3.5" y="2.75" width="13" height="12.5" rx="2.5" />
+    <path d="M3.5 9.5h13M6 15.25v2M14 15.25v2" />
+    <path d="M6.5 12.5h.01M13.5 12.5h.01" strokeWidth="2" />
+    <path d="M7.5 5.5h5" />
+  </Svg>
+);
+
+export const RouteIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M10 17.25s-5-4.4-5-8.75a5 5 0 0 1 10 0c0 4.35-5 8.75-5 8.75Z" />
+    <circle cx="10" cy="8.5" r="1.75" />
+  </Svg>
+);
+
+export const FareIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M6 4h8M6 7.5h8M6 4h2.5a3.5 3.5 0 0 1 0 7H6l6 5.5" />
+  </Svg>
+);
+
+export const ScheduleIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="14" height="13" rx="2" />
+    <path d="M3 8h14M7 2.5v3M13 2.5v3" />
+    <path d="M10 10.5v2.25l1.5 1" />
+  </Svg>
+);
+
+export const StaffIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="7.5" cy="7" r="2.75" />
+    <path d="M2.75 16.5a4.75 4.75 0 0 1 9.5 0" />
+    <path d="M13 4.5a2.75 2.75 0 0 1 0 5.25M14.5 12.25a4.75 4.75 0 0 1 2.75 4.25" />
+  </Svg>
+);
+
+export const AgentIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="2.75" y="6" width="14.5" height="10.5" rx="2" />
+    <path d="M7.25 6V4.75a1.5 1.5 0 0 1 1.5-1.5h2.5a1.5 1.5 0 0 1 1.5 1.5V6M2.75 10.5h14.5" />
+  </Svg>
+);
+
+export const WalletIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M15.5 6.5V5a1.5 1.5 0 0 0-1.5-1.5H5A2 2 0 0 0 3 5.5v9A2 2 0 0 0 5 16.5h10.5A1.5 1.5 0 0 0 17 15V8a1.5 1.5 0 0 0-1.5-1.5H5" />
+    <path d="M13.5 11.5h.01" strokeWidth="2.25" />
+  </Svg>
+);
+
+export const ReportIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M3 17h14" />
+    <path d="M5.5 13.5V9M10 13.5V5M14.5 13.5v-6" />
+  </Svg>
+);
+
+export const MenuIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
+  </Svg>
+);
+
+export const CloseIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="m5 5 10 10M15 5 5 15" />
+  </Svg>
+);
+
+export const CheckIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="m4.5 10.5 3.5 3.5 7.5-8" />
+  </Svg>
+);
+
+export const ChevronRightIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="m8 5 5 5-5 5" />
+  </Svg>
+);
+
+export const ArrowRightIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M4 10h12M11 5l5 5-5 5" />
+  </Svg>
+);
+
+export const RadioIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="2.75" y="6.5" width="14.5" height="10" rx="2" />
+    <path d="m6 6.5 8-3.75" />
+    <circle cx="13" cy="11.5" r="2" />
+    <path d="M5.5 10h3M5.5 13h3" />
+  </Svg>
+);
+
+export const SignOutIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M8 3.5H5.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2H8" />
+    <path d="M13 6.5 16.5 10 13 13.5M16.5 10H8" />
+  </Svg>
+);
+
+export const CalendarIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="14" height="13" rx="2" />
+    <path d="M3 8h14M7 2.5v3M13 2.5v3" />
+  </Svg>
+);
+
+export const ActivityIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M2.75 10h3l2-5 4.5 10 2-5h3" />
+  </Svg>
+);
+
+export const ImageIcon: Icon = (p) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="14" height="12" rx="2" />
+    <circle cx="7.5" cy="8.5" r="1.25" />
+    <path d="m17 13-3.5-3.5L6 16" />
+  </Svg>
+);
+
+export const AlertIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="10" cy="10" r="7.25" />
+    <path d="M10 6.25v4.5" />
+    <path d="M10 13.6h.01" strokeWidth="2" />
+  </Svg>
+);
+
+export const InfoIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="10" cy="10" r="7.25" />
+    <path d="M10 9.25v4.5" />
+    <path d="M10 6.4h.01" strokeWidth="2" />
+  </Svg>
+);
+
+export const PlusIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M10 4.5v11M4.5 10h11" />
+  </Svg>
+);

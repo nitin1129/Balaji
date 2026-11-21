@@ -1,6 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import '@/styles/staff/index.css';
 import '@/styles/auth/index.css';
+import '@/styles/staff/tokens.css';
+import '@/styles/staff/base.css';
+import '@/styles/staff/components.css';
+import '@/styles/staff/shell.css';
+import '@/styles/staff/overview.css';
 
 export const metadata: Metadata = {
   title: 'Staff · Bus Radio',

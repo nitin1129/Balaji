@@ -1,0 +1,291 @@
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { db as appDb, type DbOrTx } from '@/lib/db/client';
+import { activityLog, buses, busPhotos, fares, routes, schedules, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
+import { parseActivityData } from '@/lib/server/activity';
+
+/* What the admin overview shows: real figures only, straight from the database. Every function
+   takes the database last, defaulting to the app's own, so the tests can pass the test database. */
+
+export type Overview = {
+  /** Buses marked in service. */
+  busesInService: number;
+  /** Seats on the buses in service. */
+  seats: { total: number; sleepers: number; seaters: number };
+  /** Routes in use. */
+  routes: number;
+  /** Scheduled trips leaving from now until 7 days from now. */
+  tripsNext7Days: number;
+  /** The five steps before the first ticket can be sold, each done or not. */
+  setup: { bus: boolean; layout: boolean; route: boolean; fares: boolean; trips: boolean };
+  /** Active staff accounts. */
+  staff: { conductors: number; team: number };
+};
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+const num = (value: unknown) => Number(value ?? 0);
+const first = async (q: Promise<{ n: unknown }[]>) => num((await q)[0]?.n);
+
+export async function getOverview(now: Date, database: DbOrTx = appDb): Promise<Overview> {
+  const weekOut = new Date(now.getTime() + WEEK_MS);
+  const activeStaff = (role: 'conductor' | 'team') =>
+    first(database.select({ n: count() }).from(users).where(and(eq(users.role, role), eq(users.status, 'active'))));
+
+  const [
+    busesInService,
+    busesAll,
+    seatKinds,
+    seatsAll,
+    routeCount,
+    routesWithStops,
+    fareCount,
+    tripsNext7Days,
+    tripsAhead,
+    scheduleCount,
+    conductors,
+    team,
+  ] = await Promise.all([
+    first(database.select({ n: count() }).from(buses).where(eq(buses.isActive, true))),
+    first(database.select({ n: count() }).from(buses)),
+    database
+      .select({ kind: seats.kind, n: count() })
+      .from(seats)
+      .innerJoin(buses, eq(buses.id, seats.busId))
+      .where(eq(buses.isActive, true))
+      .groupBy(seats.kind),
+    first(database.select({ n: count() }).from(seats)),
+    first(database.select({ n: count() }).from(routes).where(eq(routes.isActive, true))),
+    // a route is only usable with somewhere to board and somewhere to get off
+    database
+      .select({ routeId: stops.routeId })
+      .from(stops)
+      .innerJoin(routes, eq(routes.id, stops.routeId))
+      .where(eq(routes.isActive, true))
+      .groupBy(stops.routeId)
+      .having(sql`count(*) >= 2`)
+      .limit(1),
+    first(database.select({ n: count() }).from(fares)),
+    first(
+      database
+        .select({ n: count() })
+        .from(trips)
+        .where(and(eq(trips.status, 'scheduled'), gte(trips.departAt, now), lt(trips.departAt, weekOut))),
+    ),
+    first(database.select({ n: count() }).from(trips).where(and(eq(trips.status, 'scheduled'), gte(trips.departAt, now)))),
+    first(database.select({ n: count() }).from(schedules)),
+    activeStaff('conductor'),
+    activeStaff('team'),
+  ]);
+
+  const sleepers = num(seatKinds.find((k) => k.kind === 'sleeper')?.n);
+  const seaters = num(seatKinds.find((k) => k.kind === 'seater')?.n);
+
+  return {
+    busesInService,
+    seats: { total: sleepers + seaters, sleepers, seaters },
+    routes: routeCount,
+    tripsNext7Days,
+    setup: {
+      bus: busesAll > 0,
+      layout: seatsAll > 0,
+      route: routesWithStops.length > 0,
+      fares: fareCount > 0,
+      trips: tripsAhead > 0 || scheduleCount > 0,
+    },
+    staff: { conductors, team },
+  };
+}
+
+export type FleetBus = {
+  id: number;
+  code: string;
+  name: string;
+  isActive: boolean;
+  sleepersLower: number;
+  sleepersUpper: number;
+  seaters: number;
+  /** The cover photo's path under UPLOAD_DIR (served at /uploads/<path>), or null. */
+  photo: string | null;
+  photos: number;
+};
+
+/** Every bus, by code, with its seat counts and cover photo. */
+export async function fleetList(database: DbOrTx = appDb): Promise<FleetBus[]> {
+  const [list, seatCounts, photos] = await Promise.all([
+    database
+      .select({ id: buses.id, code: buses.code, name: buses.name, isActive: buses.isActive })
+      .from(buses)
+      .orderBy(asc(buses.code)),
+    database
+      .select({ busId: seats.busId, kind: seats.kind, deck: seats.deck, n: count() })
+      .from(seats)
+      .groupBy(seats.busId, seats.kind, seats.deck),
+    database
+      .select({ busId: busPhotos.busId, path: busPhotos.path })
+      .from(busPhotos)
+      .orderBy(asc(busPhotos.busId), asc(busPhotos.sort), asc(busPhotos.id)),
+  ]);
+
+  return list.map((bus) => {
+    const mine = seatCounts.filter((s) => s.busId === bus.id);
+    const sum = (match: (s: (typeof mine)[number]) => boolean) => mine.filter(match).reduce((t, s) => t + num(s.n), 0);
+    const own = photos.filter((p) => p.busId === bus.id);
+    return {
+      id: bus.id,
+      code: bus.code,
+      name: bus.name,
+      isActive: Boolean(bus.isActive),
+      sleepersLower: sum((s) => s.kind === 'sleeper' && s.deck === 'lower'),
+      sleepersUpper: sum((s) => s.kind === 'sleeper' && s.deck === 'upper'),
+      seaters: sum((s) => s.kind === 'seater'),
+      photo: own[0]?.path ?? null,
+      photos: own.length,
+    };
+  });
+}
+
+export type Departure = {
+  id: number;
+  departAt: Date;
+  busCode: string;
+  routeName: string;
+  seatsTotal: number;
+  /** Seats with no booking and no live hold on any part of the trip. */
+  seatsFree: number;
+};
+
+/** The next scheduled trips, soonest first. */
+export async function upcomingDepartures(now: Date, limit: number, database: DbOrTx = appDb): Promise<Departure[]> {
+  const rows = await database
+    .select({ id: trips.id, departAt: trips.departAt, busId: trips.busId, busCode: buses.code, routeName: routes.name })
+    .from(trips)
+    .innerJoin(buses, eq(buses.id, trips.busId))
+    .innerJoin(routes, eq(routes.id, trips.routeId))
+    .where(and(eq(trips.status, 'scheduled'), gte(trips.departAt, now)))
+    .orderBy(asc(trips.departAt), asc(trips.id))
+    .limit(limit);
+  if (rows.length === 0) return [];
+
+  const busIds = [...new Set(rows.map((r) => r.busId))];
+  const tripIds = rows.map((r) => r.id);
+  const [totals, taken] = await Promise.all([
+    database
+      .select({ busId: seats.busId, n: count() })
+      .from(seats)
+      .where(inArray(seats.busId, busIds))
+      .groupBy(seats.busId),
+    database
+      .select({ tripId: seatLegs.tripId, n: countDistinct(seatLegs.seatId) })
+      .from(seatLegs)
+      .where(
+        and(
+          inArray(seatLegs.tripId, tripIds),
+          or(
+            eq(seatLegs.kind, 'booked'),
+            and(eq(seatLegs.kind, 'hold'), or(isNull(seatLegs.expiresAt), gt(seatLegs.expiresAt, now))),
+          ),
+        ),
+      )
+      .groupBy(seatLegs.tripId),
+  ]);
+
+  return rows.map((r) => {
+    const seatsTotal = num(totals.find((t) => t.busId === r.busId)?.n);
+    const used = num(taken.find((t) => t.tripId === r.id)?.n);
+    return {
+      id: r.id,
+      departAt: r.departAt,
+      busCode: r.busCode,
+      routeName: r.routeName,
+      seatsTotal,
+      seatsFree: Math.max(0, seatsTotal - used),
+    };
+  });
+}
+
+export type ActivityEntry = { at: Date; who: string; text: string };
+
+type Detail = Record<string, unknown>;
+
+const asDetail = (value: unknown): Detail =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Detail) : {};
+const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+
+/** What the change was made to, in words: "bus_101", "route 4", "their account". */
+function subject(entity: string, entityId: number | null, userId: number | null, detail: Detail, busCodes: Map<number, string>): string {
+  const id = entityId === null ? '' : ` ${entityId}`;
+  switch (entity) {
+    case 'bus':
+      return (entityId !== null ? busCodes.get(entityId) : undefined) ?? text(detail.code) ?? (id ? `bus${id}` : 'a bus');
+    case 'user':
+      if (entityId !== null && entityId === userId) return 'their account';
+      return text(detail.name) ?? (id ? `account${id}` : 'an account');
+    default:
+      return text(detail.name) ?? `${entity.replace(/_/g, ' ')}${id}`;
+  }
+}
+
+/** One log entry as a sentence without its subject: "saved the seat layout of bus_101". */
+function sentence(action: string, entity: string, thing: string): string {
+  switch (action) {
+    case 'sign_in':
+      return 'signed in';
+    case 'sign_up':
+      return 'created their account';
+    case 'create_bus':
+      return `added ${thing}`;
+    case 'save_layout':
+    case 'update_layout': // the name the first bus screens used
+      return `saved the seat layout of ${thing}`;
+    case 'update_bus':
+      return `updated the details of ${thing}`;
+    case 'add_photo':
+      return `added a photo to ${thing}`;
+    case 'remove_photo':
+      return `removed a photo from ${thing}`;
+    case 'reorder_photos':
+      return `reordered the photos of ${thing}`;
+    case 'delete_bus':
+      return `deleted ${thing}`;
+    // plain verbs, whatever the entity
+    case 'create':
+      return `added ${thing}`;
+    case 'update':
+      return entity === 'bus' ? `updated the details of ${thing}` : `updated ${thing}`;
+    case 'delete':
+      return `deleted ${thing}`;
+    default:
+      return `made a change to ${thing}`;
+  }
+}
+
+/** The latest entries in the activity log, newest first, in plain words with the person's name. */
+export async function recentActivity(limit: number, database: DbOrTx = appDb): Promise<ActivityEntry[]> {
+  const rows = await database
+    .select({
+      at: activityLog.createdAt,
+      userId: activityLog.userId,
+      action: activityLog.action,
+      entity: activityLog.entity,
+      entityId: activityLog.entityId,
+      data: activityLog.data,
+      who: users.name,
+    })
+    .from(activityLog)
+    .leftJoin(users, eq(users.id, activityLog.userId))
+    .orderBy(desc(activityLog.createdAt), desc(activityLog.id))
+    .limit(limit);
+
+  const busIds = [...new Set(rows.filter((r) => r.entity === 'bus' && r.entityId !== null).map((r) => r.entityId as number))];
+  const busCodes = new Map<number, string>();
+  if (busIds.length > 0) {
+    const found = await database.select({ id: buses.id, code: buses.code }).from(buses).where(inArray(buses.id, busIds));
+    for (const b of found) busCodes.set(b.id, b.code);
+  }
+
+  return rows.map((r) => {
+    const detail = asDetail(parseActivityData(r.data));
+    const thing = subject(r.entity, r.entityId, r.userId, detail, busCodes);
+    return { at: r.at, who: r.who ?? 'Someone', text: sentence(r.action, r.entity, thing) };
+  });
+}

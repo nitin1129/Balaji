@@ -47,3 +47,27 @@ export function formatIstDate(d: Date): string {
 export function istDateKey(d: Date): string {
   return dateKey.format(d);
 }
+
+/**
+ * How long ago something happened, for activity lists: "just now", "12 min ago", "3 h ago",
+ * "yesterday", then the India date ("Mon, 16 Nov"). A time a little in the future (clock skew)
+ * is "just now".
+ */
+export function formatTimeAgo(at: Date, now: Date = new Date()): string {
+  const seconds = Math.floor((now.getTime() - at.getTime()) / 1000);
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  if (istDateKey(at) === istDateKey(new Date(now.getTime() - 86_400_000))) return 'yesterday';
+  return formatIstDate(at);
+}
+
+/** A person's initials for an avatar: "Dev Admin" -> "DA", "Meena" -> "ME", "" -> "?". */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  if (words.length === 1) return [...words[0]].slice(0, 2).join('').toUpperCase();
+  return ([...words[0]][0] + [...words[words.length - 1]][0]).toUpperCase();
+}

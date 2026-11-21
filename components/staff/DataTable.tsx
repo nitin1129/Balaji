@@ -1,0 +1,60 @@
+/* The staff table. Columns say what to show and how to line it up; numbers align to the end and
+   use tabular figures. On narrow screens each row becomes a small stacked block with its own
+   labels, so the page never scrolls sideways. With no rows it shows `empty` instead. */
+
+export type Column<T> = {
+  key: string;
+  header: string;
+  cell: (row: T) => React.ReactNode;
+  align?: 'start' | 'end';
+  /** The column that names the row: shown as the block's heading on phones. */
+  primary?: boolean;
+  width?: string;
+};
+
+export default function DataTable<T>({
+  caption,
+  columns,
+  rows,
+  rowKey,
+  empty,
+}: {
+  /** Read out by screen readers; not shown. */
+  caption: string;
+  columns: Column<T>[];
+  rows: T[];
+  rowKey: (row: T) => string | number;
+  empty?: React.ReactNode;
+}) {
+  if (rows.length === 0 && empty) return <>{empty}</>;
+
+  return (
+    <table className="st-table">
+      <caption className="sr-only">{caption}</caption>
+      <thead>
+        <tr>
+          {columns.map((c) => (
+            <th key={c.key} scope="col" className={c.align === 'end' ? 'is-end' : undefined} style={c.width ? { width: c.width } : undefined}>
+              {c.header}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={rowKey(row)}>
+            {columns.map((c) => (
+              <td
+                key={c.key}
+                data-label={c.header}
+                className={[c.align === 'end' ? 'is-end' : '', c.primary ? 'is-primary' : ''].join(' ').trim() || undefined}
+              >
+                {c.cell(row)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}

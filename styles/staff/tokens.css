@@ -1,0 +1,109 @@
+/* Staff design tokens. Imported only by the (staff) layout; every name starts with --st-.
+   Colour strategy: restrained. Warm near-white work surface, a warm night sidebar, and Bus Radio
+   red (the radio's own --red) kept for the primary action, the current page, focus and the one
+   thing that needs doing next. Status colours always come with words or an icon. */
+
+:root {
+  /* surfaces */
+  --st-bg: oklch(0.982 0.006 85);
+  --st-surface: oklch(0.997 0.003 85);
+  --st-surface-2: oklch(0.968 0.008 82);
+  --st-surface-3: oklch(0.945 0.011 80);
+  --st-line: oklch(0.905 0.012 80);
+  --st-line-strong: oklch(0.83 0.016 75);
+
+  /* text */
+  --st-ink: oklch(0.24 0.03 35);
+  --st-ink-2: oklch(0.44 0.03 45);
+  --st-ink-3: oklch(0.56 0.025 50);
+  --st-ink-4: oklch(0.68 0.02 55);
+
+  /* brand red: the radio's --red and its pressed shades */
+  --st-red: oklch(0.52 0.19 27);
+  --st-red-hover: oklch(0.47 0.18 27);
+  --st-red-press: oklch(0.42 0.16 26);
+  --st-red-soft: oklch(0.955 0.025 25);
+  --st-red-line: oklch(0.85 0.07 25);
+  --st-on-red: oklch(0.985 0.01 85);
+  --st-focus: oklch(0.52 0.19 27);
+  --st-focus-ring: 0 0 0 3px oklch(0.52 0.19 27 / 0.2);
+
+  /* the sidebar: the radio's night, a touch lifted, with cream text */
+  --st-side: oklch(0.215 0.022 38);
+  --st-side-2: oklch(0.26 0.024 38);
+  --st-side-3: oklch(0.3 0.026 38);
+  --st-side-line: oklch(0.32 0.022 40);
+  --st-side-ink: oklch(0.95 0.025 88);
+  --st-side-ink-2: oklch(0.8 0.025 80);
+  --st-side-ink-3: oklch(0.64 0.022 70);
+  --st-side-red: oklch(0.7 0.16 28);
+
+  /* status */
+  --st-success: oklch(0.48 0.11 152);
+  --st-success-bg: oklch(0.955 0.03 152);
+  --st-success-line: oklch(0.85 0.06 152);
+  --st-warning: oklch(0.5 0.11 70);
+  --st-warning-bg: oklch(0.96 0.045 85);
+  --st-warning-line: oklch(0.86 0.08 80);
+  --st-danger: oklch(0.5 0.18 27);
+  --st-danger-bg: oklch(0.96 0.025 25);
+  --st-danger-line: oklch(0.85 0.07 25);
+  --st-info: oklch(0.48 0.1 245);
+  --st-info-bg: oklch(0.96 0.02 245);
+  --st-info-line: oklch(0.86 0.04 245);
+  --st-neutral: oklch(0.5 0.015 60);
+  --st-neutral-bg: oklch(0.95 0.008 80);
+  --st-neutral-line: oklch(0.87 0.012 75);
+
+  /* type: one family, a tight 1.125-1.2 scale in fixed rem */
+  --st-font: 'Anek Latin', 'Segoe UI', system-ui, sans-serif;
+  --st-text-xs: 0.75rem; /* 12 */
+  --st-text-sm: 0.8125rem; /* 13 */
+  --st-text-md: 0.9375rem; /* 15, body */
+  --st-text-lg: 1.0625rem; /* 17, section titles */
+  --st-text-xl: 1.375rem; /* 22, page title on phones */
+  --st-text-2xl: 1.625rem; /* 26, page title */
+  --st-text-fig: 1.875rem; /* 30, key figures */
+
+  /* space: 4px steps */
+  --st-1: 4px;
+  --st-2: 8px;
+  --st-3: 12px;
+  --st-4: 16px;
+  --st-5: 20px;
+  --st-6: 24px;
+  --st-8: 32px;
+  --st-10: 40px;
+  --st-12: 48px;
+
+  /* shape: inner radius + padding = outer radius */
+  --st-r-sm: 6px;
+  --st-r-md: 8px;
+  --st-r-lg: 12px;
+  --st-shadow-1: 0 1px 2px oklch(0.3 0.03 40 / 0.05);
+  --st-shadow-pop: 0 1px 2px oklch(0.3 0.03 40 / 0.06), 0 8px 24px -6px oklch(0.3 0.03 40 / 0.16);
+  --st-shadow-drawer: 0 0 0 1px oklch(0 0 0 / 0.2), 16px 0 48px -12px oklch(0.15 0.02 40 / 0.45);
+
+  /* motion: state changes only */
+  --st-ease: cubic-bezier(0.2, 0, 0, 1);
+  --st-fast: 150ms;
+  --st-mid: 220ms;
+
+  /* layout */
+  --st-side-w: 248px;
+  --st-top-h: 56px;
+  --st-content-max: 1280px;
+  --st-gutter: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+@media (min-width: 640px) {
+  :root {
+    --st-gutter: 24px;
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --st-gutter: 40px;
+  }
+}

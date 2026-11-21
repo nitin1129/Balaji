@@ -1,0 +1,117 @@
+'use client';
+
+import Link from 'next/link';
+import { forwardRef } from 'react';
+import { CloseIcon, SignOutIcon } from '@/components/icons';
+import { initials } from '@/lib/format';
+import { ROLE_LABEL, type SessionUser } from '@/lib/roles';
+import { signOutAction } from '@/lib/server/auth-actions';
+import { NAV, currentNav, type StaffSection } from './nav';
+
+const HOME_LABEL: Record<StaffSection, string> = {
+  admin: 'Admin',
+  team: 'Ticket team',
+  conductor: 'Conductor',
+  agent: 'Agent',
+};
+
+type Props = {
+  user: SessionUser;
+  section: StaffSection;
+  pathname: string;
+  /** Below 1024 px the sidebar is a drawer: these say whether it is open, and close it. */
+  drawer: boolean;
+  open: boolean;
+  onClose: () => void;
+};
+
+/**
+ * The dark staff sidebar: the wordmark, the area's pages in groups (pages not built yet are greyed,
+ * tagged and not links), and who is signed in with Sign out. In drawer mode it is a modal dialog.
+ */
+const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section, pathname, drawer, open, onClose }, ref) {
+  const current = currentNav(section, pathname);
+  const homeHref = NAV[section][0]?.items[0]?.href ?? '/';
+  const modal = drawer && open;
+
+  return (
+    <aside
+      ref={ref}
+      id="st-sidebar"
+      className="st-side"
+      data-open={open || undefined}
+      role={modal ? 'dialog' : undefined}
+      aria-modal={modal || undefined}
+      aria-label={modal ? 'Menu' : undefined}
+    >
+      <div className="st-side__top">
+        <Link className="st-brand" href={homeHref} aria-label={`Bus Radio Tickets, ${HOME_LABEL[section]} home`}>
+          <span className="st-brand__mark wm wm--night">Bus Radio</span>
+          <span className="st-brand__sub">Tickets</span>
+        </Link>
+        {drawer ? (
+          <button className="st-iconbtn st-iconbtn--night" type="button" onClick={onClose} data-autofocus>
+            <CloseIcon />
+            <span className="sr-only">Close menu</span>
+          </button>
+        ) : null}
+      </div>
+
+      <nav className="st-nav" aria-label={HOME_LABEL[section]}>
+        {NAV[section].map((group) => (
+          <div className="st-nav__group" key={group.label}>
+            <p className="st-nav__label" id={`st-nav-${group.label}`}>
+              {group.label}
+            </p>
+            <ul className="st-nav__list" aria-labelledby={`st-nav-${group.label}`}>
+              {group.items.map((item) => {
+                const IconEl = item.icon;
+                const isCurrent = current?.item.key === item.key;
+                if (!item.href) {
+                  return (
+                    <li key={item.key}>
+                      <span className="st-nav__item is-off" aria-disabled="true">
+                        <IconEl />
+                        <span className="st-nav__text">{item.label}</span>
+                        <span className="st-nav__tag">
+                          <span className="sr-only">, </span>
+                          {item.tag ?? 'Soon'}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                }
+                return (
+                  <li key={item.key}>
+                    <Link className={`st-nav__item${isCurrent ? ' is-current' : ''}`} href={item.href} aria-current={isCurrent ? 'page' : undefined}>
+                      <IconEl />
+                      <span className="st-nav__text">{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className="st-user">
+        <span className="st-user__avatar" aria-hidden="true">
+          {initials(user.name)}
+        </span>
+        <span className="st-user__who">
+          <span className="st-user__name">{user.name}</span>
+          <span className="st-user__role">{ROLE_LABEL[user.role].replace(/^./, (c) => c.toUpperCase())}</span>
+        </span>
+        <form action={signOutAction} className="st-user__out">
+          <button className="st-signout" type="submit">
+            <SignOutIcon />
+            Sign out
+          </button>
+        </form>
+      </div>
+    </aside>
+  );
+});
+
+export default Sidebar;

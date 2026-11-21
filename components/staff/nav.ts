@@ -1,0 +1,120 @@
+import {
+  AgentIcon,
+  BusIcon,
+  FareIcon,
+  OverviewIcon,
+  ReportIcon,
+  RouteIcon,
+  ScheduleIcon,
+  StaffIcon,
+  TicketIcon,
+  TripIcon,
+  WalletIcon,
+  type Icon,
+} from '@/components/icons';
+
+/* The staff sidebar, one list per area. An item with an `href` is a page that exists; an item
+   without one is shown greyed with its tag ("Soon" = this stage, "Later" = a later stage) and is
+   not a link. When a page is built, give its item an `href`: the sidebar, the breadcrumb and the
+   overview's setup checklist all read it from here. */
+
+export type StaffSection = 'admin' | 'team' | 'conductor' | 'agent';
+
+export type NavKey =
+  | 'overview'
+  | 'trips'
+  | 'bookings'
+  | 'buses'
+  | 'routes'
+  | 'fares'
+  | 'schedules'
+  | 'staff'
+  | 'agents'
+  | 'upi'
+  | 'reports'
+  | 'queue'
+  | 'my-trips'
+  | 'my-bookings';
+
+export type NavItem = { key: NavKey; label: string; icon: Icon; href?: string; tag?: 'Soon' | 'Later' };
+export type NavGroup = { label: string; items: NavItem[] };
+
+export const NAV: Record<StaffSection, NavGroup[]> = {
+  admin: [
+    {
+      label: 'Operations',
+      items: [
+        { key: 'overview', label: 'Overview', icon: OverviewIcon, href: '/admin' },
+        { key: 'trips', label: 'Trips', icon: TripIcon, tag: 'Soon' },
+        { key: 'bookings', label: 'Bookings', icon: TicketIcon, tag: 'Soon' },
+      ],
+    },
+    {
+      label: 'Setup',
+      items: [
+        { key: 'buses', label: 'Buses', icon: BusIcon, tag: 'Soon' },
+        { key: 'routes', label: 'Routes & stops', icon: RouteIcon, tag: 'Soon' },
+        { key: 'fares', label: 'Fares & surcharges', icon: FareIcon, tag: 'Soon' },
+        { key: 'schedules', label: 'Schedules', icon: ScheduleIcon, tag: 'Soon' },
+      ],
+    },
+    {
+      label: 'People',
+      items: [
+        { key: 'staff', label: 'Staff', icon: StaffIcon, tag: 'Soon' },
+        { key: 'agents', label: 'Agents', icon: AgentIcon, tag: 'Later' },
+      ],
+    },
+    {
+      label: 'Money',
+      items: [
+        { key: 'upi', label: 'UPI & payments', icon: WalletIcon, tag: 'Later' },
+        { key: 'reports', label: 'Reports', icon: ReportIcon, tag: 'Later' },
+      ],
+    },
+  ],
+  team: [
+    {
+      label: 'Operations',
+      items: [
+        { key: 'queue', label: 'Ticket queue', icon: TicketIcon, href: '/team' },
+        { key: 'bookings', label: 'Bookings', icon: TripIcon, tag: 'Later' },
+      ],
+    },
+  ],
+  conductor: [
+    {
+      label: 'Operations',
+      items: [{ key: 'my-trips', label: 'My trips', icon: BusIcon, href: '/conductor' }],
+    },
+  ],
+  agent: [
+    {
+      label: 'Operations',
+      items: [{ key: 'my-bookings', label: 'My bookings', icon: TicketIcon, href: '/agent' }],
+    },
+  ],
+};
+
+/** The page an item opens, or undefined while it is not built yet. */
+export function navHref(section: StaffSection, key: NavKey): string | undefined {
+  for (const group of NAV[section]) {
+    const item = group.items.find((i) => i.key === key);
+    if (item) return item.href;
+  }
+  return undefined;
+}
+
+/** Which item a path belongs to: the built item whose page is the longest start of the path. */
+export function currentNav(section: StaffSection, pathname: string): { group: NavGroup; item: NavItem } | null {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  let best: { group: NavGroup; item: NavItem } | null = null;
+  for (const group of NAV[section]) {
+    for (const item of group.items) {
+      if (!item.href) continue;
+      const hit = path === item.href || path.startsWith(`${item.href}/`);
+      if (hit && (!best || item.href.length > (best.item.href?.length ?? 0))) best = { group, item };
+    }
+  }
+  return best;
+}
