@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import '@/styles/staff/index.css';
+import '@/styles/auth/index.css';
 
 export const metadata: Metadata = {
   title: 'Staff · Bus Radio',
@@ -15,7 +16,7 @@ export const viewport: Viewport = {
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..100,400..800&display=swap';
 
-/** Root layout for the staff areas (/admin and, later, /team, /conductor, /agent). Its own styles only. */
+/** Root layout for the staff areas (/admin, /team, /conductor, /agent). Its own styles only. */
 export default function StaffLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">

@@ -31,7 +31,7 @@ function detect(head: Uint8Array): Kind | null {
 
 /**
  * Check a picture and store it under UPLOAD_DIR/<folder>/ with a random name.
- * Returns the path relative to UPLOAD_DIR, with forward slashes (serve it at /media/<path>).
+ * Returns the path relative to UPLOAD_DIR, with forward slashes (served at /uploads/<path>).
  */
 export async function saveImage(file: File, folder: UploadFolder): Promise<{ path: string }> {
   // the size is known up front, so a huge file is refused before any of it is read

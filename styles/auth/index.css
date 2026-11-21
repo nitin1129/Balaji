@@ -1,0 +1,847 @@
+/* Sign in, sign up, the 403 page and the signed-in placeholders.
+   Imported by the booking and staff layouts only; every class starts with `auth-`, `area-` or `wm`,
+   so nothing here can reach the radio or clash with section styles.
+   Colours are the radio's own (styles/01-base.css): cream bus body, red swoosh, night sky. */
+
+:root {
+  --au-night: oklch(0.2 0.035 28);
+  --au-night-2: oklch(0.26 0.06 27);
+  --au-red: oklch(0.52 0.19 27);
+  --au-red-deep: oklch(0.42 0.16 26);
+  --au-red-press: oklch(0.37 0.14 26);
+  --au-cream: oklch(0.93 0.04 88);
+  --au-cream-soft: oklch(0.93 0.04 88 / 0.72);
+  --au-paper: oklch(0.965 0.012 80);
+  --au-card: oklch(0.995 0.004 85);
+  --au-ink: oklch(0.24 0.03 35);
+  --au-ink-2: oklch(0.45 0.035 45);
+  --au-ink-3: oklch(0.58 0.03 50);
+  --au-line: oklch(0.86 0.018 70);
+  --au-line-strong: oklch(0.74 0.025 60);
+  --au-focus: oklch(0.52 0.19 27 / 0.22);
+  --au-err: oklch(0.47 0.17 27);
+  --au-err-bg: oklch(0.965 0.025 25);
+  --au-err-line: oklch(0.86 0.07 25);
+  --au-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --au-radius: 10px;
+  --au-gut: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+/* ---------- wordmark: the radio's painted headline letters, small ---------- */
+
+.wm {
+  display: inline-block;
+  /* 40px tall as a link, however small the letters */
+  padding-block: max(0px, calc((40px - 1em) / 2));
+  margin: 0;
+  font-family: 'Anek Latin', 'Segoe UI', system-ui, sans-serif;
+  font-weight: 800;
+  font-stretch: 76%;
+  line-height: 1;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.wm--night {
+  color: oklch(0.97 0.025 92);
+  text-shadow:
+    1px 1px 0 var(--au-red), 2px 2px 0 var(--au-red), 3px 3px 0 var(--au-red-deep), 4px 4px 0 var(--au-red-deep);
+}
+
+.wm--paper {
+  color: var(--au-red);
+  text-shadow: 1px 1px 0 oklch(0.42 0.16 26 / 0.55);
+}
+
+/* ---------- the split page ---------- */
+
+.auth {
+  display: grid;
+  grid-template-columns: minmax(400px, 44fr) 56fr;
+  min-height: 100dvh;
+  background: var(--au-paper);
+  color: var(--au-ink);
+  font-family: 'Anek Latin', 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-x: clip;
+}
+
+/* brand panel */
+.auth-brand {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: clamp(32px, 5vw, 56px);
+  overflow: hidden;
+  color: var(--au-cream);
+  background:
+    radial-gradient(120% 70% at 0% 100%, oklch(0.36 0.12 27 / 0.6), transparent 70%),
+    var(--au-night);
+  isolation: isolate;
+}
+
+.auth-brand__home {
+  align-self: flex-start;
+  border-radius: 6px;
+  font-size: 2.5rem;
+}
+
+.auth-brand__line {
+  max-width: 15ch;
+  margin: auto 0 0;
+  font-size: clamp(1.75rem, 2.6vw, 2.375rem);
+  font-weight: 600;
+  font-stretch: 88%;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.auth-brand__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: clamp(28px, 4vh, 48px) 0 clamp(28px, 4vh, 40px);
+}
+
+.auth-brand__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--au-cream-soft);
+}
+
+.auth-brand__foot svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* the route illustration */
+.art-stars circle {
+  fill: var(--au-cream);
+}
+
+.art-road {
+  stroke: oklch(0.93 0.04 88 / 0.28);
+  stroke-width: 2;
+  stroke-dasharray: 2 8;
+  stroke-linecap: round;
+}
+
+.art-done {
+  stroke: var(--au-red);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.art-stop {
+  fill: var(--au-night);
+  stroke: oklch(0.93 0.04 88 / 0.55);
+  stroke-width: 2;
+}
+
+.art-stop--past {
+  fill: var(--au-red);
+  stroke: var(--au-red);
+}
+
+.art-stop--next {
+  stroke: var(--au-cream);
+  stroke-width: 2.5;
+}
+
+.art-bus__body {
+  fill: oklch(0.92 0.045 86);
+}
+
+.art-bus__band {
+  fill: var(--au-red);
+}
+
+.art-bus__glass {
+  fill: oklch(0.33 0.035 245);
+}
+
+.art-bus__wheel {
+  fill: oklch(0.18 0.02 40);
+}
+
+.art-bus__hub {
+  fill: oklch(0.85 0.03 85);
+}
+
+.art-bus__lamp {
+  fill: oklch(0.9 0.12 90);
+}
+
+/* one moment on arrival: the bus rolls in to its stop and the travelled line follows it */
+@media (prefers-reduced-motion: no-preference) {
+  .art-bus {
+    animation: art-arrive 1400ms var(--au-ease) 150ms both;
+  }
+
+  .art-done {
+    animation: art-line 1400ms var(--au-ease) 150ms both;
+  }
+}
+
+@keyframes art-arrive {
+  from {
+    translate: -96px 0;
+  }
+}
+
+@keyframes art-line {
+  from {
+    scale: 0.35 1;
+  }
+}
+
+/* form side */
+.auth-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px clamp(24px, 5vw, 64px) 40px;
+}
+
+.auth-top {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  margin-inline-end: -10px;
+  border-radius: 8px;
+  color: var(--au-ink-2);
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 150ms, background-color 150ms;
+}
+
+.auth-back svg {
+  width: 16px;
+  height: 16px;
+}
+
+.auth-back:hover {
+  color: var(--au-ink);
+  background: oklch(0.24 0.03 35 / 0.05);
+}
+
+.auth-center {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding-block: 24px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 32px 32px;
+  border-radius: 18px;
+  background: var(--au-card);
+  box-shadow:
+    0 0 0 1px oklch(0.3 0.03 40 / 0.07),
+    0 1px 2px oklch(0.3 0.03 40 / 0.05),
+    0 12px 32px -8px oklch(0.3 0.03 40 / 0.12);
+}
+
+.auth-card__title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-stretch: 88%;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.auth-card__intro {
+  margin: 6px 0 0;
+  color: var(--au-ink-2);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.auth-card__body {
+  margin-top: 28px;
+}
+
+.auth-alt {
+  margin: 24px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--au-line);
+  color: var(--au-ink-2);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.auth-alt p {
+  margin: 0;
+}
+
+.auth-alt p + p {
+  margin-top: 6px;
+}
+
+.auth-link {
+  /* inline in a sentence: the padding makes the tap area 40px tall without moving the line */
+  padding-block: 12px;
+  color: var(--au-red);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: oklch(0.52 0.19 27 / 0.35);
+  border-radius: 3px;
+  transition: text-decoration-color 150ms;
+}
+
+.auth-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---------- form controls ---------- */
+
+.auth-form {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+}
+
+.auth-form fieldset {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.auth-field {
+  display: grid;
+  gap: 6px;
+}
+
+.auth-field__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth-label {
+  color: var(--au-ink);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.auth-hint {
+  margin: 0;
+  color: var(--au-ink-3);
+  font-size: 0.875rem;
+}
+
+.auth-control {
+  position: relative;
+}
+
+.auth-input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--au-line-strong);
+  border-radius: var(--au-radius);
+  background: var(--au-card);
+  color: var(--au-ink);
+  font: inherit;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+
+.auth-input::placeholder {
+  color: var(--au-ink-3);
+}
+
+.auth-input:hover {
+  border-color: oklch(0.6 0.03 55);
+}
+
+.auth-input:focus-visible,
+.auth-input:focus {
+  border-color: var(--au-red);
+  box-shadow: 0 0 0 3px var(--au-focus);
+}
+
+.auth-input[aria-invalid='true'] {
+  border-color: var(--au-err);
+}
+
+.auth-input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px oklch(0.47 0.17 27 / 0.2);
+}
+
+.auth-input:disabled {
+  background: oklch(0.96 0.008 80);
+  color: var(--au-ink-2);
+  cursor: not-allowed;
+}
+
+.auth-input--with-toggle {
+  padding-inline-end: 72px;
+}
+
+/* Show / Hide inside the password box */
+.auth-toggle {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-end: 4px;
+  min-width: 60px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--au-ink-2);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 150ms, background-color 150ms;
+}
+
+.auth-toggle:hover {
+  color: var(--au-ink);
+  background: oklch(0.24 0.03 35 / 0.06);
+}
+
+.auth-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.auth-textbtn {
+  min-height: 40px;
+  margin: -10px -6px -10px 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--au-ink-2);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: oklch(0.45 0.035 45 / 0.35);
+  text-underline-offset: 3px;
+}
+
+.auth-textbtn:hover {
+  color: var(--au-ink);
+  text-decoration-color: currentColor;
+}
+
+.auth-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: oklch(0.95 0.02 85);
+  color: var(--au-ink-2);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.auth-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--au-err);
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.auth-field-error svg,
+.auth-alert svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--au-err-line);
+  border-radius: var(--au-radius);
+  background: var(--au-err-bg);
+  color: var(--au-err);
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.auth-alert svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* buttons */
+.auth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--au-radius);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms, border-color 150ms, scale 150ms var(--au-ease);
+}
+
+.auth-btn:active:not(:disabled) {
+  scale: 0.96;
+}
+
+.auth-btn--go {
+  background: var(--au-red);
+  color: oklch(0.985 0.01 85);
+  box-shadow: 0 1px 0 oklch(1 0 0 / 0.15) inset, 0 1px 2px oklch(0.3 0.08 27 / 0.3);
+}
+
+.auth-btn--go:hover:not(:disabled) {
+  background: var(--au-red-deep);
+}
+
+.auth-btn--go:active:not(:disabled) {
+  background: var(--au-red-press);
+}
+
+.auth-btn--quiet {
+  background: var(--au-card);
+  border-color: var(--au-line-strong);
+  color: var(--au-ink);
+}
+
+.auth-btn--quiet:hover:not(:disabled) {
+  background: oklch(0.96 0.01 80);
+  border-color: oklch(0.6 0.03 55);
+}
+
+.auth-btn:disabled {
+  cursor: progress;
+}
+
+.auth-btn--go:disabled {
+  background: oklch(0.6 0.13 27);
+}
+
+.auth-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid oklch(1 0 0 / 0.35);
+  border-top-color: oklch(0.99 0.01 85);
+  border-radius: 50%;
+  animation: auth-spin 700ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-spinner {
+    animation-duration: 2000ms;
+  }
+
+  .auth-btn,
+  .auth-input,
+  .auth-toggle {
+    transition: none;
+  }
+}
+
+@keyframes auth-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* one focus ring for every control and link */
+.auth a:focus-visible,
+.auth button:focus-visible,
+.auth-page a:focus-visible,
+.auth-page button:focus-visible,
+.area a:focus-visible,
+.area button:focus-visible {
+  outline: 2px solid var(--au-red);
+  outline-offset: 2px;
+}
+
+.auth-brand a:focus-visible {
+  outline-color: var(--au-cream);
+  outline-offset: 4px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- phones and narrow windows: the panel becomes a band above the form ---------- */
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+
+  .auth-brand {
+    position: relative;
+    height: auto;
+    padding: 20px var(--au-gut) 52px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'home back'
+      'line line'
+      'art art';
+    align-items: center;
+    column-gap: 12px;
+  }
+
+  .auth-brand__home {
+    grid-area: home;
+    font-size: 1.875rem;
+  }
+
+  .auth-brand__line {
+    grid-area: line;
+    max-width: none;
+    margin: 18px 0 0;
+    font-size: 1.25rem;
+    font-weight: 500;
+    color: var(--au-cream-soft);
+  }
+
+  .auth-brand__art {
+    grid-area: art;
+    /* the top of the picture is the starry sky, hidden here: pull the road up into its place */
+    margin: -14px 0 0;
+    max-height: 100px;
+  }
+
+  .auth-brand__art .art-stars {
+    display: none;
+  }
+
+  .auth-brand__foot {
+    display: none;
+  }
+
+  .auth-brand .auth-back {
+    grid-area: back;
+    color: var(--au-cream-soft);
+    margin-inline-end: -10px;
+  }
+
+  .auth-brand .auth-back:hover {
+    color: var(--au-cream);
+    background: oklch(0.93 0.04 88 / 0.08);
+  }
+
+  .auth-main {
+    padding: 0 var(--au-gut) 32px;
+  }
+
+  .auth-main .auth-top {
+    display: none;
+  }
+
+  .auth-center {
+    display: block;
+    padding: 0;
+    margin-top: -28px;
+    position: relative;
+  }
+
+  .auth-card {
+    max-width: 520px;
+    margin-inline: auto;
+    padding: 28px 20px 24px;
+    border-radius: 16px;
+  }
+}
+
+/* on wide screens the back link lives on the form side, not in the panel */
+@media (min-width: 901px) {
+  .auth-brand .auth-back {
+    display: none;
+  }
+}
+
+/* ---------- 403 and the signed-in placeholders: one plain page ---------- */
+
+.auth-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 20px var(--au-gut) 40px;
+  background: var(--au-paper);
+  color: var(--au-ink);
+  font-family: 'Anek Latin', 'Segoe UI', system-ui, sans-serif;
+}
+
+.auth-page__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  min-height: 44px;
+}
+
+.auth-page__top .wm {
+  font-size: 1.625rem;
+  border-radius: 6px;
+}
+
+.auth-page__main {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding-block: 32px;
+}
+
+.auth-stop {
+  width: 100%;
+  max-width: 480px;
+}
+
+.auth-stop__art {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  height: auto;
+  margin-bottom: 20px;
+}
+
+.auth-stop__code {
+  margin: 0 0 8px;
+  color: var(--au-ink-3);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.auth-stop .auth-card__title {
+  font-size: clamp(1.625rem, 4vw, 2rem);
+  text-wrap: balance;
+}
+
+.auth-stop__text {
+  margin: 10px 0 0;
+  color: var(--au-ink-2);
+  font-size: 1.05rem;
+  line-height: 1.5;
+  max-width: 44ch;
+}
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.auth-actions > *,
+.auth-actions form {
+  flex: 1 1 180px;
+}
+
+.auth-actions form .auth-btn {
+  width: 100%;
+}
+
+.auth-stop-road {
+  stroke: var(--au-line-strong);
+  stroke-width: 2;
+  stroke-dasharray: 2 7;
+  stroke-linecap: round;
+}
+
+.auth-stop-bar {
+  fill: var(--au-red);
+}
+
+.auth-stop-stripe {
+  fill: var(--au-card);
+}
+
+.auth-stop-post {
+  fill: var(--au-ink-2);
+}
+
+.auth-stop-bus .art-bus__body {
+  fill: oklch(0.9 0.045 86);
+  stroke: oklch(0.3 0.03 40 / 0.18);
+  stroke-width: 1;
+}
+
+/* signed-in placeholder areas */
+.area-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--au-ink-2);
+  font-size: 0.95rem;
+}
+
+.area-who strong {
+  color: var(--au-ink);
+  font-weight: 600;
+}
+
+.area-who .auth-btn {
+  width: auto;
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 560px) {
+  .area-who__name {
+    display: none;
+  }
+}

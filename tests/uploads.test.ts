@@ -98,10 +98,10 @@ describe('saveImage', () => {
   });
 });
 
-describe('GET /media/[...path]', () => {
+describe('GET /uploads/[...path]', () => {
   const call = async (segments: string[]) => {
-    const { GET } = await import('@/app/media/[...path]/route');
-    return GET(new Request('http://localhost:3000/media/x'), { params: Promise.resolve({ path: segments }) });
+    const { GET } = await import('@/app/uploads/[...path]/route');
+    return GET(new Request('http://localhost:3000/uploads/x'), { params: Promise.resolve({ path: segments }) });
   };
 
   it('serves a saved file with its content type and a long cache', async () => {

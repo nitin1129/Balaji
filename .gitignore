@@ -15,4 +15,4 @@ __pycache__/
 art/assets/_downloads/
 
 # booking uploads when UPLOAD_DIR points inside the app (keep it outside in production)
-uploads/
+/uploads/

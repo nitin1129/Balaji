@@ -1,0 +1,191 @@
+import bcrypt from 'bcryptjs';
+import { and, eq, or } from 'drizzle-orm';
+import { db as appDb, type DbOrTx } from '@/lib/db/client';
+import { users } from '@/lib/db/schema';
+import { type SessionUser } from '@/lib/roles';
+import { logActivity } from '@/lib/server/activity';
+
+export type { SessionUser };
+
+/* Every function here takes the database last, defaulting to the app's own, so the tests can
+   pass the test database and callers can pass a transaction. */
+
+const COST = 10;
+
+/** The shortest password anyone may set. */
+export const MIN_PASSWORD = 10;
+/** The longest accepted: bcrypt only reads the first 72 bytes, and nobody types more than this. */
+export const MAX_PASSWORD = 200;
+
+export function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, COST);
+}
+
+/** Emails are kept lower-case and trimmed, so the same address always matches. */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/** Phones are kept as typed digits: spaces, dashes, dots and brackets dropped, a leading + kept. */
+export function normalizePhone(phone: string): string {
+  return phone.trim().replace(/[\s\-.()]/g, '');
+}
+
+// compared against when no account matches, so a wrong email takes as long as a wrong password
+const NO_ACCOUNT_HASH = bcrypt.hashSync('no account has this password', COST);
+
+/**
+ * Check a sign-in on /login: email or phone, and password. Any role gets through, as long as
+ * the account is active and has a password. Returns null for every kind of failure alike, and
+ * always runs one bcrypt compare, so a wrong email takes as long as a wrong password.
+ */
+export async function verifyLogin(
+  idOrPhone: string,
+  password: string,
+  database: DbOrTx = appDb,
+): Promise<SessionUser | null> {
+  if (typeof idOrPhone !== 'string' || typeof password !== 'string') return null;
+  const id = idOrPhone.trim();
+  if (!id || !password) return null;
+
+  const match = id.includes('@') ? eq(users.email, normalizeEmail(id)) : eq(users.phone, normalizePhone(id));
+  const [row] = await database
+    .select({
+      id: users.id,
+      role: users.role,
+      name: users.name,
+      busId: users.busId,
+      passwordHash: users.passwordHash,
+    })
+    .from(users)
+    .where(and(match, eq(users.status, 'active')))
+    .limit(1);
+
+  const ok = await bcrypt.compare(password, row?.passwordHash ?? NO_ACCOUNT_HASH);
+  if (!row || !row.passwordHash || !ok) return null;
+  return { id: row.id, role: row.role, name: row.name, busId: row.busId ?? null };
+}
+
+/**
+ * The person behind a session, read fresh: null if the account has since been disabled or
+ * deleted. The role comes from the database, not the cookie, so a role change or switching an
+ * account off takes effect on the next request.
+ */
+export async function getActiveUser(id: number, database: DbOrTx = appDb): Promise<SessionUser | null> {
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const [row] = await database
+    .select({ id: users.id, role: users.role, name: users.name, busId: users.busId })
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.status, 'active')))
+    .limit(1);
+  return row ? { ...row, busId: row.busId ?? null } : null;
+}
+
+export type SignupField = 'name' | 'phone' | 'email' | 'password';
+
+/** A sign-up that cannot go through, with a message fit to show next to the field it is about. */
+export class SignupError extends Error {
+  constructor(
+    readonly field: SignupField,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'SignupError';
+  }
+}
+
+const DUPLICATE_PHONE = 'That phone number already has an account';
+const DUPLICATE_EMAIL = 'That email already has an account';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE = /^\+?\d{10,15}$/;
+
+/** MySQL's duplicate-key error, as mysql2 gives it or as Drizzle wraps it. */
+function duplicateKey(error: unknown): string | null {
+  for (let e: unknown = error, depth = 0; e && depth < 3; e = (e as { cause?: unknown }).cause, depth++) {
+    const { code, message } = e as { code?: unknown; message?: unknown };
+    if (code === 'ER_DUP_ENTRY') return typeof message === 'string' ? message : '';
+  }
+  return null;
+}
+
+/**
+ * A customer signs themselves up on /signup. The phone is stored through normalizePhone and
+ * the email lower-cased and trimmed, so "98400 12345" and "9840012345" are the same person.
+ * Creates an active customer (never any other role), logs `sign_up`, and returns the new id.
+ * Throws SignupError, with the field it is about, for anything the person can fix.
+ */
+export async function signUpCustomer(
+  input: { name: string; phone: string; email: string; password: string },
+  database: DbOrTx = appDb,
+): Promise<number> {
+  const name = String(input.name ?? '').trim().replace(/\s+/g, ' ');
+  const phone = normalizePhone(String(input.phone ?? ''));
+  const email = normalizeEmail(String(input.email ?? ''));
+  const password = typeof input.password === 'string' ? input.password : '';
+
+  if (!name) throw new SignupError('name', 'Type your name');
+  if (name.length > 191) throw new SignupError('name', 'Use a shorter name');
+  if (!PHONE.test(phone)) throw new SignupError('phone', 'Type a phone number with at least 10 digits');
+  if (email.length > 191 || !EMAIL.test(email)) throw new SignupError('email', 'Type an email address, like name@example.com');
+  if (password.length < MIN_PASSWORD) throw new SignupError('password', `Use at least ${MIN_PASSWORD} characters`);
+  if (password.length > MAX_PASSWORD) throw new SignupError('password', `Use ${MAX_PASSWORD} characters or fewer`);
+
+  const taken = await database
+    .select({ phone: users.phone, email: users.email })
+    .from(users)
+    .where(or(eq(users.phone, phone), eq(users.email, email)));
+  if (taken.some((row) => row.phone === phone)) throw new SignupError('phone', DUPLICATE_PHONE);
+  if (taken.some((row) => row.email === email)) throw new SignupError('email', DUPLICATE_EMAIL);
+
+  const passwordHash = await hashPassword(password);
+  try {
+    return await database.transaction(async (tx) => {
+      const [res] = await tx.insert(users).values({ role: 'customer', status: 'active', name, phone, email, passwordHash });
+      const id = Number(res.insertId);
+      await logActivity(id, 'sign_up', 'user', id, undefined, tx);
+      return id;
+    });
+  } catch (error) {
+    // two sign-ups racing for the same phone or email: the unique index has the last word
+    const duplicate = duplicateKey(error);
+    if (duplicate !== null) {
+      if (duplicate.includes('users_email_unique')) throw new SignupError('email', DUPLICATE_EMAIL);
+      throw new SignupError('phone', DUPLICATE_PHONE);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Create an admin, or if one with this email exists, set the new password and switch the
+ * account back on. Refuses to promote someone who holds another role.
+ */
+export async function upsertAdmin(
+  input: { email: string; password: string; name: string },
+  database: DbOrTx = appDb,
+): Promise<{ id: number; created: boolean }> {
+  const email = normalizeEmail(input.email);
+  const name = input.name.trim();
+  const passwordHash = await hashPassword(input.password);
+
+  const [existing] = await database
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
+
+  if (existing) {
+    if (existing.role !== 'admin') {
+      throw new Error(`${email} already belongs to a ${existing.role} account; not changing it into an admin.`);
+    }
+    await database
+      .update(users)
+      .set({ passwordHash, status: 'active', ...(name ? { name } : {}) })
+      .where(eq(users.id, existing.id));
+    return { id: existing.id, created: false };
+  }
+
+  const [res] = await database.insert(users).values({ role: 'admin', name: name || email, email, passwordHash, status: 'active' });
+  return { id: Number(res.insertId), created: true };
+}
