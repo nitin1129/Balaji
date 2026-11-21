@@ -26,10 +26,25 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-/** Phones are kept as typed digits: spaces, dashes, dots and brackets dropped, a leading + kept. */
-export function normalizePhone(phone: string): string {
-  return phone.trim().replace(/[\s\-.()]/g, '');
+/**
+ * One stored form per phone number, so every way of typing it finds the same account.
+ * Spaces, dashes, dots and brackets are dropped. An Indian mobile, typed bare or as +91, 91 or 0
+ * followed by its 10 digits, is kept as those 10 digits (and must start with 6, 7, 8 or 9).
+ * Any other number starting with + is kept in E.164 form: + then 8 to 15 digits.
+ * Anything else is not a phone number: null. Used at sign-in, sign-up and when staff are added.
+ */
+export function normalizePhone(phone: string): string | null {
+  if (typeof phone !== 'string') return null;
+  const raw = phone.trim().replace(/[\s\-.()]/g, '');
+  // 10 digits, optionally after +91, 91 or 0 (the only + this can match is +91)
+  const indian = /^(?:\+91|91|0)?(\d{10})$/.exec(raw);
+  if (indian) return /^[6-9]\d{9}$/.test(indian[1]) ? indian[1] : null;
+  if (raw.startsWith('+91')) return null; // +91 with the wrong number of digits
+  return /^\+[1-9]\d{7,14}$/.test(raw) ? raw : null;
 }
+
+/** What /signup says when the phone number cannot be used. */
+export const BAD_PHONE = 'Enter a 10-digit mobile number';
 
 // compared against when no account matches, so a wrong email takes as long as a wrong password
 const NO_ACCOUNT_HASH = bcrypt.hashSync('no account has this password', COST);
@@ -48,18 +63,22 @@ export async function verifyLogin(
   const id = idOrPhone.trim();
   if (!id || !password) return null;
 
-  const match = id.includes('@') ? eq(users.email, normalizeEmail(id)) : eq(users.phone, normalizePhone(id));
-  const [row] = await database
-    .select({
-      id: users.id,
-      role: users.role,
-      name: users.name,
-      busId: users.busId,
-      passwordHash: users.passwordHash,
-    })
-    .from(users)
-    .where(and(match, eq(users.status, 'active')))
-    .limit(1);
+  const phone = id.includes('@') ? null : normalizePhone(id);
+  const match = id.includes('@') ? eq(users.email, normalizeEmail(id)) : phone ? eq(users.phone, phone) : null;
+  // not an email and not a phone number: no account can match, but still spend the bcrypt time below
+  const [row] = match
+    ? await database
+        .select({
+          id: users.id,
+          role: users.role,
+          name: users.name,
+          busId: users.busId,
+          passwordHash: users.passwordHash,
+        })
+        .from(users)
+        .where(and(match, eq(users.status, 'active')))
+        .limit(1)
+    : [];
 
   const ok = await bcrypt.compare(password, row?.passwordHash ?? NO_ACCOUNT_HASH);
   if (!row || !row.passwordHash || !ok) return null;
@@ -98,7 +117,6 @@ const DUPLICATE_PHONE = 'That phone number already has an account';
 const DUPLICATE_EMAIL = 'That email already has an account';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE = /^\+?\d{10,15}$/;
 
 /** MySQL's duplicate-key error, as mysql2 gives it or as Drizzle wraps it. */
 function duplicateKey(error: unknown): string | null {
@@ -111,7 +129,7 @@ function duplicateKey(error: unknown): string | null {
 
 /**
  * A customer signs themselves up on /signup. The phone is stored through normalizePhone and
- * the email lower-cased and trimmed, so "98400 12345" and "9840012345" are the same person.
+ * the email lower-cased and trimmed, so "+91 98400 12345" and "09840012345" are the same person.
  * Creates an active customer (never any other role), logs `sign_up`, and returns the new id.
  * Throws SignupError, with the field it is about, for anything the person can fix.
  */
@@ -126,7 +144,7 @@ export async function signUpCustomer(
 
   if (!name) throw new SignupError('name', 'Type your name');
   if (name.length > 191) throw new SignupError('name', 'Use a shorter name');
-  if (!PHONE.test(phone)) throw new SignupError('phone', 'Type a phone number with at least 10 digits');
+  if (!phone) throw new SignupError('phone', BAD_PHONE);
   if (email.length > 191 || !EMAIL.test(email)) throw new SignupError('email', 'Type an email address, like name@example.com');
   if (password.length < MIN_PASSWORD) throw new SignupError('password', `Use at least ${MIN_PASSWORD} characters`);
   if (password.length > MAX_PASSWORD) throw new SignupError('password', `Use ${MAX_PASSWORD} characters or fewer`);

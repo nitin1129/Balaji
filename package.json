@@ -12,7 +12,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "seed:admin": "tsx scripts/seed-admin.ts"
+    "seed:admin": "tsx scripts/seed-admin.ts",
+    "db:normalize-phones": "tsx scripts/normalize-phones.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

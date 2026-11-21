@@ -17,6 +17,19 @@ describe('safeNext', () => {
     }
   });
 
+  it('refuses paths that only become another site once dot segments are resolved', () => {
+    expect(safeNext('/.//evil.com')).toBeNull();
+    expect(safeNext('/a/..//evil.com')).toBeNull();
+    expect(safeNext('/x/%2e%2e//evil.com')).toBeNull();
+    expect(safeNext('/x/%2E%2E//evil.com/path?q=1')).toBeNull();
+    expect(safeNext('/./%2e/..//evil.com')).toBeNull();
+  });
+
+  it('still keeps an ordinary path that has dot segments in it', () => {
+    expect(safeNext('/admin/./buses')).toBe('/admin/buses');
+    expect(safeNext('/admin/x/../buses')).toBe('/admin/buses');
+  });
+
   it('refuses the login, sign-up and auth routes, so signing in never loops', () => {
     expect(safeNext('/login')).toBeNull();
     expect(safeNext('/login?next=/admin')).toBeNull();

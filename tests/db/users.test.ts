@@ -65,6 +65,18 @@ describe('verifyLogin', () => {
     await expect(verifyLogin('nobody@bustickets.local', admin.password, db)).resolves.toBeNull();
   });
 
+  it('returns null for something that is neither an email nor a phone number', async () => {
+    await addUser(admin);
+    await expect(verifyLogin('ravi', admin.password, db)).resolves.toBeNull();
+    await expect(verifyLogin('12345', admin.password, db)).resolves.toBeNull();
+  });
+
+  it('finds a staff phone typed with +91 or a leading 0', async () => {
+    const id = await addUser(admin);
+    await expect(verifyLogin('+91 98480 22338', admin.password, db)).resolves.toMatchObject({ id });
+    await expect(verifyLogin('09848022338', admin.password, db)).resolves.toMatchObject({ id });
+  });
+
   it('returns null for a disabled user, whatever the role', async () => {
     await addUser({ ...admin, status: 'disabled' });
     await expect(verifyLogin('ravi@bustickets.local', admin.password, db)).resolves.toBeNull();

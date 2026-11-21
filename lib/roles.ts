@@ -73,6 +73,9 @@ export function roleForPath(pathname: string): Role | null {
   return Object.hasOwn(AREA, first) ? AREA[first] : null;
 }
 
+/** A stand-in origin for checking that a path stays on this site. */
+const SAME = 'http://same.invalid';
+
 /** Pages that must never be the place someone is sent back to after signing in. */
 const NOT_A_DESTINATION = new Set(['/login', '/signup']);
 
@@ -86,12 +89,22 @@ export function safeNext(next: unknown): string | null {
   // reject anything that would parse as a different origin
   let url: URL;
   try {
-    url = new URL(next, 'http://same.invalid');
+    url = new URL(next, SAME);
   } catch {
     return null;
   }
-  if (url.origin !== 'http://same.invalid') return null;
+  if (url.origin !== SAME) return null;
   const bare = url.pathname.replace(/\/+$/, '') || '/';
   if (NOT_A_DESTINATION.has(bare) || bare === '/api/auth' || bare.startsWith('/api/auth/')) return null;
-  return url.pathname + url.search + url.hash;
+
+  // Check what is handed out, not only what came in: resolving dot segments can turn
+  // "/.//evil.com" or "/x/%2e%2e//evil.com" into "//evil.com", which a browser reads as another host.
+  const out = url.pathname + url.search + url.hash;
+  if (out.startsWith('//') || out.startsWith('/\\')) return null;
+  try {
+    if (new URL(out, SAME).origin !== SAME) return null;
+  } catch {
+    return null;
+  }
+  return out;
 }
