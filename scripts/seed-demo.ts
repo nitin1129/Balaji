@@ -22,6 +22,7 @@ import { expandSchedule } from '@/lib/domain/schedule';
 import { env } from '@/lib/env';
 import { istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
+import { parseAmenities } from '@/lib/server/buses';
 import { hashPassword, normalizePhone } from '@/lib/server/users';
 
 const DEMO_PASSWORD = 'BusRadio@Demo1';
@@ -165,7 +166,7 @@ async function main() {
       }
       // an existing sample bus: set its type (AC moves out of the amenities into its own field)
       const [current] = await db.select({ amenities: buses.amenities }).from(buses).where(eq(buses.id, found));
-      const amenities = (Array.isArray(current?.amenities) ? current.amenities : []).filter((a) => a !== 'AC');
+      const amenities = parseAmenities(current?.amenities).filter((a) => a !== 'AC');
       await db.update(buses).set({ ...fields, amenities }).where(eq(buses.id, found));
       if (RESET_LAYOUTS) {
         if (await resetLayout(db, b, found, actor)) made.push(`new layout for ${b.code} (${layoutOf(b).length} seats)`);

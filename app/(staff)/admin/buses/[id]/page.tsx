@@ -8,7 +8,7 @@ import DeleteBus from '@/components/staff/buses/DeleteBus';
 import LayoutEditor from '@/components/staff/buses/LayoutEditor';
 import PhotoManager from '@/components/staff/buses/PhotoManager';
 import { ArrowLeftIcon } from '@/components/icons';
-import { requireRole } from '@/lib/server/guard';
+import { currentUser, requireRole } from '@/lib/server/guard';
 import { getBus } from '@/lib/server/buses';
 
 /* A bus's page: its header (number, name, type, status), the seat layout editor with its seat
@@ -18,6 +18,9 @@ import { getBus } from '@/lib/server/buses';
 type Params = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  // a bus's code is staff-only: look it up only for an admin, so a 403 page never carries it
+  const me = await currentUser();
+  if (me?.role !== 'admin') return { title: 'Bus · Bus Radio admin' };
   const { id } = await params;
   const bus = /^\d{1,12}$/.test(id) ? await getBus(Number(id)) : null;
   return { title: `${bus ? bus.code : 'Bus'} · Bus Radio admin` };

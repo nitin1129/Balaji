@@ -4,9 +4,10 @@ const nextConfig = {
   // would run them twice, so strict mode stays off.
   reactStrictMode: false,
   images: {
-    // bus photos come from our own /uploads route (app/uploads/[...path]/route.ts); only those paths,
-    // with no query string, may be resized, so thumbnails never load the multi-megabyte originals
-    localPatterns: [{ pathname: '/uploads/**', search: '' }],
+    // bus photos come from our own /uploads route (app/uploads/[...path]/route.ts); only the bus-photos
+    // folder (never the private payments one), with no query string,
+    // may be resized, so thumbnails never load the multi-megabyte originals
+    localPatterns: [{ pathname: '/uploads/bus-photos/**', search: '' }],
   },
   experimental: {
     // three root layouts (radio, booking, staff): an address that matches none of them is answered
