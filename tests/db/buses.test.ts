@@ -355,6 +355,41 @@ describe('saveLayout', () => {
     expect((await getBus(id, db))!.seats.find((s) => s.label === 'L1')).toMatchObject({ deck: 'lower', row: 0, col: 0 });
   });
 
+  it('refuses to turn a seat with bookings into a berth, or a berth into a seat', async () => {
+    const owner = await addAdmin();
+    const id = await mixedBus(owner);
+    await bookSeat(id, 'S4');
+    const sent = await asSent(id);
+    // same id, same deck, two free rows at the back: only the kind changes
+    Object.assign(sent.find((s) => s.label === 'S4')!, { kind: 'sleeper', row: 12, col: 2 });
+    expect(await layoutError(saveLayout(id, sent, owner, db))).toEqual(["S4 has bookings, so it can't change to a berth"]);
+
+    const other = await mixedBus(owner, 'bus_102');
+    await bookSeat(other, 'L1');
+    const again = await asSent(other);
+    Object.assign(again.find((s) => s.label === 'L1')!, { kind: 'seater' });
+    expect(await layoutError(saveLayout(other, again, owner, db))).toEqual(["L1 has bookings, so it can't change to a seat"]);
+    expect((await getBus(other, db))!.seats.find((s) => s.label === 'L1')).toMatchObject({ kind: 'sleeper' });
+  });
+
+  it('keeps the bus type in step with the seats it saves', async () => {
+    const owner = await addAdmin();
+    const id = await createBusWithLayout({ ...BASE, code: 'bus_103', busType: 'seater', pattern: '2+2', rows: 4 }, owner, db);
+    const sent = await asSent(id);
+    // a seater bus gains berths upstairs: now a seater + sleeper
+    sent.push({ label: 'U1', kind: 'sleeper', deck: 'upper', row: 0, col: 0 });
+    sent.push({ label: 'U2', kind: 'sleeper', deck: 'upper', row: 0, col: 2 });
+    await saveLayout(id, sent, owner, db);
+    expect(await getBus(id, db)).toMatchObject({ busType: 'seater_sleeper', pattern: '2+2', typeLine: 'AC Seater + Sleeper 2+2' });
+
+    // the seats go: berths only, a sleeper
+    await saveLayout(id, (await asSent(id)).filter((s) => s.kind === 'sleeper'), owner, db);
+    expect(await getBus(id, db)).toMatchObject({ busType: 'sleeper', typeLine: 'AC Sleeper 2+2' });
+    expect((await db.select().from(buses).where(eq(buses.id, id)))[0].seatPattern).toBe('2+2');
+    const log = (await db.select().from(activityLog)).filter((l) => l.action === 'update_layout');
+    expect(parseActivityData(log[1].data)).toMatchObject({ busType: 'sleeper' });
+  });
+
   it('lets a seat with bookings be renamed and moved on its own deck', async () => {
     const owner = await addAdmin();
     const id = await mixedBus(owner);

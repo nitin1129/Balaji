@@ -501,7 +501,10 @@ export async function saveLayout(
 
   // inside a caller's transaction this becomes a savepoint, so either way it is all or nothing
   await (database as Db).transaction(async (tx) => {
-    const existing = await tx.select({ id: seats.id, label: seats.label, deck: seats.deck }).from(seats).where(eq(seats.busId, busId));
+    const existing = await tx
+      .select({ id: seats.id, label: seats.label, deck: seats.deck, kind: seats.kind })
+      .from(seats)
+      .where(eq(seats.busId, busId));
     const byId = new Map(existing.map((s) => [s.id, s]));
 
     // match each wanted seat to a saved one: by id first, then by label
@@ -520,7 +523,8 @@ export async function saveLayout(
       return { ...s, id: same.id };
     });
 
-    // seats with any seat legs stay on their deck and are never removed
+    // seats with any seat legs stay on their deck, keep their kind (fares and tickets go by the seat
+    // class) and are never removed
     const used = new Set(
       existing.length
         ? (
@@ -540,6 +544,9 @@ export async function saveLayout(
       const before = s.id !== undefined ? byId.get(s.id) : undefined;
       if (before && used.has(before.id) && before.deck !== s.deck) {
         refusals.push(`${before.label} has bookings, so it can't move to the other deck`);
+      }
+      if (before && used.has(before.id) && before.kind !== s.kind) {
+        refusals.push(`${before.label} has bookings, so it can't change to ${s.kind === 'sleeper' ? 'a berth' : 'a seat'}`);
       }
     }
     if (refusals.length) throw new LayoutError(refusals);
@@ -575,15 +582,29 @@ export async function saveLayout(
         })),
       );
     }
+    // the bus type follows the layout (the type line, and later the search filters, read it); the
+    // pattern stays as the bus was created
+    const busType = typeOf(matched);
+    if (busType) await tx.update(buses).set({ busType }).where(eq(buses.id, busId));
     await logActivity(
       actorId,
       'update_layout',
       'bus',
       busId,
-      { seats: matched.length, added: fresh.length, removed: removed.length, layout: seatSummary(matched) },
+      { seats: matched.length, added: fresh.length, removed: removed.length, layout: seatSummary(matched), busType },
       tx,
     );
   });
+}
+
+/** What a layout makes the bus: seats only, berths only, or both. Null with no seats (the type is left alone). */
+export function typeOf(list: Pick<SeatSpec, 'kind'>[]): BusType | null {
+  const chairs = list.some((s) => s.kind === 'seater');
+  const berths = list.some((s) => s.kind === 'sleeper');
+  if (chairs && berths) return 'seater_sleeper';
+  if (chairs) return 'seater';
+  if (berths) return 'sleeper';
+  return null;
 }
 
 const MAX_PHOTOS = 12;

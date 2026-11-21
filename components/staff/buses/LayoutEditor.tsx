@@ -323,15 +323,19 @@ export default function LayoutEditor({
 
   // rows: a deck that takes seats steps one row at a time; a berth deck one berth row (two rows)
   const takesSeats = (deck: Deck) => deck === 'lower' && (busType !== 'sleeper' || seats.some((s) => s.deck === 'lower' && s.kind === 'seater'));
+  // the latest sizes, so two quick presses add two rows rather than one
+  const decksNow = useRef(decks);
+  decksNow.current = decks;
   function resize(deck: Deck, by: 1 | -1) {
     const step = takesSeats(deck) ? 1 : 2;
-    const rows = decks[deck].rows + by * step;
+    const rows = decksNow.current[deck].rows + by * step;
     if (rows > MAX_ROWS || rows < step) return;
     const used = Math.max(0, ...seats.filter((s) => s.deck === deck).map((s) => s.row + seatHeight(s)));
     if (rows < used) {
       return say(`The last row of the ${deck} deck has seats. Move or remove them first.`);
     }
-    setDecks((d) => ({ ...d, [deck]: { ...d[deck], rows } }));
+    decksNow.current = { ...decksNow.current, [deck]: { ...decksNow.current[deck], rows } };
+    setDecks(decksNow.current);
     say(null);
   }
 
