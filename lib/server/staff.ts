@@ -12,6 +12,7 @@ import {
   duplicateKey,
   hashPassword,
   isEmail,
+  nextSessionVersion,
   normalizeEmail,
   normalizePhone,
 } from '@/lib/server/users';
@@ -247,15 +248,20 @@ async function checkTaken(details: Details, selfId: number | null, database: DbO
 }
 
 /**
- * A bus has at most one active conductor. Locks the bus row so two admins adding a conductor to
- * the same bus at once are taken one after the other. Returns the problem, or null.
+ * A bus has at most one active conductor. Locks the bus row so two admins giving the same bus a
+ * conductor at once are taken one after the other, and reads its conductors with a lock too, so
+ * the check sees what the other admin committed (REPEATABLE READ would otherwise show this
+ * transaction's older snapshot). Every path goes through here: create, update and enable.
+ * Returns the problem, or null.
  */
 async function checkBus(busId: number, selfId: number | null, database: DbOrTx): Promise<string | null> {
   const [bus] = await database.select({ id: buses.id, code: buses.code }).from(buses).where(eq(buses.id, busId)).for('update');
   if (!bus) return 'That bus is no longer there. Choose another.';
   const conditions = [eq(users.role, 'conductor'), eq(users.status, 'active'), eq(users.busId, busId)];
   if (selfId !== null) conditions.push(ne(users.id, selfId));
-  const [current] = await database.select({ name: users.name }).from(users).where(and(...conditions)).limit(1);
+  // a locking read: it sees the latest committed rows, not the snapshot an earlier plain read in
+  // this transaction fixed, so a conductor another admin added while we waited is never missed
+  const [current] = await database.select({ name: users.name }).from(users).where(and(...conditions)).limit(1).for('update');
   return current ? `${busLabel(bus.code)} already has a conductor: ${current.name}` : null;
 }
 
@@ -370,7 +376,10 @@ export async function updateStaff(id: number, input: UpdateStaffInput, actorId: 
   }
 }
 
-/** Set a new password for a staff member; the old one stops working at once. Logs `reset_password`. */
+/**
+ * Set a new password for a staff member. The old one stops working at once and every session
+ * they have ends (the session version goes up). Logs `reset_password`.
+ */
 export async function resetStaffPassword(id: number, password: string, actorId: number, database: DbOrTx = appDb): Promise<void> {
   const badPassword = checkPassword(password);
   if (badPassword) fail('password', badPassword);
@@ -379,14 +388,16 @@ export async function resetStaffPassword(id: number, password: string, actorId: 
   await database.transaction(async (tx) => {
     const member = await lockStaff(id, tx);
     if (!member) fail('form', NO_STAFF);
-    await tx.update(users).set({ passwordHash }).where(eq(users.id, member!.id));
+    // and every session they have ends: they sign in again with the new password
+    await tx.update(users).set({ passwordHash, sessionVersion: nextSessionVersion }).where(eq(users.id, member!.id));
     await logActivity(actorId, 'reset_password', 'user', member!.id, { name: member!.name, role: member!.role }, tx);
   });
 }
 
 /**
  * Switch a staff account off or back on. Switched off, they are signed out on their next click
- * (every request reads the account fresh) and cannot sign in. Nobody can switch off their own
+ * (every request reads the account fresh) and cannot sign in; their session version goes up, so
+ * those sessions stay ended even after the account is enabled again. Nobody can switch off their own
  * account, the last active admin stays on, and a conductor only comes back on if their bus has
  * no other active conductor. Logs `disable_staff` or `enable_staff`; no change, no entry.
  */
@@ -419,7 +430,11 @@ export async function setStaffStatus(
       if (busProblem) fail('status', busProblem);
     }
 
-    await tx.update(users).set({ status }).where(eq(users.id, member.id));
+    // disabling also ends their sessions for good: enabling again does not bring them back
+    await tx
+      .update(users)
+      .set(status === 'disabled' ? { status, sessionVersion: nextSessionVersion } : { status })
+      .where(eq(users.id, member.id));
     await logActivity(actorId, status === 'disabled' ? 'disable_staff' : 'enable_staff', 'user', member.id, {
       name: member.name,
       role: member.role,

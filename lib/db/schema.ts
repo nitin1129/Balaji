@@ -56,6 +56,9 @@ export const users = mysqlTable(
     busId: idRef('bus_id').references(() => buses.id, { onDelete: 'restrict' }), // conductors
     canEditUpi: boolean('can_edit_upi').notNull().default(false),
     status: mysqlEnum('status', ['active', 'pending', 'disabled']).notNull().default('active'),
+    // goes up when the password is reset or the account is disabled: sessions signed in under an
+    // older number are no longer accepted, so the person is signed out everywhere
+    sessionVersion: int('session_version').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('users_phone_unique').on(t.phone), uniqueIndex('users_email_unique').on(t.email)],

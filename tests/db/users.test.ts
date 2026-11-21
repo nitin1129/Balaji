@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { activityLog, buses, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
-import { getActiveUser, hashPassword, upsertAdmin, verifyLogin } from '@/lib/server/users';
+import { getActiveUser, getSessionUser, hashPassword, upsertAdmin, verifyLogin } from '@/lib/server/users';
 import { logActivity, parseActivityData } from '@/lib/server/activity';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
 
@@ -41,13 +41,14 @@ describe('verifyLogin', () => {
       role: 'admin',
       name: 'Ravi Kumar',
       busId: null,
+      sessionVersion: 0,
     });
   });
 
   it('signs a seeded admin in by phone', async () => {
     const id = await addUser(admin);
     const user = await verifyLogin('9848022338', admin.password, db);
-    expect(user).toEqual({ id, role: 'admin', name: 'Ravi Kumar', busId: null });
+    expect(user).toEqual({ id, role: 'admin', name: 'Ravi Kumar', busId: null, sessionVersion: 0 });
   });
 
   it('ignores case and stray spaces in the email, and spacing in the phone', async () => {
@@ -116,6 +117,7 @@ describe('verifyLogin', () => {
       role: 'conductor',
       name: 'Suresh',
       busId,
+      sessionVersion: 0,
     });
   });
 });
@@ -163,6 +165,15 @@ describe('upsertAdmin', () => {
     expect(second).toEqual({ id: first.id, created: false });
     await expect(verifyLogin('owner@bustickets.local', 'old pass phrase', db)).resolves.toBeNull();
     await expect(verifyLogin('owner@bustickets.local', 'new pass phrase', db)).resolves.toMatchObject({ id: first.id });
+  });
+
+  it('signs the old sessions out when it sets a new password', async () => {
+    const first = await upsertAdmin({ email: 'owner@bustickets.local', password: 'old pass phrase', name: 'Owner' }, db);
+    const before = await verifyLogin('owner@bustickets.local', 'old pass phrase', db);
+    await upsertAdmin({ email: 'owner@bustickets.local', password: 'new pass phrase', name: 'Owner' }, db);
+    await expect(getSessionUser(first.id, before!.sessionVersion, db)).resolves.toBeNull();
+    const after = await verifyLogin('owner@bustickets.local', 'new pass phrase', db);
+    await expect(getSessionUser(first.id, after!.sessionVersion, db)).resolves.toMatchObject({ id: first.id, role: 'admin' });
   });
 
   it('refuses to turn a non-admin account into an admin', async () => {

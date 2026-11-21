@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { activityLog, buses, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
-import { hashPassword, verifyLogin } from '@/lib/server/users';
+import { getSessionUser, hashPassword, verifyLogin } from '@/lib/server/users';
 import {
   StaffError,
   activeAdminCount,
@@ -321,5 +321,70 @@ describe('activeAdminCount', () => {
     await expect(activeAdminCount(db)).resolves.toBe(2);
     await setStaffStatus(other, 'disabled', owner, db);
     await expect(activeAdminCount(db)).resolves.toBe(1);
+  });
+});
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('one active conductor per bus, under concurrent changes', () => {
+  it('sees a conductor another admin added while this change waited for the bus', async () => {
+    const owner = await addAdmin();
+    const bus1 = await addBus('bus_101');
+    const bus2 = await addBus('bus_102');
+    const ravi = await createStaff({ role: 'conductor', name: 'Ravi', phone: '9123456780', password: 'another pass 1', busId: bus2 }, owner, db);
+
+    // another admin's save holds bus_101 (on its own connection) and adds Suresh to it
+    let moving: Promise<string> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.select({ id: buses.id }).from(buses).where(eq(buses.id, bus1)).for('update');
+      // meanwhile, on another connection, Ravi is being moved to bus_101: it reads, then waits for the bus
+      moving = updateStaff(ravi, { name: 'Ravi', phone: '9123456780', busId: bus1 }, owner, db).then(
+        () => 'saved',
+        (e: unknown) => (e as Error).message,
+      );
+      await sleep(500);
+      await tx.insert(users).values({ role: 'conductor', name: 'Suresh', phone: '9840012345', busId: bus1, status: 'active' });
+    });
+
+    await expect(moving).resolves.toBe('Bus 101 already has a conductor: Suresh');
+    const onBus1 = await db.select({ id: users.id }).from(users).where(eq(users.busId, bus1));
+    expect(onBus1).toHaveLength(1);
+  });
+});
+
+describe('sessions after a password reset or disabling', () => {
+  it('ends the sessions signed in with the old password, and a new sign-in works', async () => {
+    const owner = await addAdmin();
+    const busId = await addBus('bus_101');
+    const id = await createStaff({ ...SURESH, busId }, owner, db);
+
+    const before = await verifyLogin('9840012345', 'conductor pass 1', db);
+    expect(before?.sessionVersion).toBe(0);
+    await expect(getSessionUser(id, before!.sessionVersion, db)).resolves.toMatchObject({ id, role: 'conductor' });
+
+    await resetStaffPassword(id, 'a brand new pass', owner, db);
+    await expect(getSessionUser(id, before!.sessionVersion, db)).resolves.toBeNull();
+
+    const after = await verifyLogin('9840012345', 'a brand new pass', db);
+    expect(after?.sessionVersion).toBe(1);
+    await expect(getSessionUser(id, after!.sessionVersion, db)).resolves.toMatchObject({ id, role: 'conductor', busId });
+  });
+
+  it('ends their sessions when the account is disabled, for good after it is enabled again', async () => {
+    const owner = await addAdmin();
+    const busId = await addBus('bus_101');
+    const id = await createStaff({ ...SURESH, busId }, owner, db);
+    const before = await verifyLogin('9840012345', 'conductor pass 1', db);
+    await setStaffStatus(id, 'disabled', owner, db);
+    await setStaffStatus(id, 'active', owner, db);
+    // the old session stays ended; signing in again starts a new one
+    await expect(getSessionUser(id, before!.sessionVersion, db)).resolves.toBeNull();
+    const again = await verifyLogin('9840012345', 'conductor pass 1', db);
+    await expect(getSessionUser(id, again!.sessionVersion, db)).resolves.toMatchObject({ id });
+  });
+
+  it('keeps sessions from before session versions existed (version 0) working', async () => {
+    const owner = await addAdmin();
+    await expect(getSessionUser(owner, 0, db)).resolves.toMatchObject({ id: owner, role: 'admin' });
   });
 });

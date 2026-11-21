@@ -57,7 +57,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
             status: member.status,
           }}
         />
-        <PasswordPanel member={{ id: member.id, name: member.name, status: member.status }} />
+        <PasswordPanel member={{ id: member.id, name: member.name, status: member.status }} isSelf={member.id === me.id} />
         <AccessPanel member={{ id: member.id, name: member.name, status: member.status }} isSelf={member.id === me.id} onlyAdmin={onlyAdmin} />
       </div>
     </div>

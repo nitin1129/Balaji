@@ -1,11 +1,14 @@
 import bcrypt from 'bcryptjs';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { users } from '@/lib/db/schema';
 import { type SessionUser } from '@/lib/roles';
 import { logActivity } from '@/lib/server/activity';
 
 export type { SessionUser };
+
+/** Who just signed in, with the session version their sign-in is valid for. */
+export type SignedInUser = SessionUser & { sessionVersion: number };
 
 /* Every function here takes the database last, defaulting to the app's own, so the tests can
    pass the test database and callers can pass a transaction. */
@@ -58,7 +61,7 @@ export async function verifyLogin(
   idOrPhone: string,
   password: string,
   database: DbOrTx = appDb,
-): Promise<SessionUser | null> {
+): Promise<SignedInUser | null> {
   if (typeof idOrPhone !== 'string' || typeof password !== 'string') return null;
   const id = idOrPhone.trim();
   if (!id || !password) return null;
@@ -74,6 +77,7 @@ export async function verifyLogin(
           name: users.name,
           busId: users.busId,
           passwordHash: users.passwordHash,
+          sessionVersion: users.sessionVersion,
         })
         .from(users)
         .where(and(match, eq(users.status, 'active')))
@@ -82,7 +86,7 @@ export async function verifyLogin(
 
   const ok = await bcrypt.compare(password, row?.passwordHash ?? NO_ACCOUNT_HASH);
   if (!row || !row.passwordHash || !ok) return null;
-  return { id: row.id, role: row.role, name: row.name, busId: row.busId ?? null };
+  return { id: row.id, role: row.role, name: row.name, busId: row.busId ?? null, sessionVersion: Number(row.sessionVersion ?? 0) };
 }
 
 /**
@@ -99,6 +103,25 @@ export async function getActiveUser(id: number, database: DbOrTx = appDb): Promi
     .limit(1);
   return row ? { ...row, busId: row.busId ?? null } : null;
 }
+
+/**
+ * The person behind a session, as getActiveUser, but only if the session was signed in under the
+ * account's current session version. A password reset or disabling the account raises it, so
+ * every session from before is turned away and the person is signed out everywhere.
+ * Sessions from before versions existed carry none and count as 0, the column's starting value.
+ */
+export async function getSessionUser(id: number, sessionVersion: number, database: DbOrTx = appDb): Promise<SessionUser | null> {
+  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(sessionVersion)) return null;
+  const [row] = await database
+    .select({ id: users.id, role: users.role, name: users.name, busId: users.busId })
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.status, 'active'), eq(users.sessionVersion, sessionVersion)))
+    .limit(1);
+  return row ? { ...row, busId: row.busId ?? null } : null;
+}
+
+/** Raise an account's session version: every session signed in before now stops working. */
+export const nextSessionVersion = sql`${users.sessionVersion} + 1`;
 
 export type SignupField = 'name' | 'phone' | 'email' | 'password';
 
@@ -207,7 +230,8 @@ export async function upsertAdmin(
     }
     await database
       .update(users)
-      .set({ passwordHash, status: 'active', ...(name ? { name } : {}) })
+      // a new password signs the old sessions out, as a reset from the staff screens does
+      .set({ passwordHash, status: 'active', sessionVersion: nextSessionVersion, ...(name ? { name } : {}) })
       .where(eq(users.id, existing.id));
     return { id: existing.id, created: false };
   }

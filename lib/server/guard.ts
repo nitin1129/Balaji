@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { forbidden, redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { roleAllowed, safeNext, type Role, type SessionUser } from '@/lib/roles';
-import { getActiveUser } from '@/lib/server/users';
+import { getSessionUser } from '@/lib/server/users';
 
 /** The path being asked for, as the proxy saw it (`x-pathname`). Only ever used as a same-site `next`. */
 export async function currentPath(): Promise<string | null> {
@@ -17,14 +17,16 @@ export function loginHref(next: string | null): string {
 
 /**
  * The person signed in, whatever their role, read fresh from the database once per request:
- * null when signed out, or when the account has since been disabled or removed. The role is
+ * null when signed out, when the account has since been disabled or removed, or when its password
+ * was reset after this session signed in (the session version moved on). The role is
  * the database's, not the cookie's, so a changed role counts at once.
  */
 export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const session = await auth();
   const id = session?.user?.id;
   if (typeof id !== 'number') return null;
-  return getActiveUser(id);
+  // a reset password or a disabled account raised the version: this session is over
+  return getSessionUser(id, typeof session?.sv === 'number' ? session.sv : 0);
 });
 
 /**

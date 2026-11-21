@@ -58,6 +58,7 @@ describe('signUpCustomer', () => {
       role: 'customer',
       name: 'Asha Rao',
       busId: null,
+      sessionVersion: 0,
     });
     await expect(verifyLogin('98400 12345', asha.password, db)).resolves.toMatchObject({ id, role: 'customer' });
   });

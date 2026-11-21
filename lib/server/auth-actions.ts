@@ -3,6 +3,7 @@
 import { AuthError } from 'next-auth';
 import { signIn, signOut } from '@/lib/auth';
 import { safeNext } from '@/lib/roles';
+import { logError } from '@/lib/server/log';
 import { SignupError, signUpCustomer, type SignupField } from '@/lib/server/users';
 
 export type SignInState = { error: string | null; identifier: string };
@@ -59,7 +60,7 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
     await signUpCustomer({ ...values, password });
   } catch (error) {
     if (error instanceof SignupError) return { errors: { [error.field]: error.message }, values };
-    console.error('Sign-up failed', error);
+    logError('Sign-up failed', error);
     return { errors: { form: 'We couldn’t create your account just now. Try again in a minute.' }, values };
   }
 

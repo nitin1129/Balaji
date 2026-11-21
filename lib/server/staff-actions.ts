@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/server/guard';
+import { logError } from '@/lib/server/log';
 import {
   StaffError,
   createStaff,
@@ -33,7 +34,7 @@ const whole = (value: unknown) => {
 
 function failed(error: unknown): StaffActionResult {
   if (error instanceof StaffError) return { ok: false, errors: error.fields };
-  console.error('Staff change failed', error);
+  logError('Staff change failed', error);
   return { ok: false, errors: { form: SERVER_TROUBLE } };
 }
 
@@ -89,7 +90,9 @@ export async function resetStaffPasswordAction(id: unknown, password: unknown): 
   if (!staffId) return { ok: false, errors: { form: 'No staff account with that id' } };
   try {
     await resetStaffPassword(staffId, text(password), me.id);
-    refreshAdmin();
+    // your own reset ended your own session: re-rendering now would send you to /login before
+    // you could copy the new password, so leave the page as it is
+    if (staffId !== me.id) refreshAdmin();
     return { ok: true, id: staffId };
   } catch (error) {
     return failed(error);

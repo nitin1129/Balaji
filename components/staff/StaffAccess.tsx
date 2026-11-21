@@ -17,8 +17,12 @@ type Member = { id: number; name: string; status: 'active' | 'disabled' };
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
-/** Set a new password; afterwards it is shown once with Copy, then gone. */
-export function PasswordPanel({ member }: { member: Member }) {
+/**
+ * Set a new password; afterwards it is shown once with Copy, then gone. It signs them out
+ * everywhere. On your own account that includes you, on your next click, so the page is not
+ * refreshed: the new password stays on screen until you have copied it.
+ */
+export function PasswordPanel({ member, isSelf = false }: { member: Member; isSelf?: boolean }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [pending, setPending] = useState(false);
@@ -41,7 +45,7 @@ export function PasswordPanel({ member }: { member: Member }) {
       setError(result.errors.password ?? result.errors.form ?? Object.values(result.errors)[0]);
       return;
     }
-    toast(`New password set for ${firstName(member.name)}`);
+    toast(isSelf ? 'New password set' : `New password set for ${firstName(member.name)}`);
     setDone(password);
     setPassword('');
   }
@@ -53,13 +57,24 @@ export function PasswordPanel({ member }: { member: Member }) {
           <h2 className="sf-section__title" id="sf-h-newpass">
             Password
           </h2>
-          <p className="sf-section__desc">For when they forget it. The old one stops working at once.</p>
+          <p className="sf-section__desc">
+            For when they forget it. The old one stops working and they are signed out everywhere.
+          </p>
         </div>
         <div className="sf-section__body">
           {done ? (
             <div className="st-callout st-callout--success sf-newpass">
               <p ref={doneRef} tabIndex={-1}>
-                <strong>New password set.</strong> Copy it now and share it with {firstName(member.name)}. It is not shown again.
+                {isSelf ? (
+                  <>
+                    <strong>New password set.</strong> Copy it now. You are signed out on your next click and sign in again with it.
+                  </>
+                ) : (
+                  <>
+                    <strong>New password set.</strong> {firstName(member.name)} is signed out everywhere. Copy it now and share it with
+                    them. It is not shown again.
+                  </>
+                )}
               </p>
               <p className="sf-done__secret">{done}</p>
               <div className="sf-newpass__actions">

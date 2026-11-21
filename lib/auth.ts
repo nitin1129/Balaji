@@ -2,6 +2,7 @@ import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { baseAuthConfig } from '@/lib/auth.config';
 import { logActivity } from '@/lib/server/activity';
+import { logError } from '@/lib/server/log';
 import { MAX_PASSWORD, verifyLogin } from '@/lib/server/users';
 
 /*
@@ -29,9 +30,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
           if (!user) return null;
           // a missing log line must never stop someone signing in
           await logActivity(user.id, 'sign_in', 'user', user.id).catch((error) => {
-            console.error('Could not log the sign-in', error);
+            logError('Could not log the sign-in', error);
           });
-          return { id: String(user.id), role: user.role, name: user.name, busId: user.busId };
+          return { id: String(user.id), role: user.role, name: user.name, busId: user.busId, sessionVersion: user.sessionVersion };
         },
       }),
     ],

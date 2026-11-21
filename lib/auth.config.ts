@@ -1,6 +1,7 @@
 import type { NextAuthConfig } from 'next-auth';
 import { env } from '@/lib/env';
 import { isRole, type SessionUser } from '@/lib/roles';
+import { logError } from '@/lib/server/log';
 
 /*
  * The part of the sign-in setup both the app and the proxy share: no database, no password
@@ -11,6 +12,8 @@ import { isRole, type SessionUser } from '@/lib/roles';
 declare module 'next-auth' {
   interface Session {
     user: SessionUser;
+    /** The account's session version at sign-in; pages turn the session away once it is behind. */
+    sv?: number;
   }
 }
 
@@ -28,7 +31,8 @@ export function baseAuthConfig(): NextAuthConfig {
       // a wrong password is an everyday event, not a server error worth a red log line
       error(error) {
         if (error.name === 'CredentialsSignin') return;
-        console.error('[auth]', error);
+        // its cause may be a failed query carrying the values it was sent: log it made safe
+        logError('[auth]', error);
       },
     },
     callbacks: {
@@ -40,6 +44,9 @@ export function baseAuthConfig(): NextAuthConfig {
           token.role = u.role;
           token.name = u.name;
           token.busId = u.busId ?? null;
+          // the session version this sign-in is good for (see getSessionUser)
+          const sv = (user as { sessionVersion?: unknown }).sessionVersion;
+          token.sv = typeof sv === 'number' ? sv : 0;
         }
         return token;
       },
@@ -54,6 +61,8 @@ export function baseAuthConfig(): NextAuthConfig {
             name: typeof token.name === 'string' ? token.name : '',
             busId: typeof token.busId === 'number' ? token.busId : null,
           } as SessionUser & typeof session.user;
+          // a cookie from before session versions existed has none: it counts as the first, 0
+          session.sv = typeof token.sv === 'number' ? token.sv : 0;
         }
         return session;
       },
