@@ -3,14 +3,21 @@
  * surcharges, daily trips for the next 30 days, conductors, a ticket-team member, customers and a few booked
  * seats so the figures are not all zero.
  *
- *   npm run seed:demo
+ *   npm run seed:demo                      add what is missing; sample buses keep their seats
+ *   npm run seed:demo -- --reset-layouts   also rebuild the four sample buses' layouts (see below)
  *
  * Safe to run again: anything that already exists (by bus code, route name, phone or email, trip time) is
- * left alone. Demo staff and customers share one password, printed at the end. Development data only.
+ * left alone, except that the sample buses' type, pattern and AC flag are set to the values below.
+ * With --reset-layouts, the sample buses (bus_101 to bus_104 only) lose their bookings on scheduled trips
+ * and get a freshly generated layout; booked seats are then added again on the next trips. A bus with
+ * bookings on a departed or cancelled trip is left as it is. Demo staff and customers share one password,
+ * printed at the end. Development data only.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray } from 'drizzle-orm';
 import { connect, type Db } from '@/lib/db/client';
 import { buses, fares, routes, schedules, seatLegs, seats, stops, surcharges, trips, users } from '@/lib/db/schema';
+import { generateLayout } from '@/lib/domain/generateLayout';
+import type { BusType, SeatPattern } from '@/lib/domain/layout';
 import { expandSchedule } from '@/lib/domain/schedule';
 import { env } from '@/lib/env';
 import { istDateKey } from '@/lib/format';
@@ -18,41 +25,54 @@ import { logActivity } from '@/lib/server/activity';
 import { hashPassword, normalizePhone } from '@/lib/server/users';
 
 const DEMO_PASSWORD = 'BusRadio@Demo1';
+const RESET_LAYOUTS = process.argv.includes('--reset-layouts');
 
-type SeatRow = { label: string; kind: 'seater' | 'sleeper'; deck: 'main' | 'lower' | 'upper'; row: number; col: number };
+type SampleBus = {
+  code: string;
+  name: string;
+  amenities: string[];
+  isAc: boolean;
+  busType: BusType;
+  pattern: SeatPattern;
+  /** seat rows for a seater bus, berth rows otherwise */
+  rows: number;
+};
 
-/** 2+2 seats on the main deck: columns 0,1 | aisle 2 | 3,4. */
-function seater22(rows: number): SeatRow[] {
-  const out: SeatRow[] = [];
-  let n = 1;
-  for (let r = 0; r < rows; r++) for (const c of [0, 1, 3, 4]) out.push({ label: `S${n++}`, kind: 'seater', deck: 'main', row: r, col: c });
-  return out;
-}
-/** 2+1 sleepers on both decks: single berth on the left, aisle, double berth on the right. */
-function sleeper21(rows: number): SeatRow[] {
-  const out: SeatRow[] = [];
-  for (const deck of ['lower', 'upper'] as const) {
-    let n = 1;
-    const p = deck === 'lower' ? 'L' : 'U';
-    for (let r = 0; r < rows; r++) for (const c of [0, 2, 3]) out.push({ label: `${p}${n++}`, kind: 'sleeper', deck, row: r, col: c });
-  }
-  return out;
-}
-/** Seater + sleeper: 2+1 seats below, 2+1 berths above. */
-function mixed(seatRows: number, berthRows: number): SeatRow[] {
-  const out: SeatRow[] = [];
-  let n = 1;
-  for (let r = 0; r < seatRows; r++) for (const c of [0, 2, 3]) out.push({ label: `S${n++}`, kind: 'seater', deck: 'main', row: r, col: c });
-  n = 1;
-  for (let r = 0; r < berthRows; r++) for (const c of [0, 2, 3]) out.push({ label: `U${n++}`, kind: 'sleeper', deck: 'upper', row: r, col: c });
-  return out;
-}
-
-const BUSES = [
-  { code: 'bus_102', name: 'Kaveri Express', amenities: ['AC', 'Charging point', 'Blanket', 'Water bottle', 'Reading light'], layout: sleeper21(6) },
-  { code: 'bus_103', name: 'Vaigai Day Liner', amenities: ['Charging point', 'Water bottle'], layout: seater22(10) },
-  { code: 'bus_104', name: 'Kongu Comfort', amenities: ['AC', 'Charging point', 'Blanket', 'CCTV', 'GPS tracking'], layout: mixed(8, 6) },
+// AC is a bus field now, not an amenity
+const BUSES: SampleBus[] = [
+  { code: 'bus_101', name: 'Bus 101', amenities: ['Charging point', 'Water bottle', 'Blanket', 'CCTV', 'Bus Radio on board'], isAc: true, busType: 'seater_sleeper', pattern: '2+1', rows: 6 },
+  { code: 'bus_102', name: 'Kaveri Express', amenities: ['Charging point', 'Blanket', 'Water bottle', 'Reading light'], isAc: true, busType: 'sleeper', pattern: '2+1', rows: 6 },
+  { code: 'bus_103', name: 'Vaigai Day Liner', amenities: ['Charging point', 'Water bottle'], isAc: false, busType: 'seater', pattern: '2+2', rows: 10 },
+  { code: 'bus_104', name: 'Kongu Comfort', amenities: ['Charging point', 'Blanket', 'CCTV', 'GPS tracking'], isAc: true, busType: 'seater_sleeper', pattern: '2+1', rows: 6 },
 ];
+
+const layoutOf = (b: SampleBus) => generateLayout({ busType: b.busType, pattern: b.pattern, rows: b.rows }).seats;
+
+/**
+ * Rebuild one sample bus's layout: its bookings on scheduled trips go, then its seats are replaced by the
+ * generated ones, in one transaction. Returns false (and changes nothing) when a booking on a departed or
+ * cancelled trip still needs its seats.
+ */
+async function resetLayout(db: Db, b: SampleBus, id: number, actor: number): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const seatIds = (await tx.select({ id: seats.id }).from(seats).where(eq(seats.busId, id))).map((s) => s.id);
+    if (seatIds.length) {
+      const legs = await tx
+        .select({ id: seatLegs.id, status: trips.status })
+        .from(seatLegs)
+        .innerJoin(trips, eq(trips.id, seatLegs.tripId))
+        .where(inArray(seatLegs.seatId, seatIds));
+      if (legs.some((l) => l.status !== 'scheduled')) return false;
+      const legIds = legs.map((l) => l.id);
+      if (legIds.length) await tx.delete(seatLegs).where(inArray(seatLegs.id, legIds));
+      await tx.delete(seats).where(eq(seats.busId, id));
+    }
+    const layout = layoutOf(b);
+    await tx.insert(seats).values(layout.map((s) => ({ ...s, busId: id, isQuota: false, isDouble: s.isDouble === true })));
+    await logActivity(actor, 'save_layout', 'bus', id, { seats: layout.length }, tx);
+    return true;
+  });
+}
 
 const ROUTES = [
   {
@@ -130,14 +150,27 @@ async function main() {
     const busId = new Map<string, number>();
     for (const b of await db.select({ id: buses.id, code: buses.code }).from(buses)) busId.set(b.code, b.id);
     for (const b of BUSES) {
-      if (busId.has(b.code)) continue;
-      const [res] = await db.insert(buses).values({ code: b.code, name: b.name, amenities: b.amenities, isActive: true });
-      const id = Number(res.insertId);
-      busId.set(b.code, id);
-      await db.insert(seats).values(b.layout.map((s) => ({ ...s, busId: id, isQuota: false })));
-      await logActivity(actor, 'create_bus', 'bus', id, { code: b.code }, db);
-      await logActivity(actor, 'save_layout', 'bus', id, { seats: b.layout.length }, db);
-      made.push(`bus ${b.code} (${b.layout.length} seats)`);
+      const fields = { isAc: b.isAc, busType: b.busType, seatPattern: b.pattern };
+      const found = busId.get(b.code);
+      if (found === undefined) {
+        const layout = layoutOf(b);
+        const [res] = await db.insert(buses).values({ code: b.code, name: b.name, amenities: b.amenities, isActive: true, ...fields });
+        const id = Number(res.insertId);
+        busId.set(b.code, id);
+        await db.insert(seats).values(layout.map((s) => ({ ...s, busId: id, isQuota: false, isDouble: s.isDouble === true })));
+        await logActivity(actor, 'create_bus', 'bus', id, { code: b.code }, db);
+        await logActivity(actor, 'save_layout', 'bus', id, { seats: layout.length }, db);
+        made.push(`bus ${b.code} (${layout.length} seats)`);
+        continue;
+      }
+      // an existing sample bus: set its type (AC moves out of the amenities into its own field)
+      const [current] = await db.select({ amenities: buses.amenities }).from(buses).where(eq(buses.id, found));
+      const amenities = (Array.isArray(current?.amenities) ? current.amenities : []).filter((a) => a !== 'AC');
+      await db.update(buses).set({ ...fields, amenities }).where(eq(buses.id, found));
+      if (RESET_LAYOUTS) {
+        if (await resetLayout(db, b, found, actor)) made.push(`new layout for ${b.code} (${layoutOf(b).length} seats)`);
+        else made.push(`kept the layout of ${b.code}: it has bookings on a departed or cancelled trip`);
+      }
     }
 
     // routes, stops and full-route fares (other parts of a route are worked out from these)
@@ -229,11 +262,11 @@ async function main() {
     for (const t of TEAM) await add({ role: 'team', ...t });
     for (const c of CUSTOMERS) await add({ role: 'customer', ...c });
 
-    // a few seats already sold on the next three days' trips, so seat counts look lived-in
+    // about a third of the seats already sold on the next trips, so seat counts look lived-in
     const soon = await db
       .select({ id: trips.id, busId: trips.busId, routeId: trips.routeId })
       .from(trips)
-      .where(eq(trips.status, 'scheduled'))
+      .where(and(eq(trips.status, 'scheduled'), gte(trips.departAt, new Date())))
       .orderBy(trips.departAt)
       .limit(12);
     const soonIds = soon.map((t) => t.id);
@@ -243,10 +276,11 @@ async function main() {
     let sold = 0;
     for (const t of soon) {
       if (withLegs.has(t.id)) continue;
-      const busSeats = await db.select({ id: seats.id }).from(seats).where(eq(seats.busId, t.busId));
+      const busSeats = await db.select({ id: seats.id }).from(seats).where(eq(seats.busId, t.busId)).orderBy(asc(seats.id));
       const [{ count: stopCount }] = await countStops(db, t.routeId);
       const last = stopCount - 1;
-      const pick = busSeats.filter((_, i) => i % 3 === 0).slice(0, Math.ceil(busSeats.length * 0.35));
+      // every third seat, starting at a different one on each trip
+      const pick = busSeats.filter((_, i) => (i + t.id) % 3 === 0).slice(0, Math.ceil(busSeats.length * 0.35));
       if (!pick.length || last < 1) continue;
       await db.insert(seatLegs).values(
         pick.map((s, i) => ({ tripId: t.id, seatId: s.id, fromSeq: i % 4 === 3 ? 1 : 0, toSeq: i % 5 === 4 ? Math.max(1, last - 1) : last, kind: 'booked' as const, createdBy: actor })),

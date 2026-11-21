@@ -1,12 +1,11 @@
 // Fares and surcharges. Money is whole paise throughout.
+import type { Deck, SeatKind } from '@/lib/domain/layout';
 import { weekdayBitOf } from '@/lib/domain/schedule';
 
 export type SeatClass = 'seater' | 'sleeper_lower' | 'sleeper_upper';
 
-export function seatClassOf(seat: {
-  kind: 'seater' | 'sleeper';
-  deck: 'main' | 'lower' | 'upper';
-}): SeatClass {
+/** Seats are priced as seater; berths by the deck they are on. */
+export function seatClassOf(seat: { kind: SeatKind; deck: Deck }): SeatClass {
   if (seat.kind === 'seater') return 'seater';
   return seat.deck === 'upper' ? 'sleeper_upper' : 'sleeper_lower';
 }

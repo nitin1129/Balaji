@@ -39,6 +39,11 @@ export const buses = mysqlTable(
     name: varchar('name', { length: 191 }).notNull(),
     amenities: json('amenities').$type<string[]>().notNull(),
     isActive: boolean('is_active').notNull().default(true),
+    isAc: boolean('is_ac').notNull().default(false),
+    busType: mysqlEnum('bus_type', ['seater', 'sleeper', 'seater_sleeper']).notNull().default('seater'),
+    seatPattern: varchar('seat_pattern', { length: 8 }).notNull().default('2+2'), // 2+2, 2+1, 1+1
+    registration: varchar('registration', { length: 20 }), // e.g. TN 01 AB 1234
+    makeModel: varchar('make_model', { length: 80 }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('buses_code_unique').on(t.code)],
@@ -82,11 +87,14 @@ export const seats = mysqlTable(
       .notNull()
       .references(() => buses.id, { onDelete: 'restrict' }),
     label: varchar('label', { length: 16 }).notNull(),
+    // a seater takes one cell and sits on the lower deck only; a sleeper berth takes one column by two
+    // rows (`row` is its front row) on either deck. Overlaps are checked in code (lib/domain/layout.ts).
     kind: mysqlEnum('kind', ['seater', 'sleeper']).notNull(),
-    deck: mysqlEnum('deck', ['main', 'lower', 'upper']).notNull(),
+    deck: mysqlEnum('deck', ['lower', 'upper']).notNull(),
     row: int('row').notNull(),
     col: int('col').notNull(),
     isQuota: boolean('is_quota').notNull().default(false),
+    isDouble: boolean('is_double').notNull().default(false), // one half of a double berth
     createdAt: createdAt(),
   },
   (t) => [

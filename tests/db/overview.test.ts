@@ -32,9 +32,10 @@ async function addBus(code: string, isActive = true) {
 /** bus_101 as the owner describes it: 8 sleepers (4 lower, 4 upper) + 20 seats. */
 async function addBus101Layout(busId: number) {
   const rows: (typeof seats.$inferInsert)[] = [];
-  for (let i = 0; i < 4; i++) rows.push({ busId, label: `L${i + 1}`, kind: 'sleeper', deck: 'lower', row: i, col: 0 });
-  for (let i = 0; i < 4; i++) rows.push({ busId, label: `U${i + 1}`, kind: 'sleeper', deck: 'upper', row: i, col: 0 });
-  for (let i = 0; i < 20; i++) rows.push({ busId, label: `S${i + 1}`, kind: 'seater', deck: 'main', row: Math.floor(i / 4), col: i % 4 });
+  for (let i = 0; i < 4; i++) rows.push({ busId, label: `L${i + 1}`, kind: 'sleeper', deck: 'lower', row: i * 2, col: 0 });
+  for (let i = 0; i < 4; i++) rows.push({ busId, label: `U${i + 1}`, kind: 'sleeper', deck: 'upper', row: i * 2, col: 0 });
+  // the seats sit on the lower deck behind the berths (a berth is two rows long)
+  for (let i = 0; i < 20; i++) rows.push({ busId, label: `S${i + 1}`, kind: 'seater', deck: 'lower', row: 8 + Math.floor(i / 4), col: i % 4 });
   await db.insert(seats).values(rows);
 }
 

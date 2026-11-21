@@ -9,8 +9,8 @@ const stops = [
 const rows: FareRow[] = [{ fromSeq: 0, toSeq: 2, seatClass: 'seater', amountPaise: 80000 }];
 
 describe('seatClassOf', () => {
-  it('maps kind and deck to a class', () => {
-    expect(seatClassOf({ kind: 'seater', deck: 'main' })).toBe('seater');
+  it('maps kind and deck to a class: seats are seater, berths by their deck', () => {
+    expect(seatClassOf({ kind: 'seater', deck: 'lower' })).toBe('seater');
     expect(seatClassOf({ kind: 'sleeper', deck: 'lower' })).toBe('sleeper_lower');
     expect(seatClassOf({ kind: 'sleeper', deck: 'upper' })).toBe('sleeper_upper');
   });
