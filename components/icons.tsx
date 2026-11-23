@@ -248,6 +248,24 @@ export const ArrowLeftIcon: Icon = (p) => (
   </Svg>
 );
 
+export const ArrowUpIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9" />
+  </Svg>
+);
+
+export const ArrowDownIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M10 4.5v11M5.5 11 10 15.5 14.5 11" />
+  </Svg>
+);
+
+export const TrashIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M3.75 5.75h12.5M8 5.75V4.25h4v1.5M5.25 5.75l.7 9.6a1.5 1.5 0 0 0 1.5 1.4h5.1a1.5 1.5 0 0 0 1.5-1.4l.7-9.6M8.5 9v4.75M11.5 9v4.75" />
+  </Svg>
+);
+
 export const LockIcon: Icon = (p) => (
   <Svg {...p}>
     <rect x="4" y="8.75" width="12" height="8.5" rx="2" />

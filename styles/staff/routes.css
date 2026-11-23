@@ -1,0 +1,481 @@
+/* Routes & stops (/admin/routes, /new, /[id]): the list, and the editor with its ordered stops on a
+   numbered rail beside a live preview of the route drawn as a line. */
+
+/* ---------- list ---------- */
+
+.rt-name {
+  color: var(--st-ink);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--st-r-sm);
+  overflow-wrap: anywhere;
+}
+
+.rt-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rt-name.is-off {
+  color: var(--st-ink-2);
+}
+
+.rt-ends {
+  white-space: nowrap;
+}
+
+.rt-ends [aria-hidden='true'] {
+  color: var(--st-ink-3);
+}
+
+.rt-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* words the column header says on wide screens, said in the row on narrow ones */
+.rt-narrow {
+  display: none;
+}
+
+/* narrow: name and status on top, the two ends under it, then stops, duration and buses in a row */
+@container sf-list (max-width: 759.98px) {
+  .sf-table.rt-table tr {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name name name status'
+      'ends ends ends ends'
+      'stops duration buses edit';
+    column-gap: var(--st-4);
+  }
+
+  .sf-table.rt-table .rt-c-ends {
+    grid-area: ends;
+    color: var(--st-ink-2);
+  }
+
+  .sf-table.rt-table .rt-c-stops {
+    grid-area: stops;
+  }
+
+  .sf-table.rt-table .rt-c-duration {
+    grid-area: duration;
+  }
+
+  .sf-table.rt-table .rt-c-buses {
+    grid-area: buses;
+  }
+
+  .sf-table.rt-table .rt-c-stops,
+  .sf-table.rt-table .rt-c-duration,
+  .sf-table.rt-table .rt-c-buses {
+    color: var(--st-ink-3);
+    font-size: var(--st-text-sm);
+  }
+
+  .sf-table.rt-table td.is-end {
+    text-align: start;
+  }
+
+  .sf-table.rt-table .rt-narrow {
+    display: inline;
+  }
+
+  .sf-table.rt-table .sf-c-edit {
+    align-self: center;
+  }
+}
+
+/* ---------- editor: the page and the form beside its preview ---------- */
+
+.rt-page {
+  container: rt-page / inline-size;
+}
+
+.rt-page > * {
+  max-width: 1180px;
+}
+
+.rt-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rt-form__main {
+  min-width: 0;
+}
+
+/* the stops need the width: their heading sits above them, not beside */
+.rt-form .rt-stops-section {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-4);
+}
+
+.rt-callout {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+
+.rt-callout .st-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.rt-callout.st-callout--info .st-icon {
+  color: var(--st-info);
+}
+
+.rt-callout.st-callout--danger .st-icon {
+  color: var(--st-danger);
+}
+
+/* ---------- editor: the stops ---------- */
+
+.rt-stops {
+  container: rt-stops / inline-size;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rt-stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'mark label tools'
+    'mark fields fields';
+  gap: var(--st-2) var(--st-4);
+  padding-bottom: var(--st-5);
+}
+
+/* the rail: from one stop's number down to the next */
+.rt-stop:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 30px;
+  bottom: 2px;
+  left: 13.5px;
+  width: 1px;
+  background: var(--st-line-strong);
+}
+
+.rt-stop:last-child {
+  padding-bottom: 0;
+}
+
+.rt-stop__mark {
+  grid-area: mark;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--st-line-strong);
+  border-radius: 50%;
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-stop:first-child .rt-stop__mark,
+.rt-stop:last-child .rt-stop__mark {
+  border-color: var(--st-ink);
+  background: var(--st-ink);
+  color: var(--st-surface);
+}
+
+.rt-stop__label {
+  grid-area: label;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-1) var(--st-3);
+  min-height: 28px;
+  font-weight: 600;
+}
+
+.rt-stop__held {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-1);
+  color: var(--st-info);
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+}
+
+.rt-stop__held .st-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.rt-stop__fields {
+  grid-area: fields;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-3);
+  min-width: 0;
+}
+
+.rt-stop__tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: -6px;
+}
+
+.rt-stop__tools .st-iconbtn:disabled {
+  color: var(--st-ink-4);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rt-stop__tools .st-iconbtn:disabled:hover {
+  background: transparent;
+}
+
+.rt-stop__tools .rt-stop__remove:hover:not(:disabled) {
+  background: var(--st-danger-bg);
+  color: var(--st-danger);
+}
+
+/* the time: hours and minutes boxes with their units */
+.rt-time__boxes {
+  display: flex;
+  align-items: center;
+  gap: var(--st-3);
+}
+
+.rt-time__box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.rt-time__box .st-input {
+  width: 56px;
+  padding-inline: var(--st-2);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-time__start {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* wider: city, point and time side by side, the tools beside them */
+@container rt-stops (min-width: 620px) {
+  .rt-stop {
+    grid-template-areas:
+      'mark label label'
+      'mark fields tools';
+  }
+
+  .rt-stop__fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 176px;
+    align-items: start;
+  }
+
+  .rt-stop__tools {
+    align-self: start;
+    margin-top: 27px; /* level with the inputs, under their labels */
+  }
+}
+
+.rt-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-4);
+  padding-left: calc(28px + var(--st-4));
+}
+
+/* ---------- editor: the preview ---------- */
+
+.rt-preview {
+  min-width: 0;
+  border-top: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+}
+
+.rt-preview__inner {
+  display: grid;
+  gap: var(--st-4);
+  padding: var(--st-6) var(--st-5);
+}
+
+.rt-preview__empty {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.rt-preview__sum {
+  display: grid;
+  gap: 2px;
+}
+
+.rt-preview__total {
+  font-size: var(--st-text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-preview__ends {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.rt-line {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rt-line__stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 78px 14px minmax(0, 1fr);
+  column-gap: var(--st-3);
+  align-items: start;
+  /* set per stop from the drive to the next one */
+  padding-bottom: var(--rt-gap, var(--st-8));
+}
+
+.rt-line__stop:last-child {
+  padding-bottom: 0;
+}
+
+/* the line between this stop's dot and the next one's */
+.rt-line__stop:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  bottom: -5px;
+  left: calc(78px + var(--st-3) + 6.5px);
+  width: 1px;
+  background: var(--st-ink-4);
+}
+
+.rt-line__time {
+  padding-top: 1px;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.rt-line__dot {
+  position: relative;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border: 2px solid var(--st-ink-2);
+  border-radius: 50%;
+  background: var(--st-surface-2);
+}
+
+.rt-line__stop.is-end .rt-line__dot {
+  border-color: var(--st-ink);
+  background: var(--st-ink);
+}
+
+.rt-line__place {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rt-line__city {
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.rt-line__city.is-blank {
+  color: var(--st-ink-4);
+  font-weight: 500;
+}
+
+.rt-line__point {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.rt-line__stop.is-bad .rt-line__dot {
+  border-color: var(--st-danger);
+}
+
+.rt-line__stop.is-bad .rt-line__time {
+  color: var(--st-danger);
+}
+
+.rt-line__warn {
+  color: var(--st-danger);
+  font-size: var(--st-text-sm);
+}
+
+/* wide: the preview stands beside the form and stays in view while the stops scroll */
+@container rt-page (min-width: 1000px) {
+  .rt-form {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .rt-preview {
+    grid-column: 2;
+    grid-row: 1;
+    border-top: 0;
+    border-left: 1px solid var(--st-line);
+    border-top-right-radius: var(--st-r-lg);
+  }
+
+  .rt-preview__inner {
+    position: sticky;
+    top: calc(var(--st-top-h) + var(--st-4));
+    padding: var(--st-6);
+  }
+
+  .rt-form__main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .rt-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@container rt-page (max-width: 999.98px) {
+  .rt-actions {
+    border-top: 1px solid var(--st-line);
+  }
+}
+
+/* phones: Save on top and full width, as on the other staff forms */
+@container rt-page (max-width: 479.98px) {
+  .rt-actions {
+    flex-direction: column-reverse;
+  }
+
+  .rt-actions .st-btn {
+    width: 100%;
+  }
+}

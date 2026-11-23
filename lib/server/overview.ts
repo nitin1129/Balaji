@@ -284,6 +284,15 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
       return `disabled ${crewWord(detail.role)}${thing}`;
     case 'enable_crew':
       return `enabled ${crewWord(detail.role)}${thing} again`;
+    case 'create_route':
+      return `added the route ${thing}`;
+    case 'update_route': {
+      // switching a route off or on is its own sentence; anything else is an update
+      const onlySwitched = Array.isArray(detail.changed) && detail.changed.length === 1 && detail.changed[0] === 'isActive';
+      if (onlySwitched && detail.isActive === false) return `took the route ${thing} out of use`;
+      if (onlySwitched && detail.isActive === true) return `put the route ${thing} back in use`;
+      return `updated the route ${thing}`;
+    }
     // plain verbs, whatever the entity
     case 'create':
       return `added ${thing}`;

@@ -285,6 +285,27 @@ describe('recentActivity', () => {
     ]);
   });
 
+  it('words the route changes, naming the route', async () => {
+    const userId = await addUser('Dev Admin');
+    const t0 = new Date('2026-11-21T05:00:00Z').getTime();
+    const actions: [string, number, Record<string, unknown>][] = [
+      ['create_route', 3, { name: 'Chennai to Madurai', stops: 3 }],
+      ['update_route', 3, { name: 'Chennai to Madurai', changed: ['stops'], isActive: true }],
+      ['update_route', 3, { name: 'Chennai to Madurai', changed: ['isActive'], isActive: false }],
+      ['update_route', 3, { name: 'Chennai to Madurai', changed: ['isActive'], isActive: true }],
+    ];
+    await db.insert(activityLog).values(
+      actions.map(([action, entityId, data], i) => ({ userId, action, entity: 'route', entityId, data, createdAt: new Date(t0 + i * 60_000) })),
+    );
+    const texts = (await recentActivity(10, db)).map((e) => e.text);
+    expect(texts).toEqual([
+      'put the route Chennai to Madurai back in use',
+      'took the route Chennai to Madurai out of use',
+      'updated the route Chennai to Madurai',
+      'added the route Chennai to Madurai',
+    ]);
+  });
+
   it('keeps to the limit and names a removed person plainly', async () => {
     await db.insert(activityLog).values([
       { userId: null, action: 'sign_in', entity: 'user', entityId: null },
