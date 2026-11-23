@@ -73,3 +73,15 @@
 
 - [ ] Step 1: failing tests: daily 21:30 for 7 days creates 7 trips with crew copied; re-run creates 0 skips 7; Mon/Wed/Fri over a week → 3; a clash with another schedule of the same bus refused with that message; driver must be an active crew driver, conductor an active conductor user, cleaner optional and a cleaner; updating crew changes only future trips; setTripCrew; cancelTrip with booked legs refused; range > 180 days refused.
 - [ ] Steps 2–5 (manual: allocate bus_105 to a route with a new driver added inline, a picked conductor and no cleaner; trips page by date); commit `busradio: schedules with crew and the trips page`.
+
+### Task 5: Flexible trips: return routes, single trips, the bus day planner (owner, 2026-11-23)
+
+Owner: "we don't usually run the same route every day; a bus can go Chennai to Vellore, then Vellore to Trichy,
+or return Vellore to Chennai; we reuse routes and change the destination and drop points."
+
+**Files:** `lib/server/routes.ts` (+ actions, route pages), `lib/server/schedules.ts`/`trips.ts` (+ actions), `app/(staff)/admin/trips/new/page.tsx` (single trip), `app/(staff)/admin/buses/[id]/plan` or a "Plan" tab on the bus page, `lib/domain/plan.ts` (pure continuity rules), tests `tests/domain/plan.test.ts`, `tests/db/routes.test.ts`, `tests/db/schedules.test.ts`.
+
+**Interfaces — Produces:** `createReturnRoute(routeId, actorId, database?)` → new route "<to> to <from>" with stops reversed and minutes mirrored (last minus each), name editable after; `duplicateRoute(routeId, actorId, database?)`; `createSingleTrip({ busId; routeId; istDate; departTime; driverId; conductorId; cleanerId? }, actorId, database?)` (same clash, licence, double-booking and crew rules as schedules; schedule_id null); `busPlan(busId, { fromDate; days }, database?)` → trips in order with route, start/end city and times; `continuityProblems(plan, minTurnaroundMin = 30)` (pure) → warnings when a trip starts in a different city from where the bus's previous trip ended, or the turnaround is shorter than the minimum; `routesStartingAt(city, database?)` for "Next trip from <city>".
+
+- [ ] Step 1: failing tests: return route of Chennai(0) → Vellore(150) → Trichy(400) is Trichy(0) → Vellore(250) → Chennai(400); duplicate keeps stops; a single trip refused on a bus clash and on a crew double-booking; continuityProblems flags "ends in Vellore, next leaves Chennai" and a 10-minute turnaround; routesStartingAt is case-insensitive.
+- [ ] Steps 2–5: implement; UI: "Add return route" and "Duplicate" on the route page; "Add one trip" on Trips and on the bus plan; the bus Plan view (day/week timeline per bus, trips as blocks with route, times and crew, warnings inline, "Next trip from <city>" button pre-filling a single trip or schedule); schedule and single-trip forms show continuity warnings (warn, not refuse); tests/tsc/build/manual 1440+390; commit `busradio: return routes, single trips and the bus day planner`.
