@@ -3,7 +3,8 @@ import { and, asc, eq } from 'drizzle-orm';
 import { activityLog, buses, crew, crewDocuments, schedules, seatLegs, seats, stops, routes, trips, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { ScheduleError, createSchedule, getSchedule, listSchedules, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
-import { cancelTrip, listTrips, setTripCrew } from '@/lib/server/trips';
+import { busPlan, cancelTrip, createSingleTrip, listTrips, planWarnings, setTripCrew, type SingleTripInput } from '@/lib/server/trips';
+import { continuityProblems } from '@/lib/domain/plan';
 import { recentActivity } from '@/lib/server/overview';
 import { createStaff } from '@/lib/server/staff';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
@@ -416,5 +417,88 @@ describe('conductors, crew in two places, licences over the whole range', () => 
   it('refuses the very same schedule again with other crew', async () => {
     await createSchedule(daily(), admin, db);
     expect((await fieldsOf(createSchedule(daily({ driverId: selvam }), admin, db))).form).toBe('This schedule already exists with other crew. Edit it instead.');
+  });
+});
+
+/* ---------- one trip at a time, and the bus's plan ---------- */
+
+describe('createSingleTrip', () => {
+  /** Chennai (0) to Vellore (180): three hours. */
+  async function cityRoute(name: string, cities: string[], minutes: number[]) {
+    const [res] = await db.insert(routes).values({ name, isActive: true });
+    const routeId = Number(res.insertId);
+    await db.insert(stops).values(cities.map((city, seq) => ({ routeId, seq, city, point: `${city} stand`, minutesFromStart: minutes[seq] })));
+    return routeId;
+  }
+  const one = (over: Partial<SingleTripInput> = {}): SingleTripInput => ({
+    busId: bus,
+    routeId: chennaiMadurai,
+    istDate: '2099-03-02',
+    departTime: '07:00',
+    driverId: ravi,
+    conductorId: suresh,
+    cleanerId: null,
+    ...over,
+  });
+
+  it('adds one trip with no schedule, its crew on it, and logs create_trip', async () => {
+    const { tripId } = await createSingleTrip(one({ cleanerId: mani }), admin, db);
+    const [t] = await db.select().from(trips).where(eq(trips.id, tripId));
+    expect(t).toMatchObject({ scheduleId: null, busId: bus, routeId: chennaiMadurai, status: 'scheduled', driverId: ravi, conductorId: suresh, cleanerId: mani });
+    expect(t.departAt.toISOString()).toBe('2099-03-02T01:30:00.000Z');
+    const [entry] = await recentActivity(1, db);
+    expect(entry.text).toBe('added a trip of bus_101 on Chennai to Madurai at 7:00 AM on Mon, 2 Mar');
+  });
+
+  it('refuses a bus already on another trip at that time, naming it', async () => {
+    await createSingleTrip(one(), admin, db);
+    // 8 h 30 min later is the first free minute
+    expect((await fieldsOf(createSingleTrip(one({ departTime: '15:00', driverId: selvam, conductorId: murugan }), admin, db))).form).toBe(
+      'bus_101 is already on Chennai to Madurai at 7:00 AM on Mon, 2 Mar',
+    );
+    expect((await fieldsOf(createSingleTrip(one({ departTime: '07:00' }), admin, db))).departTime).toBe('bus_101 already has a trip leaving at 7:00 AM on Mon, 2 Mar. Pick another time.');
+    await createSingleTrip(one({ departTime: '15:30' }), admin, db);
+  });
+
+  it('refuses crew already on another bus at that time, and a driver whose licence has run out', async () => {
+    const other = await addBus('bus_102');
+    await createSingleTrip(one({ busId: other, departTime: '06:00' }), admin, db);
+    const f = await fieldsOf(createSingleTrip(one(), admin, db));
+    expect(f.driverId).toBe('Ravi Kumar is already driving bus_102 at 6:00 AM on Mon, 2 Mar');
+    expect(f.conductorId).toBe('Suresh is already the conductor of bus_102 at 6:00 AM on Mon, 2 Mar');
+
+    await db.insert(crewDocuments).values({ crewId: selvam, type: 'licence', number: 'TN01 2000', expiresOn: '2099-03-01' });
+    expect((await fieldsOf(createSingleTrip(one({ driverId: selvam, conductorId: murugan }), admin, db))).driverId).toBe('Driving licence expired on 1 Mar 2099');
+  });
+
+  it('refuses a time that has passed, a bad time or date, and a bus out of service', async () => {
+    expect((await fieldsOf(createSingleTrip(one({ istDate: '2001-01-01' }), admin, db))).istDate).toBe('Pick today or a later day');
+    const bad = await fieldsOf(createSingleTrip(one({ istDate: '2099-02-30', departTime: '7am' }), admin, db));
+    expect(bad).toMatchObject({ istDate: 'Choose the day', departTime: 'Enter the time like 07:30' });
+    const off = await addBus('bus_109', false);
+    expect((await fieldsOf(createSingleTrip(one({ busId: off }), admin, db))).busId).toBe('bus_109 is not in service. Put it back in service on its page first.');
+  });
+
+  it('plans a bus: its trips in order with cities and crew, and the warnings of a trip from elsewhere', async () => {
+    const cv = await cityRoute('Chennai to Vellore', ['Chennai', 'Vellore'], [0, 180]);
+    const vt = await cityRoute('Vellore to Trichy', ['Vellore', 'Trichy'], [0, 300]);
+    const ct = await cityRoute('Chennai to Trichy', ['Chennai', 'Trichy'], [0, 400]);
+    await createSingleTrip(one({ routeId: cv, departTime: '07:00' }), admin, db);
+    await createSingleTrip(one({ routeId: vt, departTime: '10:10' }), admin, db);
+
+    const plan = await busPlan(bus, { fromDate: '2099-03-02', days: 1 }, db);
+    expect(plan.trips.map((t) => [t.routeName, t.fromCity, t.toCity, t.arriveAt.toISOString(), t.driver?.name])).toEqual([
+      ['Chennai to Vellore', 'Chennai', 'Vellore', '2099-03-02T04:30:00.000Z', 'Ravi Kumar'],
+      ['Vellore to Trichy', 'Vellore', 'Trichy', '2099-03-02T09:40:00.000Z', 'Ravi Kumar'],
+    ]);
+    expect(plan.before).toBeNull();
+    expect(continuityProblems(plan.trips).map((p) => p.kind)).toEqual(['turnaround']);
+
+    // a trip from Chennai after it ended in Trichy: a warning, not a refusal
+    const w = await planWarnings(bus, ct, [new Date('2099-03-02T12:30:00Z')], db);
+    expect(w.problems).toEqual(['Before the 6:00 PM trip on Mon, 2 Mar: ends in Trichy at 3:10 PM; next trip leaves Chennai']);
+    expect(w.before).toEqual({ city: 'Trichy', at: new Date('2099-03-02T09:40:00Z') });
+    await createSingleTrip(one({ routeId: ct, departTime: '18:00' }), admin, db);
+    expect((await busPlan(bus, { fromDate: '2099-03-03', days: 1 }, db)).before?.toCity).toBe('Trichy');
   });
 });

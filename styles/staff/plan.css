@@ -1,0 +1,969 @@
+/* A bus's plan (/admin/buses/[id]/plan and the Plan card on a bus page), the one-trip form
+   (/admin/trips/new) with its route picker, and the trip just added on the Trips page.
+   The timeline is a chart: status colours always come with words (the legend, the day's list,
+   a hidden "has left"/"cancelled"), and the bars carry their route and times in text. */
+
+/* ---------- the week strip: seven days, Monday first ---------- */
+
+.pl-week {
+  display: flex;
+  align-items: stretch;
+  gap: var(--st-2);
+  min-width: 0;
+}
+
+.pl-week__days {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--st-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pl-week__step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+  transition-property: background-color, color, border-color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.pl-week__step:hover {
+  border-color: var(--st-line-strong);
+  background: var(--st-surface-2);
+  color: var(--st-ink);
+}
+
+.pl-week__step .st-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.pl-flip {
+  transform: scaleX(-1);
+}
+
+.pl-week__today {
+  align-self: center;
+  flex: none;
+  padding-inline: var(--st-1);
+  font-size: var(--st-text-sm);
+  white-space: nowrap;
+}
+
+.pl-day {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  height: 100%;
+  min-height: 76px;
+  padding: var(--st-2) var(--st-3);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  text-decoration: none;
+  transition-property: background-color, border-color, box-shadow;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.pl-day:hover {
+  border-color: var(--st-line-strong);
+  background: var(--st-surface-2);
+}
+
+.pl-day:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.pl-day__weekday {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.pl-day__num {
+  font-size: var(--st-text-xl);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-day__meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-xs);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.pl-day__n {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-day[data-empty] .pl-day__meta {
+  color: var(--st-ink-3);
+}
+
+.pl-day__warn {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--st-warning);
+}
+
+/* today: a red dot by the date; the day picked: the red outline of the current selection */
+.pl-day[data-today] .pl-day__num::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 5px;
+  border-radius: 999px;
+  background: var(--st-red);
+  vertical-align: 0.35em;
+}
+
+.pl-day[data-today] .pl-day__weekday {
+  color: var(--st-red);
+}
+
+.pl-day[aria-current='date'] {
+  border-color: var(--st-red);
+  background: var(--st-red-soft);
+  box-shadow: inset 0 0 0 1px var(--st-red);
+}
+
+.pl-week__sum {
+  margin: var(--st-2) 0 var(--st-5);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.pl-head__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+  margin-top: var(--st-2);
+}
+
+.pl-page {
+  container: pl-page / inline-size;
+}
+
+.pl-page > .pl-week {
+  margin-top: var(--st-1);
+}
+
+.pl-layout {
+  display: grid;
+  gap: var(--st-5);
+  min-width: 0;
+}
+
+.pl-skel-day {
+  display: block;
+  height: 76px;
+  border-radius: var(--st-r-md);
+}
+
+/* ---------- the timeline: every day of the week on one 24 hour line ---------- */
+
+.pl-tl {
+  --pl-day-w: 76px;
+  --pl-row-h: 60px;
+  overflow: hidden;
+}
+
+.pl-tl__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-3);
+}
+
+.pl-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.pl-key::before {
+  content: '';
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid var(--pl-line, var(--st-line-strong));
+  background: var(--pl-fill, var(--st-surface));
+}
+
+.pl-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.pl-scroll:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: -2px;
+}
+
+.pl-grid {
+  min-width: 680px;
+  padding-bottom: var(--st-2);
+}
+
+.pl-axis,
+.pl-row {
+  display: grid;
+  grid-template-columns: var(--pl-day-w) minmax(0, 1fr);
+}
+
+.pl-axis {
+  position: sticky;
+  top: 0;
+  height: 32px;
+  border-bottom: 1px solid var(--st-line);
+}
+
+.pl-axis__corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--st-surface);
+}
+
+.pl-axis__hours {
+  position: relative;
+  margin-inline-end: var(--st-5);
+}
+
+.pl-axis__hours > span {
+  position: absolute;
+  top: 9px;
+  padding-inline-start: 6px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pl-row {
+  min-height: var(--pl-row-h);
+  border-bottom: 1px solid var(--st-line);
+}
+
+.pl-row:last-child {
+  border-bottom: 0;
+}
+
+.pl-row__day {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding-inline: var(--st-4) var(--st-2);
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+  text-decoration: none;
+  box-shadow: 1px 0 0 var(--st-line);
+}
+
+.pl-row__day:hover {
+  color: var(--st-ink);
+}
+
+.pl-row__day:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: -2px;
+}
+
+.pl-row__weekday {
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+}
+
+.pl-row__num {
+  font-size: var(--st-text-lg);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-row[data-today] .pl-row__weekday {
+  color: var(--st-red);
+}
+
+.pl-row[data-selected] .pl-row__day {
+  background: var(--st-red-soft);
+  color: var(--st-red);
+}
+
+.pl-row[data-selected] {
+  background-color: var(--st-surface-2);
+}
+
+/* the lane: hour lines every three hours, the bars on top */
+.pl-lane {
+  position: relative;
+  margin-inline-end: var(--st-5);
+  background-image: linear-gradient(to right, var(--st-line) 0 1px, transparent 1px);
+  background-size: calc(100% / 8) 100%;
+}
+
+.pl-lane__empty {
+  position: absolute;
+  inset-block: 0;
+  left: var(--st-3);
+  display: flex;
+  align-items: center;
+  color: var(--st-ink-4);
+  font-size: var(--st-text-sm);
+}
+
+.pl-now {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--st-red);
+  pointer-events: none;
+}
+
+.pl-now::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--st-red);
+}
+
+.pl-bar {
+  --pl-fill: var(--st-success-bg);
+  --pl-line: var(--st-success-line);
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  display: flex;
+  min-width: 6px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+  padding-inline: 8px 6px;
+  border: 1px solid var(--pl-line);
+  border-radius: var(--st-r-sm);
+  background: var(--pl-fill);
+  color: var(--st-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  transition-property: box-shadow, border-color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.pl-bar:hover {
+  border-color: var(--st-ink-3);
+  box-shadow: var(--st-shadow-pop);
+  z-index: 3;
+}
+
+.pl-bar:focus-visible {
+  z-index: 3;
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.pl-bar[data-cut-start] {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start-style: dashed;
+}
+
+.pl-bar[data-cut-end] {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  border-inline-end-style: dashed;
+}
+
+.pl-bar__route {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+}
+
+.pl-bar__route .st-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--st-warning);
+}
+
+.pl-bar__meta {
+  display: flex;
+  gap: var(--st-2);
+  overflow: hidden;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-xs);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-bar__crew {
+  color: var(--st-ink-3);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.pl-bar[data-state='warn'],
+.pl-key[data-state='warn'] {
+  --pl-fill: var(--st-warning-bg);
+  --pl-line: var(--st-warning-line);
+}
+
+.pl-bar[data-state='past'],
+.pl-key[data-state='past'] {
+  --pl-fill: var(--st-neutral-bg);
+  --pl-line: var(--st-neutral-line);
+}
+
+.pl-bar[data-state='past'] .pl-bar__route {
+  color: var(--st-ink-2);
+}
+
+.pl-bar[data-state='cancelled'],
+.pl-key[data-state='cancelled'] {
+  --pl-fill: transparent;
+  --pl-line: var(--st-line-strong);
+}
+
+.pl-bar[data-state='cancelled'] {
+  border-style: dashed;
+}
+
+.pl-key[data-state='cancelled']::before {
+  border-style: dashed;
+}
+
+.pl-bar[data-state='cancelled'] .pl-bar__route {
+  color: var(--st-ink-3);
+  text-decoration: line-through;
+}
+
+.pl-key[data-state='live'] {
+  --pl-fill: var(--st-success-bg);
+  --pl-line: var(--st-success-line);
+}
+
+/* ---------- the day picked, trip by trip ---------- */
+
+.pl-dayplan .st-panel__head {
+  flex-wrap: wrap;
+}
+
+.pl-dayplan__all {
+  font-size: var(--st-text-sm);
+}
+
+.pl-steps {
+  --pl-when: 5.75rem;
+  --pl-gap: var(--st-3);
+  position: relative;
+  display: grid;
+  gap: var(--st-4);
+  margin: 0;
+  padding: var(--st-5);
+  list-style: none;
+}
+
+/* the line the day runs along, through every dot */
+.pl-steps::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--st-5) + 10px);
+  bottom: calc(var(--st-5) + 22px);
+  left: calc(var(--st-5) + var(--pl-when) + var(--pl-gap) + 9px);
+  width: 2px;
+  background: var(--st-line);
+}
+
+.pl-start,
+.pl-next,
+.pl-empty,
+.pl-step,
+.pl-trip {
+  display: grid;
+  grid-template-columns: var(--pl-when) 20px minmax(0, 1fr);
+  column-gap: var(--pl-gap);
+  align-items: start;
+}
+
+.pl-start > :not(.pl-start__dot),
+.pl-next > :not(.pl-start__dot),
+.pl-empty > p {
+  grid-column: 3;
+  min-width: 0;
+}
+
+.pl-start__dot {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  width: 12px;
+  height: 12px;
+  margin: 5px 0 0 4px;
+  border: 2px solid var(--st-ink-3);
+  border-radius: 999px;
+  background: var(--st-surface);
+}
+
+.pl-start p,
+.pl-next p {
+  color: var(--st-ink-2);
+  line-height: 1.45;
+}
+
+.pl-start strong,
+.pl-next strong {
+  color: var(--st-ink);
+  font-weight: 600;
+}
+
+.pl-muted {
+  color: var(--st-ink-3);
+}
+
+.pl-empty > p {
+  display: flex;
+  align-items: center;
+  gap: var(--st-2);
+  color: var(--st-ink-3);
+}
+
+.pl-empty .st-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.pl-step {
+  row-gap: var(--st-2);
+}
+
+.pl-step > .pl-trip {
+  grid-column: 1 / -1;
+}
+
+.pl-trip {
+  grid-template-columns: var(--pl-when) 20px minmax(0, 1fr) minmax(0, 15rem);
+}
+
+.pl-warn {
+  grid-column: 3 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-2);
+  padding: var(--st-2) var(--st-3);
+  border: 1px solid var(--st-warning-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-warning-bg);
+  color: var(--st-ink);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+}
+
+.pl-warn .st-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--st-warning);
+}
+
+.pl-trip__when {
+  display: grid;
+  justify-items: end;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-trip__clock {
+  font-size: var(--st-text-md);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.pl-trip__arrive {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.pl-trip__dot {
+  position: relative;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  margin: 4px 0 0 3px;
+  border: 3px solid var(--st-surface);
+  border-radius: 999px;
+  background: var(--st-success);
+  box-shadow: 0 0 0 1px var(--st-success-line);
+}
+
+.pl-step[data-state='warn'] .pl-trip__dot {
+  background: var(--st-warning);
+  box-shadow: 0 0 0 1px var(--st-warning-line);
+}
+
+.pl-step[data-state='past'] .pl-trip__dot,
+.pl-step[data-state='cancelled'] .pl-trip__dot {
+  background: var(--st-ink-4);
+  box-shadow: 0 0 0 1px var(--st-neutral-line);
+}
+
+.pl-step[data-state='cancelled'] .pl-trip__clock,
+.pl-step[data-state='cancelled'] .pl-trip__name {
+  color: var(--st-ink-3);
+  text-decoration: line-through;
+}
+
+.pl-trip__what {
+  min-width: 0;
+}
+
+.pl-trip__route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2);
+}
+
+.pl-trip__name {
+  color: var(--st-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pl-trip__name:hover {
+  color: var(--st-red);
+  text-decoration: underline;
+}
+
+.pl-trip__line {
+  margin-top: 2px;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.pl-trip__crew {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--st-text-sm);
+}
+
+.pl-trip__crew > div {
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  gap: var(--st-2);
+}
+
+.pl-trip__crew dt {
+  color: var(--st-ink-3);
+}
+
+.pl-trip__crew dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pl-trip__crew dd.is-blank {
+  color: var(--st-warning);
+}
+
+.pl-next__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--st-3);
+}
+
+/* ---------- a bus page's Plan card ---------- */
+
+.bp-plan {
+  margin-bottom: var(--st-5);
+  scroll-margin-top: calc(var(--st-top-h) + 64px);
+}
+
+.bp-plan .st-panel__head {
+  flex-wrap: wrap;
+}
+
+.bp-plan__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.bp-plan .st-panel__body {
+  padding: var(--st-4);
+}
+
+/* ---------- one trip: where the bus is, the route picker, the warnings ---------- */
+
+.tf-where {
+  display: flex;
+  align-items: center;
+  gap: var(--st-2);
+  padding: var(--st-2) var(--st-3);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-2);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+}
+
+.tf-where strong {
+  color: var(--st-ink);
+  font-weight: 600;
+}
+
+.tf-where .st-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--st-ink-3);
+}
+
+.tf-route {
+  display: grid;
+  gap: var(--st-3);
+  min-width: 0;
+}
+
+.tf-warn {
+  align-items: flex-start;
+}
+
+.tf-warn > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.tf-warn__list {
+  display: grid;
+  gap: 2px;
+  margin: var(--st-1) 0 0;
+  padding-inline-start: 1.1em;
+  font-size: var(--st-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.fp-form > .tf-warn {
+  margin-block: 0;
+}
+
+.tf-schedule {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.rp__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: var(--st-r-sm);
+  background: var(--st-surface-3);
+  color: var(--st-ink-2);
+}
+
+.rp__icon .st-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.rp__group {
+  padding: var(--st-2) var(--st-3) var(--st-1);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+}
+
+.rp__input.st-input {
+  padding-inline-end: 80px;
+}
+
+/* ---------- the Trips page: the trip just added ---------- */
+
+.tr-what__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tr-new {
+  color: var(--st-red);
+  font-size: var(--st-text-xs);
+  font-weight: 650;
+}
+
+.tr-row[data-new] {
+  background: var(--st-red-soft);
+  box-shadow: inset 0 0 0 1px var(--st-red-line);
+  scroll-margin-block: calc(var(--st-top-h) + 80px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tr-row[data-new] {
+    animation: tr-new 2.4s var(--st-ease) 0.4s both;
+  }
+}
+
+@keyframes tr-new {
+  from {
+    background-color: var(--st-red-soft);
+  }
+  to {
+    background-color: var(--st-surface);
+  }
+}
+
+/* ---------- narrow: one day at a time ---------- */
+
+@container pl-page (max-width: 700px) {
+  .pl-week__today {
+    display: none;
+  }
+
+  .pl-week__step {
+    width: 32px;
+  }
+
+  .pl-week__days {
+    gap: 4px;
+  }
+
+  .pl-day {
+    justify-items: center;
+    min-height: 64px;
+    padding: 6px 2px;
+    text-align: center;
+  }
+
+  .pl-day__num {
+    font-size: var(--st-text-lg);
+  }
+
+  .pl-day[data-today] .pl-day__num::after {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    margin: 0;
+  }
+
+  .pl-day__word {
+    display: none;
+  }
+
+  .pl-tl .pl-row:not([data-selected]) {
+    display: none;
+  }
+
+  .pl-tl {
+    --pl-day-w: 56px;
+    --pl-row-h: 72px;
+  }
+
+  .pl-tl .st-panel__head {
+    flex-wrap: wrap;
+  }
+
+  .pl-steps {
+    --pl-when: 4.5rem;
+    padding: var(--st-4);
+  }
+
+  .pl-steps::before {
+    top: calc(var(--st-4) + 10px);
+    bottom: calc(var(--st-4) + 22px);
+    left: calc(var(--st-4) + var(--pl-when) + var(--pl-gap) + 9px);
+  }
+
+  .pl-trip {
+    grid-template-columns: var(--pl-when) 20px minmax(0, 1fr);
+    row-gap: var(--st-2);
+  }
+
+  .pl-trip__crew {
+    grid-column: 3;
+  }
+
+  .pl-trip__crew > div {
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+  }
+}
+
+/* the bus page's Plan card lives in the bus page's container */
+@container bp (max-width: 700px) {
+  .bp-plan .pl-week__days {
+    gap: 4px;
+  }
+
+  .bp-plan .pl-day {
+    justify-items: center;
+    min-height: 64px;
+    padding: 6px 2px;
+    text-align: center;
+  }
+
+  .bp-plan .pl-day__num {
+    font-size: var(--st-text-lg);
+  }
+
+  .bp-plan .pl-day[data-today] .pl-day__num::after {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    margin: 0;
+  }
+
+  .bp-plan .pl-day__word {
+    display: none;
+  }
+
+  .bp-plan .st-panel__body {
+    padding: var(--st-3);
+  }
+}

@@ -10,6 +10,8 @@ import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
 import {
   checkDriverAction,
   createScheduleAction,
+  planCheckAction,
+  type PlanCheck,
   updateScheduleAction,
   type DriverCheck,
   type ScheduleActionResult,
@@ -101,6 +103,7 @@ export default function ScheduleForm({
   today,
   existing,
   after,
+  prefill = {},
 }: {
   buses: ScheduleBus[];
   routes: ScheduleRoute[];
@@ -110,20 +113,26 @@ export default function ScheduleForm({
   today: string;
   existing?: ExistingSchedule;
   after?: React.ReactNode;
+  /** A new schedule opened from a bus's plan: the bus, route and time to start from. */
+  prefill?: { busId?: number; routeId?: number; departTime?: string; dateFrom?: string };
 }) {
   const router = useRouter();
   const editing = existing !== undefined;
-  const [initial] = useState<Values>(() => ({
-    busId: existing ? String(existing.busId) : '',
-    routeId: existing ? String(existing.routeId) : '',
-    departTime: existing?.departTime ?? '',
-    weekdays: existing?.weekdays ?? EVERY_DAY,
-    dateFrom: existing?.dateFrom ?? today,
-    dateTo: existing?.dateTo ?? addDays(today, 29),
-    driverId: existing?.driverId ?? null,
-    conductorId: existing?.conductorId ?? null,
-    cleanerId: existing?.cleanerId ?? null,
-  }));
+  const [initial] = useState<Values>(() => {
+    const bus = existing ? undefined : buses.find((b) => b.id === prefill.busId);
+    const from = !existing && prefill.dateFrom && prefill.dateFrom >= today ? prefill.dateFrom : today;
+    return {
+      busId: existing ? String(existing.busId) : bus ? String(bus.id) : '',
+      routeId: existing ? String(existing.routeId) : routes.some((r) => r.id === prefill.routeId) ? String(prefill.routeId) : '',
+      departTime: existing?.departTime ?? prefill.departTime ?? '',
+      weekdays: existing?.weekdays ?? EVERY_DAY,
+      dateFrom: existing?.dateFrom ?? from,
+      dateTo: existing?.dateTo ?? addDays(from, 29),
+      driverId: existing?.driverId ?? null,
+      conductorId: existing?.conductorId ?? (bus?.conductorId && initialConductors.some((c) => c.id === bus.conductorId) ? bus.conductorId : null),
+      cleanerId: existing?.cleanerId ?? null,
+    };
+  });
   const [v, setV] = useState<Values>(initial);
   const [drivers, setDrivers] = useState(initialDrivers);
   const [conductors, setConductors] = useState(initialConductors);
@@ -132,6 +141,7 @@ export default function ScheduleForm({
   const [errors, setErrors] = useState<ScheduleErrors>({});
   const [pending, setPending] = useState(false);
   const [papers, setPapers] = useState<DriverCheck>({ ok: true, problems: [] });
+  const [plan, setPlan] = useState<PlanCheck>({ problems: [], total: 0, before: null });
   const summaryRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [saved, markSaved] = useSavedFlash(`schedule-${existing?.id ?? 'new'}`);
@@ -172,6 +182,26 @@ export default function ScheduleForm({
       live = false;
     };
   }, [v.driverId, v.dateFrom, v.dateTo, today]);
+
+  // does each trip leave from where the bus will be? (a warning, never a refusal; new schedules only)
+  useEffect(() => {
+    let live = true;
+    if (editing || !v.busId || !v.routeId || !/^\d\d:\d\d$/.test(v.departTime)) {
+      setPlan({ problems: [], total: 0, before: null });
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      planCheckAction({ busId: Number(v.busId), routeId: Number(v.routeId), departTime: v.departTime, weekdays: v.weekdays, dateFrom: v.dateFrom, dateTo: v.dateTo })
+        .then((r) => {
+          if (live && r) setPlan(r);
+        })
+        .catch(() => {});
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [editing, v.busId, v.routeId, v.departTime, v.weekdays, v.dateFrom, v.dateTo]);
 
   const trips = useMemo(() => {
     if (!/^\d\d:\d\d$/.test(v.departTime) || !/^\d{4}-\d\d-\d\d$/.test(v.dateFrom) || !/^\d{4}-\d\d-\d\d$/.test(v.dateTo)) return null;
@@ -425,6 +455,24 @@ export default function ScheduleForm({
             )}
           </Field>
         </FormSection>
+
+        {plan.problems.length > 0 ? (
+          <div className="st-callout st-callout--warning sch-papers tf-warn" role="status">
+            <AlertIcon />
+            <div>
+              <p>
+                <strong>Check the plan. </strong>
+                {plan.total === 1 ? 'One trip doesn’t follow on from the bus’s other trips.' : `${plan.total} trips don’t follow on from the bus’s other trips.`} You can still save.
+              </p>
+              <ul className="tf-warn__list">
+                {plan.problems.map((p) => (
+                  <li key={p}>{p}.</li>
+                ))}
+                {plan.total > plan.problems.length ? <li>And {plan.total - plan.problems.length} more.</li> : null}
+              </ul>
+            </div>
+          </div>
+        ) : null}
 
         <FormSection
           id="sc-h-crew"

@@ -3,7 +3,18 @@
 import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/server/guard';
 import { logError } from '@/lib/server/log';
-import { RouteError, createRoute, getRoute, saveRoute, type RouteErrors, type RouteStop, type StopInput } from '@/lib/server/routes';
+import {
+  RouteError,
+  copyReversedFares,
+  createReturnRoute,
+  createRoute,
+  duplicateRoute,
+  getRoute,
+  saveRoute,
+  type RouteErrors,
+  type RouteStop,
+  type StopInput,
+} from '@/lib/server/routes';
 
 /* The /admin/routes screens call these straight from the client. Each one checks the person is an
    admin before anything else, lets lib/server/routes check and log the change in a transaction, and
@@ -80,5 +91,61 @@ export async function saveRouteAction(id: unknown, input: unknown): Promise<Rout
     return await saved(routeId);
   } catch (error) {
     return failed(error);
+  }
+}
+
+export type MadeRouteResult = { ok: true; id: number; name: string } | { ok: false; error: string };
+
+async function made(id: number): Promise<MadeRouteResult> {
+  const route = await getRoute(id);
+  return { ok: true, id, name: route?.name ?? 'The new route' };
+}
+
+function refused(error: unknown): { ok: false; error: string } {
+  if (error instanceof RouteError) return { ok: false, error: error.message };
+  logError('Route copy failed', error);
+  return { ok: false, error: SERVER_TROUBLE };
+}
+
+/** The way back of a route, made from its stops reversed. */
+export async function createReturnRouteAction(routeId: unknown): Promise<MadeRouteResult> {
+  const me = await requireRole('admin');
+  const id = whole(routeId);
+  if (!id) return { ok: false, error: NO_ROUTE };
+  try {
+    const back = await createReturnRoute(id, me.id);
+    refreshAdmin();
+    return await made(back);
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** A copy of a route, to change into another (a new destination, other drop points). */
+export async function duplicateRouteAction(routeId: unknown): Promise<MadeRouteResult> {
+  const me = await requireRole('admin');
+  const id = whole(routeId);
+  if (!id) return { ok: false, error: NO_ROUTE };
+  try {
+    const copy = await duplicateRoute(id, me.id);
+    refreshAdmin();
+    return await made(copy);
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** A return route's fares, copied from the route it reverses. */
+export async function copyReversedFaresAction(fromRouteId: unknown, toRouteId: unknown): Promise<{ ok: true; copied: number } | { ok: false; error: string }> {
+  const me = await requireRole('admin');
+  const from = whole(fromRouteId);
+  const to = whole(toRouteId);
+  if (!from || !to) return { ok: false, error: NO_ROUTE };
+  try {
+    const copied = await copyReversedFares(from, to, me.id);
+    refreshAdmin();
+    return { ok: true, copied };
+  } catch (error) {
+    return refused(error);
   }
 }

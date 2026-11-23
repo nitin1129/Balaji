@@ -7,15 +7,34 @@ import { scheduleChoices } from '@/lib/server/schedules';
 
 export const metadata: Metadata = { title: 'Allocate a bus · Bus Radio admin' };
 
-/** Put a bus on a route with its crew: saving makes the trips. */
-export default async function NewSchedulePage() {
+const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '');
+const idOf = (v: string) => (/^\d{1,15}$/.test(v) ? Number(v) : undefined);
+
+/** Put a bus on a route with its crew: saving makes the trips. A bus's plan can open it with the bus, route and time picked. */
+export default async function NewSchedulePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ bus?: string | string[]; route?: string | string[]; time?: string | string[]; date?: string | string[] }>;
+}) {
   await requireRole('admin');
+  const sp = await searchParams;
   const choices = await scheduleChoices();
+  const time = one(sp.time);
+  const date = one(sp.date);
 
   return (
     <div className="sf-page sch-page">
       <PageHeader title="Allocate a bus" description="Put a bus on a route at a time of day, with its driver and conductor. Saving makes the trips." />
-      <ScheduleForm {...choices} today={istDateKey(new Date())} />
+      <ScheduleForm
+        {...choices}
+        today={istDateKey(new Date())}
+        prefill={{
+          busId: idOf(one(sp.bus)),
+          routeId: idOf(one(sp.route)),
+          departTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : undefined,
+          dateFrom: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
+        }}
+      />
     </div>
   );
 }

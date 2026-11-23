@@ -1,11 +1,28 @@
-import { and, asc, count, countDistinct, eq, gt, gte, inArray, isNull, lt, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { buses, crew, routes, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
+import { continuityProblems, type PlanLeg } from '@/lib/domain/plan';
 import { expandSchedule } from '@/lib/domain/schedule';
 import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
-import { ScheduleError, checkCrew, checkCrewFree, failSchedule, routeDurations, type CrewInput } from '@/lib/server/schedules';
+import {
+  LONGEST_MS,
+  ScheduleError,
+  checkCrew,
+  checkCrewFree,
+  failSchedule,
+  isDateKey,
+  isId,
+  isTime,
+  lockBus,
+  planTrips,
+  routeDurations,
+  usableRoute,
+  type CrewInput,
+  type ScheduleErrors,
+} from '@/lib/server/schedules';
+import { duplicateKey } from '@/lib/server/users';
 
 /* Trips: one bus leaving on one route at one time, made by a schedule. The Trips page lists one
    India day at a time with who is working each trip and how full it is. One trip's crew can change
@@ -227,4 +244,232 @@ export async function stopCities(routeIds: number[], database: DbOrTx = appDb): 
     .orderBy(asc(stops.routeId), asc(stops.seq));
   for (const r of rows) out.set(r.routeId, [...(out.get(r.routeId) ?? []), r.city]);
   return out;
+}
+
+/* ---------- one trip on its own ---------- */
+
+export type SingleTripInput = {
+  busId: number;
+  routeId: number;
+  /** YYYY-MM-DD, the India day it leaves. */
+  istDate: string;
+  /** HH:MM, India time. */
+  departTime: string;
+  driverId: number;
+  conductorId: number;
+  cleanerId?: number | null;
+};
+
+/**
+ * One trip with no schedule: a bus that goes Chennai to Vellore today and Vellore to Trichy next.
+ * The same rules as a schedule's trips: a bus in service, a route in use, an active driver whose
+ * licence covers the day, an active conductor (and cleaner if any), the bus on no other trip at the
+ * time (the routes' journeys counted) and nobody on it working another bus then. A trip from another
+ * city than where the bus will be is allowed: the forms warn about that. Logs `create_trip`.
+ */
+export async function createSingleTrip(input: SingleTripInput, actorId: number, database: DbOrTx = appDb): Promise<{ tripId: number; departAt: Date }> {
+  const now = new Date();
+  const today = istDateKey(now);
+  const errors: ScheduleErrors = {};
+  if (!isId(input?.busId)) errors.busId = 'Choose the bus';
+  if (!isId(input?.routeId)) errors.routeId = 'Choose the route';
+  if (!isDateKey(input?.istDate)) errors.istDate = 'Choose the day';
+  else if (input.istDate < today) errors.istDate = 'Pick today or a later day';
+  if (!isTime(input?.departTime)) errors.departTime = 'Enter the time like 07:30';
+  if (Object.keys(errors).length > 0) throw new ScheduleError(errors);
+
+  const [at] = expandSchedule({ departTime: input.departTime, weekdays: 127, dateFrom: input.istDate, dateTo: input.istDate });
+  if (at <= now) failSchedule('departTime', 'That time has already passed. Pick a later time.');
+
+  try {
+    return await database.transaction(async (tx) => {
+      // the same order as the schedules: the bus, then the people, then trips
+      const bus = await lockBus(input.busId, tx);
+      if (!bus) failSchedule('busId', 'That bus is no longer there. Choose another.');
+      if (!bus!.isActive) failSchedule('busId', `${bus!.code} is not in service. Put it back in service on its page first.`);
+      const route = await usableRoute(input.routeId, tx);
+      const team = await checkCrew(input, input.istDate, tx);
+      const { fresh } = await planTrips(bus!.id, bus!.code, [{ at, routeId: route.id, duration: route.duration }], [], tx);
+      if (fresh.length === 0) failSchedule('departTime', `${bus!.code} already has a trip leaving at ${formatIstTime(at)} on ${formatIstDate(at)}. Pick another time.`);
+      await checkCrewFree(team, bus!.id, [{ at, duration: route.duration }], [], tx);
+
+      const [res] = await tx.insert(trips).values({ scheduleId: null, busId: bus!.id, routeId: route.id, departAt: at, status: 'scheduled', ...team });
+      const tripId = Number(res.insertId);
+      await logActivity(actorId, 'create_trip', 'trip', tripId, about({ busCode: bus!.code, routeName: route.name, departAt: at }), tx);
+      return { tripId, departAt: at };
+    });
+  } catch (error) {
+    if (duplicateKey(error) !== null) throw new ScheduleError({ departTime: 'Another trip of this bus was just saved at that time. Reload and try again.' });
+    throw error;
+  }
+}
+
+/* ---------- a bus's plan ---------- */
+
+export type PlanTrip = PlanLeg & {
+  scheduleId: number | null;
+  routeId: number;
+  routeName: string;
+  fromPoint: string;
+  toPoint: string;
+  /** It has left (by status or by the clock). */
+  isPast: boolean;
+  driver: Person | null;
+  conductor: Person | null;
+  cleaner: Person | null;
+};
+
+export type BusPlan = {
+  /** The trips leaving in the days asked for, in time order. */
+  trips: PlanTrip[];
+  /** The last trip (not cancelled) leaving before those days: where the bus starts from. */
+  before: PlanTrip | null;
+  /** The first trip (not cancelled) leaving after them. */
+  after: PlanTrip | null;
+};
+
+type Ends = { from: { city: string; point: string }; to: { city: string; point: string }; minutes: number };
+
+/** The first and last stop of each route, and its journey in minutes. */
+async function routeEnds(routeIds: number[], database: DbOrTx): Promise<Map<number, Ends>> {
+  const out = new Map<number, Ends>();
+  if (routeIds.length === 0) return out;
+  const rows = await database
+    .select({ routeId: stops.routeId, city: stops.city, point: stops.point, minutes: stops.minutesFromStart })
+    .from(stops)
+    .where(inArray(stops.routeId, [...new Set(routeIds)]))
+    .orderBy(asc(stops.routeId), asc(stops.seq));
+  for (const r of rows) {
+    const had = out.get(r.routeId);
+    const here = { city: r.city, point: r.point };
+    out.set(r.routeId, had ? { ...had, to: here, minutes: r.minutes } : { from: here, to: here, minutes: 0 });
+  }
+  return out;
+}
+
+async function readPlan(where: SQL | undefined, order: 'asc' | 'desc', limit: number | null, database: DbOrTx): Promise<PlanTrip[]> {
+  const q = database
+    .select({
+      id: trips.id,
+      scheduleId: trips.scheduleId,
+      departAt: trips.departAt,
+      status: trips.status,
+      routeId: trips.routeId,
+      routeName: routes.name,
+      driverId: trips.driverId,
+      driverName: driver.name,
+      driverPhone: driver.phone,
+      conductorId: trips.conductorId,
+      conductorName: users.name,
+      conductorPhone: users.phone,
+      cleanerId: trips.cleanerId,
+      cleanerName: cleaner.name,
+      cleanerPhone: cleaner.phone,
+    })
+    .from(trips)
+    .innerJoin(routes, eq(routes.id, trips.routeId))
+    .leftJoin(driver, eq(driver.id, trips.driverId))
+    .leftJoin(users, eq(users.id, trips.conductorId))
+    .leftJoin(cleaner, eq(cleaner.id, trips.cleanerId))
+    .where(where)
+    .orderBy(order === 'asc' ? asc(trips.departAt) : desc(trips.departAt), asc(trips.id));
+  const rows = limit === null ? await q : await q.limit(limit);
+  const ends = await routeEnds(rows.map((r) => r.routeId), database);
+  const now = new Date();
+  return rows
+    .map((r) => {
+      const e = ends.get(r.routeId);
+      return {
+        id: r.id,
+        scheduleId: r.scheduleId,
+        departAt: r.departAt,
+        arriveAt: new Date(r.departAt.getTime() + (e?.minutes ?? 0) * 60_000),
+        status: r.status,
+        isPast: r.status === 'departed' || r.departAt <= now,
+        routeId: r.routeId,
+        routeName: r.routeName,
+        fromCity: e?.from.city ?? '',
+        toCity: e?.to.city ?? '',
+        fromPoint: e?.from.point ?? '',
+        toPoint: e?.to.point ?? '',
+        driver: person(r.driverId, r.driverName, r.driverPhone),
+        conductor: person(r.conductorId, r.conductorName, r.conductorPhone),
+        cleaner: person(r.cleanerId, r.cleanerName, r.cleanerPhone),
+      };
+    })
+    .sort((a, b) => a.departAt.getTime() - b.departAt.getTime() || a.id - b.id);
+}
+
+/** Midnight in India at the start of a YYYY-MM-DD day, as a UTC instant. */
+const istMidnight = (day: string) => expandSchedule({ departTime: '00:00', weekdays: 127, dateFrom: day, dateTo: day })[0];
+
+/**
+ * A bus's trips leaving on `days` India days from `fromDate`, in time order with each route's first
+ * and last city, the arrival and the crew, plus the trip just before (where the bus starts from)
+ * and the one just after. Read only.
+ */
+export async function busPlan(busId: number, range: { fromDate: string; days: number }, database: DbOrTx = appDb): Promise<BusPlan> {
+  if (!isId(busId) || !isDateKey(range?.fromDate)) return { trips: [], before: null, after: null };
+  const days = Math.min(Math.max(1, Math.floor(range.days) || 1), 62);
+  const start = istMidnight(range.fromDate);
+  const end = new Date(start.getTime() + days * DAY_MS);
+  const mine = eq(trips.busId, busId);
+  const live = ne(trips.status, 'cancelled');
+  const [inRange, before, after] = await Promise.all([
+    readPlan(and(mine, gte(trips.departAt, start), lt(trips.departAt, end)), 'asc', null, database),
+    readPlan(and(mine, live, lt(trips.departAt, start)), 'desc', 1, database),
+    readPlan(and(mine, live, gte(trips.departAt, end)), 'asc', 1, database),
+  ]);
+  return { trips: inRange, before: before[0] ?? null, after: after[0] ?? null };
+}
+
+/**
+ * What a planner should know before adding trips for a bus on a route at these times: each new
+ * trip against the bus's trips around it, either side (one leaving from another city than where the
+ * bus will be, or too short a turnaround). Warnings only, never a refusal. `before` is where the bus
+ * is just before the first new trip: its last arrival. Read only.
+ */
+export async function planWarnings(
+  busId: number,
+  routeId: number,
+  planned: Date[],
+  database: DbOrTx = appDb,
+): Promise<{ problems: string[]; total: number; before: { city: string; at: Date } | null }> {
+  const at = planned.filter((d) => d instanceof Date && !Number.isNaN(d.getTime())).sort((a, b) => a.getTime() - b.getTime());
+  if (!isId(busId) || !isId(routeId) || at.length === 0) return { problems: [], total: 0, before: null };
+  const from = new Date(at[0].getTime() - LONGEST_MS);
+  const to = new Date(at[at.length - 1].getTime() + LONGEST_MS);
+  const live = and(eq(trips.busId, busId), ne(trips.status, 'cancelled'));
+  const [around, earlier, later, ends] = await Promise.all([
+    readPlan(and(live, gte(trips.departAt, from), lt(trips.departAt, to)), 'asc', null, database),
+    readPlan(and(live, lt(trips.departAt, from)), 'desc', 1, database),
+    readPlan(and(live, gte(trips.departAt, to)), 'asc', 1, database),
+    routeEnds([routeId], database),
+  ]);
+  const r = ends.get(routeId);
+  if (!r) return { problems: [], total: 0, before: null };
+  // the new trips get ids below zero; one already there at that very time is not new
+  const fresh: PlanLeg[] = at
+    .filter((d) => !around.some((t) => t.departAt.getTime() === d.getTime()))
+    .map((d, i) => ({ id: -1 - i, fromCity: r.from.city, toCity: r.to.city, departAt: d, arriveAt: new Date(d.getTime() + r.minutes * 60_000), status: 'scheduled' }));
+  const legs = [...earlier, ...around, ...fresh, ...later];
+  const problems = continuityProblems(legs).filter((p) => p.tripId < 0 || p.afterTripId < 0);
+  // each says which trip it is about: a schedule repeats the same words day after day
+  const about = (p: (typeof problems)[number]) => {
+    const t = legs.find((l) => l.id === p.tripId)!;
+    return `Before the ${formatIstTime(t.departAt)} trip on ${formatIstDate(t.departAt)}: ${p.message.charAt(0).toLowerCase()}${p.message.slice(1)}`;
+  };
+  const prev = [...earlier, ...around].filter((t) => t.departAt < at[0]).sort((a, b) => b.departAt.getTime() - a.departAt.getTime())[0];
+  return {
+    problems: problems.slice(0, 5).map(about),
+    total: problems.length,
+    before: prev ? { city: prev.toCity, at: prev.arriveAt } : null,
+  };
+}
+
+/** Where a bus is at an instant: the city its last trip (not cancelled) leaving before then ends in, and when it gets there. */
+export async function whereabouts(busId: number, at: Date, database: DbOrTx = appDb): Promise<{ city: string; at: Date } | null> {
+  if (!isId(busId) || !(at instanceof Date) || Number.isNaN(at.getTime())) return null;
+  const [prev] = await readPlan(and(eq(trips.busId, busId), ne(trips.status, 'cancelled'), lt(trips.departAt, at)), 'desc', 1, database);
+  return prev ? { city: prev.toCity, at: prev.arriveAt } : null;
 }

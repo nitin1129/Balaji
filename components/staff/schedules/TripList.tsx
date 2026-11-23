@@ -47,9 +47,18 @@ async function call(run: () => Promise<TripActionResult>): Promise<TripActionRes
   }
 }
 
-export default function TripList({ trips, people }: { trips: TripItem[]; people: People }) {
+export default function TripList({ trips, people, highlight }: { trips: TripItem[]; people: People; highlight?: number }) {
   const [open, setOpen] = useState<{ id: number; what: 'crew' | 'cancel' } | null>(null);
   const [lists, setLists] = useState(people);
+
+  // a trip just added: bring it into view
+  useEffect(() => {
+    if (!highlight) return;
+    const row = document.getElementById(`trip-${highlight}`);
+    if (!row) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  }, [highlight]);
 
   return (
     <div className="tr-wrap">
@@ -67,6 +76,7 @@ export default function TripList({ trips, people }: { trips: TripItem[]; people:
           key={t.id}
           trip={t}
           people={lists}
+          isNew={highlight === t.id}
           open={open?.id === t.id ? open.what : null}
           onOpen={(what) => setOpen(what ? { id: t.id, what } : null)}
           onAdded={(key, p) => setLists((l) => ({ ...l, [key]: [...l[key], p].sort((a, b) => a.name.localeCompare(b.name)) }))}
@@ -110,12 +120,14 @@ function Person({ role, p }: { role: string; p: PickPerson | null }) {
 
 function TripRow({
   trip: t,
+  isNew = false,
   people,
   open,
   onOpen,
   onAdded,
 }: {
   trip: TripItem;
+  isNew?: boolean;
   people: People;
   open: 'crew' | 'cancel' | null;
   onOpen: (what: 'crew' | 'cancel' | null) => void;
@@ -146,7 +158,7 @@ function TripRow({
   }
 
   return (
-    <li className="tr-row" data-status={t.status === 'cancelled' ? 'cancelled' : t.isPast ? 'past' : 'live'} aria-label={`${label}, ${t.routeName}`}>
+    <li id={`trip-${t.id}`} className="tr-row" data-new={isNew || undefined} data-status={t.status === 'cancelled' ? 'cancelled' : t.isPast ? 'past' : 'live'} aria-label={`${label}, ${t.routeName}`}>
       <div className="tr-row__main">
         <div className="tr-when">
           <span className="tr-when__time">{formatIstTime(depart)}</span>
@@ -156,7 +168,11 @@ function TripRow({
         <div className="tr-what">
           <span className="tr-what__bus">{t.busCode}</span>
           <span className="tr-what__route">{t.routeName}</span>
-          <span className="tr-what__status">{statusOf(t)}</span>
+          <span className="tr-what__status">
+            {statusOf(t)}
+            {t.scheduleId === null ? <Badge tone="plain">One trip</Badge> : null}
+            {isNew ? <span className="tr-new">Just added</span> : null}
+          </span>
         </div>
         <div className="tr-seats">
           <span className="tr-seats__text">
@@ -189,7 +205,7 @@ function TripRow({
       {open === 'cancel' ? (
         <div className="tr-panel tr-confirm" role="group" aria-label={`Cancel the ${label} trip`}>
           <p>
-            Cancel the <strong>{label}</strong> trip on {formatIstDate(depart)}? It is taken off sale. The schedule’s other trips stay.
+            Cancel the <strong>{label}</strong> trip on {formatIstDate(depart)}? It is taken off sale.{t.scheduleId === null ? '' : ' The schedule’s other trips stay.'}
           </p>
           {error ? (
             <p className="st-field__error" role="alert">

@@ -5,7 +5,9 @@ import { driverCanDrive } from '@/lib/server/crew-documents';
 import { requireRole } from '@/lib/server/guard';
 import { logError } from '@/lib/server/log';
 import { ScheduleError, createSchedule, updateSchedule, type ScheduleErrors } from '@/lib/server/schedules';
-import { cancelTrip, setTripCrew } from '@/lib/server/trips';
+import { cancelTrip, createSingleTrip, planWarnings, setTripCrew, whereabouts } from '@/lib/server/trips';
+import { daysBetween } from '@/lib/domain/documents';
+import { MAX_SCHEDULE_DAYS, expandSchedule } from '@/lib/domain/schedule';
 
 /* The /admin/schedules and /admin/trips screens call these straight from the client. Each one
    checks the person is an admin before anything else, lets lib/server/schedules and trips check and
@@ -126,5 +128,59 @@ export async function checkDriverAction(driverId: unknown, onDate: unknown, unti
   } catch (error) {
     logError('Driver check failed', error);
     return { ok: true, problems: [] };
+  }
+}
+
+export type SingleTripResult = { ok: true; tripId: number; istDate: string } | { ok: false; errors: ScheduleErrors };
+
+/** One trip on its own (/admin/trips/new): the same checks as a schedule's trips. */
+export async function createSingleTripAction(input: unknown): Promise<SingleTripResult> {
+  const me = await requireRole('admin');
+  const f = fields(input);
+  try {
+    const istDate = text(f.istDate);
+    const { tripId } = await createSingleTrip({ busId: whole(f.busId), routeId: whole(f.routeId), istDate, departTime: text(f.departTime), ...crewFrom(f) }, me.id);
+    refreshAdmin();
+    return { ok: true, tripId, istDate };
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+export type PlanCheck = { problems: string[]; total: number; before: { city: string; at: string } | null };
+
+const NO_CHECK: PlanCheck = { problems: [], total: 0, before: null };
+
+/**
+ * Where the bus will be and what doesn't follow on, for trips being planned: one trip (`istDate`
+ * and `departTime`) or a schedule's (`weekdays`, `dateFrom`, `dateTo`). The forms show these as
+ * warnings while they are filled in. Read only, nothing is logged.
+ */
+export async function planCheckAction(input: unknown): Promise<PlanCheck> {
+  await requireRole('admin');
+  const f = fields(input);
+  const busId = whole(f.busId);
+  const routeId = whole(f.routeId);
+  const time = text(f.departTime);
+  const key = /^\d{4}-\d{2}-\d{2}$/;
+  if (!busId || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(time)) return NO_CHECK;
+  try {
+    let at: Date[] = [];
+    if (key.test(text(f.istDate))) at = expandSchedule({ departTime: time, weekdays: 127, dateFrom: text(f.istDate), dateTo: text(f.istDate) });
+    else if (key.test(text(f.dateFrom)) && key.test(text(f.dateTo)) && text(f.dateTo) >= text(f.dateFrom)) {
+      const days = daysBetween(text(f.dateFrom), text(f.dateTo)) + 1;
+      if (days <= MAX_SCHEDULE_DAYS) at = expandSchedule({ departTime: time, weekdays: mask(f.weekdays) & 127, dateFrom: text(f.dateFrom), dateTo: text(f.dateTo) });
+    }
+    const now = Date.now();
+    if (!routeId) {
+      // no route yet: only where the bus will be
+      const where = at[0] ? await whereabouts(busId, at[0]) : null;
+      return { ...NO_CHECK, before: where ? { city: where.city, at: where.at.toISOString() } : null };
+    }
+    const result = await planWarnings(busId, routeId, at.filter((d) => d.getTime() > now));
+    return { problems: result.problems, total: result.total, before: result.before ? { city: result.before.city, at: result.before.at.toISOString() } : null };
+  } catch (error) {
+    logError('Plan check failed', error);
+    return NO_CHECK;
   }
 }

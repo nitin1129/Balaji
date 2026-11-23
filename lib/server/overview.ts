@@ -334,8 +334,12 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
       if (onlySwitched && detail.isActive === true) return `put the route ${thing} back in use`;
       return `updated the route ${thing}`;
     }
+    case 'create_return_route':
+      return text(detail.fromName) ? `added ${thing}, the way back of ${text(detail.fromName)}` : `added the return route ${thing}`;
+    case 'duplicate_route':
+      return text(detail.fromName) ? `copied ${text(detail.fromName)} as ${thing}` : `added the route ${thing} as a copy`;
     case 'save_fares':
-      return `saved the fares of ${thing}`;
+      return text(detail.copiedFrom) ? `gave ${thing} the fares of ${text(detail.copiedFrom)}, the other way round` : `saved the fares of ${thing}`;
     case 'create_surcharge':
       return `added the surcharge ${thing}`;
     case 'update_surcharge': {
@@ -358,6 +362,11 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
       return `changed the crew of ${tripWords(detail)}`;
     case 'cancel_trip':
       return `cancelled ${tripWords(detail)}`;
+    case 'create_trip': {
+      const at = typeof detail.departAt === 'string' ? new Date(detail.departAt) : null;
+      const when = at && !Number.isNaN(at.getTime()) ? ` at ${formatIstTime(at)} on ${formatIstDate(at)}` : '';
+      return `added a trip of ${busAndRoute(detail, 'on')}${when}`;
+    }
     // plain verbs, whatever the entity
     case 'create':
       return `added ${thing}`;

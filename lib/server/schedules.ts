@@ -49,6 +49,7 @@ export type ScheduleField =
   | 'driverId'
   | 'conductorId'
   | 'cleanerId'
+  | 'istDate'
   | 'form';
 export type ScheduleErrors = Partial<Record<ScheduleField, string>>;
 
@@ -70,11 +71,11 @@ export const failSchedule = (field: ScheduleField, message: string): never => {
 const NO_SCHEDULE = 'No schedule with that id';
 const TOO_LONG = `Keep it to ${MAX_SCHEDULE_DAYS} days at a time. You can extend it later.`;
 
-const isId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
-const isTime = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(t);
+export const isId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
+export const isTime = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(t);
 
 /** A real calendar day written YYYY-MM-DD. */
-function isDateKey(key: unknown): key is string {
+export function isDateKey(key: unknown): key is string {
   if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
   const d = new Date(`${key}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === key;
@@ -140,7 +141,7 @@ export async function checkCrew(
 /* ---------- the bus and the route ---------- */
 
 /** Lock the bus row: every schedule change for one bus is taken one after the other from here on. */
-async function lockBus(busId: number, database: DbOrTx) {
+export async function lockBus(busId: number, database: DbOrTx) {
   const [bus] = isId(busId)
     ? await database.select({ id: buses.id, code: buses.code, isActive: buses.isActive }).from(buses).where(eq(buses.id, busId)).for('update')
     : [];
@@ -160,7 +161,7 @@ export async function routeDurations(routeIds: number[], database: DbOrTx): Prom
   return out;
 }
 
-async function usableRoute(routeId: number, database: DbOrTx) {
+export async function usableRoute(routeId: number, database: DbOrTx) {
   if (!isId(routeId)) failSchedule('routeId', 'Choose the route');
   const [route] = await database.select({ id: routes.id, name: routes.name, isActive: routes.isActive }).from(routes).where(eq(routes.id, routeId)).limit(1);
   if (!route) failSchedule('routeId', 'That route is no longer there. Choose another.');
@@ -175,9 +176,9 @@ async function usableRoute(routeId: number, database: DbOrTx) {
 
 const MINUTE = 60_000;
 /** The longest a route may run (lib/domain/routes MAX_ROUTE_MINUTES): how far back an earlier trip can reach. */
-const LONGEST_MS = 48 * 60 * MINUTE;
+export const LONGEST_MS = 48 * 60 * MINUTE;
 
-type Planned = { at: Date; routeId: number; duration: number };
+export type Planned = { at: Date; routeId: number; duration: number };
 
 /**
  * Sort the planned trips into new ones and ones already there (the same bus, time and route), and
@@ -185,7 +186,7 @@ type Planned = { at: Date; routeId: number; duration: number };
  * the same for each of its trips not cancelled. `ignore` are this bus's trips being moved.
  * Run while the bus row is locked.
  */
-async function planTrips(busId: number, busCode: string, planned: Planned[], ignore: number[], database: DbOrTx): Promise<{ fresh: Planned[]; skipped: number }> {
+export async function planTrips(busId: number, busCode: string, planned: Planned[], ignore: number[], database: DbOrTx): Promise<{ fresh: Planned[]; skipped: number }> {
   if (planned.length === 0) return { fresh: [], skipped: 0 };
   const first = Math.min(...planned.map((p) => p.at.getTime()));
   const last = Math.max(...planned.map((p) => p.at.getTime() + p.duration * MINUTE));

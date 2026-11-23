@@ -45,3 +45,12 @@ describe('schedules and trips', () => {
     expect(backLink('admin', '/admin/trips')).toEqual({ href: '/admin', label: 'Overview' });
   });
 });
+
+describe('one trip and a bus’s plan', () => {
+  it('lead back to Trips and to Buses', () => {
+    expect(currentNav('admin', '/admin/trips/new')?.item.key).toBe('trips');
+    expect(backLink('admin', '/admin/trips/new')).toEqual({ href: '/admin/trips', label: 'Trips' });
+    expect(currentNav('admin', '/admin/buses/3/plan')?.item.key).toBe('buses');
+    expect(backLink('admin', '/admin/buses/3/plan')).toEqual({ href: '/admin/buses', label: 'Buses' });
+  });
+});

@@ -3,7 +3,21 @@ import { asc, eq } from 'drizzle-orm';
 import { activityLog, buses, fares, routes, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { parseActivityData } from '@/lib/server/activity';
-import { RouteError, createRoute, getRoute, listCities, listRoutes, saveRoute, type StopInput } from '@/lib/server/routes';
+import {
+  RouteError,
+  copyReversedFares,
+  createReturnRoute,
+  createRoute,
+  duplicateRoute,
+  faresHelp,
+  getRoute,
+  listCities,
+  listRoutes,
+  routesStartingAt,
+  saveRoute,
+  type StopInput,
+} from '@/lib/server/routes';
+import { recentActivity } from '@/lib/server/overview';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
 
 let db: Db;
@@ -364,5 +378,116 @@ describe('listRoutes and listCities', () => {
       { routeId: Number(r.insertId), seq: 1, city: 'Salem ', point: 'Bus Stand', minutesFromStart: 300 },
     ]);
     expect(await listCities(db)).toEqual(['Chennai', 'Madurai', 'Salem', 'Trichy']);
+  });
+});
+
+/* ---------- the way back, copies, and where a bus can go next ---------- */
+
+const CHENNAI_TRICHY: StopInput[] = [
+  { city: 'Chennai', point: 'Koyambedu', minutesFromStart: 0 },
+  { city: 'Vellore', point: 'New Bus Stand', minutesFromStart: 150 },
+  { city: 'Trichy', point: 'Chathiram', minutesFromStart: 400 },
+];
+
+const stopRows = async (routeId: number) =>
+  (await db.select().from(stops).where(eq(stops.routeId, routeId)).orderBy(asc(stops.seq))).map((s) => [s.seq, s.city, s.point, s.minutesFromStart]);
+
+describe('createReturnRoute', () => {
+  it('reverses the stops, mirrors the minutes and names it the other way round, with no fares', async () => {
+    const owner = await addAdmin();
+    const there = await createRoute({ name: 'Chennai to Trichy', stops: CHENNAI_TRICHY }, owner, db);
+    await db.insert(fares).values({ routeId: there, fromSeq: 0, toSeq: 2, seatClass: 'seater', amountPaise: 60000 });
+
+    const back = await createReturnRoute(there, owner, db);
+    const route = await getRoute(back, db);
+    expect(route?.name).toBe('Trichy to Chennai');
+    expect(route?.isActive).toBe(true);
+    expect(await stopRows(back)).toEqual([
+      [0, 'Trichy', 'Chathiram', 0],
+      [1, 'Vellore', 'New Bus Stand', 250],
+      [2, 'Chennai', 'Koyambedu', 400],
+    ]);
+    expect(await db.select().from(fares).where(eq(fares.routeId, back))).toEqual([]);
+
+    const [log] = await db.select().from(activityLog).where(eq(activityLog.entityId, back));
+    expect(log.action).toBe('create_return_route');
+    expect(parseActivityData(log.data)).toMatchObject({ name: 'Trichy to Chennai', fromName: 'Chennai to Trichy', stops: 3 });
+    expect((await recentActivity(1, db))[0].text).toBe('added Trichy to Chennai, the way back of Chennai to Trichy');
+
+    // the name can change afterwards like any route's
+    await saveRoute(back, { name: 'Trichy to Chennai via Vellore', isActive: true, stops: (route?.stops ?? []).map((s) => ({ id: s.id, city: s.city, point: s.point, minutesFromStart: s.minutesFromStart })) }, owner, db);
+    expect((await getRoute(back, db))?.name).toBe('Trichy to Chennai via Vellore');
+  });
+
+  it('picks a free name when the way back already exists, and refuses an unknown route', async () => {
+    const owner = await addAdmin();
+    const there = await createRoute({ name: 'Chennai to Trichy', stops: CHENNAI_TRICHY }, owner, db);
+    await createReturnRoute(there, owner, db);
+    const again = await createReturnRoute(there, owner, db);
+    expect((await getRoute(again, db))?.name).toBe('Trichy to Chennai (2)');
+    await expect(createReturnRoute(9999, owner, db)).rejects.toThrow('No route with that id');
+  });
+});
+
+describe('duplicateRoute', () => {
+  it('keeps the stops in order, names it a copy and logs duplicate_route', async () => {
+    const owner = await addAdmin();
+    const there = await createRoute({ name: 'Chennai to Trichy', stops: CHENNAI_TRICHY }, owner, db);
+    const copy = await duplicateRoute(there, owner, db);
+    expect((await getRoute(copy, db))?.name).toBe('Chennai to Trichy (copy)');
+    expect(await stopRows(copy)).toEqual(await stopRows(there));
+    expect((await getRoute(await duplicateRoute(there, owner, db), db))?.name).toBe('Chennai to Trichy (copy 2)');
+
+    const [log] = await db.select().from(activityLog).where(eq(activityLog.entityId, copy));
+    expect(log.action).toBe('duplicate_route');
+    expect((await recentActivity(5, db)).map((e) => e.text)).toContain('copied Chennai to Trichy as Chennai to Trichy (copy)');
+  });
+});
+
+describe('copyReversedFares', () => {
+  it('copies each fare to the same pair the other way along, by mirrored stop numbers', async () => {
+    const owner = await addAdmin();
+    const there = await createRoute({ name: 'Chennai to Trichy', stops: CHENNAI_TRICHY }, owner, db);
+    await db.insert(fares).values([
+      { routeId: there, fromSeq: 0, toSeq: 1, seatClass: 'seater', amountPaise: 30000 }, // Chennai to Vellore
+      { routeId: there, fromSeq: 0, toSeq: 2, seatClass: 'seater', amountPaise: 60000 }, // Chennai to Trichy
+      { routeId: there, fromSeq: 1, toSeq: 2, seatClass: 'sleeper_lower', amountPaise: 45000 }, // Vellore to Trichy
+    ]);
+    const back = await createReturnRoute(there, owner, db);
+    expect(await faresHelp(back, db)).toEqual({ fares: 0, reverse: { id: there, name: 'Chennai to Trichy', fares: 3 } });
+    expect(await copyReversedFares(there, back, owner, db)).toBe(3);
+    expect(await faresHelp(back, db)).toEqual({ fares: 3, reverse: null });
+    const copied = (await db.select().from(fares).where(eq(fares.routeId, back))).map((f) => [f.fromSeq, f.toSeq, f.seatClass, f.amountPaise]);
+    expect(copied.sort()).toEqual(
+      [
+        [1, 2, 'seater', 30000], // Vellore to Chennai
+        [0, 2, 'seater', 60000], // Trichy to Chennai
+        [0, 1, 'sleeper_lower', 45000], // Trichy to Vellore
+      ].sort(),
+    );
+    expect((await recentActivity(1, db))[0].text).toBe('gave Trichy to Chennai the fares of Chennai to Trichy, the other way round');
+    // once it has fares, it is changed on the Fares page instead
+    await expect(copyReversedFares(there, back, owner, db)).rejects.toThrow('Trichy to Chennai already has fares');
+  });
+
+  it('refuses when the stops no longer mirror each other', async () => {
+    const owner = await addAdmin();
+    const there = await createRoute({ name: 'Chennai to Trichy', stops: CHENNAI_TRICHY }, owner, db);
+    const other = await createRoute({ name: 'Trichy to Salem', stops: [{ city: 'Trichy', point: 'A', minutesFromStart: 0 }, { city: 'Salem', point: 'B', minutesFromStart: 120 }] }, owner, db);
+    await expect(copyReversedFares(there, other, owner, db)).rejects.toThrow('The stops of Trichy to Salem are not those of Chennai to Trichy the other way round');
+  });
+});
+
+describe('routesStartingAt', () => {
+  it('lists the routes in use that start at a city, whatever its case', async () => {
+    const owner = await addAdmin();
+    const there = await createRoute({ name: 'Chennai to Trichy', stops: CHENNAI_TRICHY }, owner, db);
+    const back = await createReturnRoute(there, owner, db);
+    const off = await createRoute({ name: 'Chennai to Salem', stops: [{ city: 'Chennai', point: 'Guindy', minutesFromStart: 0 }, { city: 'Salem', point: 'B', minutesFromStart: 300 }] }, owner, db);
+    await saveRoute(off, { name: 'Chennai to Salem', isActive: false, stops: ((await getRoute(off, db))?.stops ?? []).map((s) => ({ id: s.id, city: s.city, point: s.point, minutesFromStart: s.minutesFromStart })) }, owner, db);
+
+    expect((await routesStartingAt('  chennai ', db)).map((r) => r.id)).toEqual([there]);
+    expect((await routesStartingAt('TRICHY', db)).map((r) => [r.id, r.fromCity, r.toCity, r.durationMin])).toEqual([[back, 'Trichy', 'Chennai', 400]]);
+    expect(await routesStartingAt('Madurai', db)).toEqual([]);
   });
 });

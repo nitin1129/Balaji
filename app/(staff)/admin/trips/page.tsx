@@ -4,7 +4,7 @@ import EmptyState from '@/components/staff/EmptyState';
 import PageHeader from '@/components/staff/PageHeader';
 import TripFilters, { tripsHref } from '@/components/staff/schedules/TripFilters';
 import TripList from '@/components/staff/schedules/TripList';
-import { PlusIcon, TripIcon } from '@/components/icons';
+import { PlusIcon, ScheduleIcon, TripIcon } from '@/components/icons';
 import { addDays } from '@/lib/domain/documents';
 import { formatIstDate, istDateKey } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
@@ -28,7 +28,7 @@ const dayWords = (key: string) => {
 export default async function TripsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string | string[]; route?: string | string[]; bus?: string | string[] }>;
+  searchParams: Promise<{ date?: string | string[]; route?: string | string[]; bus?: string | string[]; new?: string | string[] }>;
 }) {
   await requireRole('admin');
   const sp = await searchParams;
@@ -56,9 +56,14 @@ export default async function TripsPage({
         title="Trips"
         description="Every departure on one day, in India time, with its crew and seats. Change one trip’s crew or cancel it here."
         actions={
-          <Button href="/admin/schedules/new" icon={PlusIcon}>
-            Allocate a bus
-          </Button>
+          <>
+            <Button href={`/admin/trips/new?date=${date >= today ? date : today}`} icon={PlusIcon}>
+              Add one trip
+            </Button>
+            <Button href="/admin/schedules/new" icon={ScheduleIcon}>
+              Allocate a bus
+            </Button>
+          </>
         }
       />
 
@@ -99,6 +104,7 @@ export default async function TripsPage({
         ) : (
           <TripList
             key={date}
+            highlight={idOf(one(sp.new))}
             trips={trips.map((t) => ({
               id: t.id,
               departAt: t.departAt.toISOString(),

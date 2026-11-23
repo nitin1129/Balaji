@@ -3,6 +3,7 @@ import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { fares, routes, seatLegs, stops, trips } from '@/lib/db/schema';
 import { logActivity } from '@/lib/server/activity';
 import { MAX_ROUTE_MINUTES, MAX_STOPS, defaultRouteName, formatDuration, tidyCity, tidyPoint } from '@/lib/domain/routes';
+import { mirrorFarePair, reverseStops } from '@/lib/domain/plan';
 
 /* Routes: the stops a bus calls at, in order, each a city, a boarding or drop point and the minutes
    from the first stop. Fares, schedules, search and the seat map all count stops by their place on
@@ -387,4 +388,110 @@ export async function saveRoute(
 
     await logActivity(actorId, 'update_route', 'route', id, { name: route.name, changed, isActive }, tx);
   });
+}
+
+/* ---------- the way back, copies, and where a bus can go next ---------- */
+
+/** A route's name, its in-use switch and its stops, read while it is locked against a change. */
+async function lockedRoute(id: number, database: DbOrTx, mode: 'share' | 'update' = 'share') {
+  if (!Number.isSafeInteger(id) || id <= 0) fail('form', NO_ROUTE);
+  const [route] = await database.select({ id: routes.id, name: routes.name, isActive: routes.isActive }).from(routes).where(eq(routes.id, id)).for(mode);
+  if (!route) fail('form', NO_ROUTE);
+  return { ...route!, stops: await stopsOf(id, database) };
+}
+
+/** `base`, or `base (2)`, `base (3)` ... (with a word: `base (copy)`, `base (copy 2)`): the first no route has. */
+async function freeName(base: string, database: DbOrTx, word?: string): Promise<string> {
+  // a fleet has tens of routes, not thousands: read the names once
+  const taken = new Set((await database.select({ name: routes.name }).from(routes)).map((r) => r.name.toLowerCase()));
+  const candidates = word ? [`${base} (${word})`] : [base];
+  for (let n = 2; n < 1000; n++) candidates.push(word ? `${base} (${word} ${n})` : `${base} (${n})`);
+  return candidates.find((c) => !taken.has(c.toLowerCase()) && c.length <= 191) ?? fail('name', 'Could not find a free name. Rename the older copies first.');
+}
+
+/** A new route with these stops (already tidy), numbered from 0. */
+async function insertRoute(name: string, isActive: boolean, list: { city: string; point: string; minutesFromStart: number }[], database: DbOrTx) {
+  const [res] = await database.insert(routes).values({ name, isActive });
+  const id = Number(res.insertId);
+  await database.insert(stops).values(list.map((s, seq) => ({ routeId: id, seq, city: s.city, point: s.point, minutesFromStart: s.minutesFromStart })));
+  return id;
+}
+
+/**
+ * The way back of a route: its stops in the other order with the same points, the last stop first at
+ * 0 and each at (journey minus its old minutes), named "<last city> to <first city>" (or that with
+ * a number, when taken; it can be renamed after). It starts with no fares. Logs `create_return_route`.
+ */
+export async function createReturnRoute(routeId: number, actorId: number, database: DbOrTx = appDb): Promise<number> {
+  return database.transaction(async (tx) => {
+    const from = await lockedRoute(routeId, tx);
+    if (from.stops.length < 2) fail('stops', `${from.name} needs at least two stops first`);
+    const back = reverseStops(from.stops);
+    const name = await freeName(defaultRouteName(back[0].city, back[back.length - 1].city), tx);
+    const id = await insertRoute(name, Boolean(from.isActive), back, tx);
+    await logActivity(actorId, 'create_return_route', 'route', id, { name, fromId: from.id, fromName: from.name, stops: back.length }, tx);
+    return id;
+  });
+}
+
+/** A copy of a route with the same stops, named "<name> (copy)", to change into a new one. No fares. Logs `duplicate_route`. */
+export async function duplicateRoute(routeId: number, actorId: number, database: DbOrTx = appDb): Promise<number> {
+  return database.transaction(async (tx) => {
+    const from = await lockedRoute(routeId, tx);
+    if (from.stops.length === 0) fail('stops', `${from.name} has no stops to copy`);
+    const name = await freeName(from.name, tx, 'copy');
+    const id = await insertRoute(name, Boolean(from.isActive), from.stops, tx);
+    await logActivity(actorId, 'duplicate_route', 'route', id, { name, fromId: from.id, fromName: from.name, stops: from.stops.length }, tx);
+    return id;
+  });
+}
+
+/**
+ * Give a return route the fares of the route it reverses: each fare from stop a to b becomes the
+ * fare from the mirrored b to the mirrored a, same class and amount. Only while the return route has
+ * no fares, and only when its stops are that route's cities the other way round. Logs `save_fares`.
+ * Returns how many fares were copied.
+ */
+export async function copyReversedFares(fromRouteId: number, toRouteId: number, actorId: number, database: DbOrTx = appDb): Promise<number> {
+  return database.transaction(async (tx) => {
+    // the target first (it is written), then the source
+    const to = await lockedRoute(toRouteId, tx, 'update');
+    const from = await lockedRoute(fromRouteId, tx);
+    const n = from.stops.length;
+    const mirrored = n >= 2 && to.stops.length === n && to.stops.every((s, i) => tidyCity(s.city) === tidyCity(from.stops[n - 1 - i].city));
+    if (!mirrored) fail('form', `The stops of ${to.name} are not those of ${from.name} the other way round`);
+    const [{ have }] = await tx.select({ have: sql<number>`count(*)` }).from(fares).where(eq(fares.routeId, toRouteId));
+    if (Number(have) > 0) fail('form', `${to.name} already has fares. Change them on the Fares page.`);
+    const source = await tx.select().from(fares).where(eq(fares.routeId, fromRouteId));
+    if (source.length === 0) fail('form', `${from.name} has no fares to copy yet`);
+    await tx.insert(fares).values(
+      source.map((f) => ({ routeId: toRouteId, ...mirrorFarePair(f, n), seatClass: f.seatClass, amountPaise: f.amountPaise })),
+    );
+    await logActivity(actorId, 'save_fares', 'route', toRouteId, { name: to.name, fares: source.length, copiedFrom: from.name }, tx);
+    return source.length;
+  });
+}
+
+/** The routes in use (with two stops or more) that start at a city, whatever its case: "Next trip from Vellore". */
+export async function routesStartingAt(city: string, database: DbOrTx = appDb): Promise<RouteSummary[]> {
+  const want = tidyCity(city ?? '');
+  if (!want) return [];
+  return (await listRoutes(database)).filter((r) => r.isActive && r.stops >= 2 && tidyCity(r.fromCity) === want);
+}
+
+/**
+ * How a route stands for fares: how many it has and, when it has none, a route whose stops are its
+ * own the other way round that does (its fares can be copied across reversed). Read only.
+ */
+export async function faresHelp(routeId: number, database: DbOrTx = appDb): Promise<{ fares: number; reverse: { id: number; name: string; fares: number } | null }> {
+  const counts = await database.select({ routeId: fares.routeId, n: sql<number>`count(*)` }).from(fares).groupBy(fares.routeId);
+  const count = (id: number) => Number(counts.find((c) => c.routeId === id)?.n ?? 0);
+  const own = count(routeId);
+  if (own > 0) return { fares: own, reverse: null };
+  const all = await listRoutes(database);
+  const me = all.find((r) => r.id === routeId);
+  if (!me || me.cities.length < 2) return { fares: 0, reverse: null };
+  const back = [...me.cities].reverse().map(tidyCity).join('|');
+  const match = all.find((r) => r.id !== routeId && count(r.id) > 0 && r.cities.map(tidyCity).join('|') === back);
+  return { fares: 0, reverse: match ? { id: match.id, name: match.name, fares: count(match.id) } : null };
 }
