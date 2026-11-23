@@ -284,7 +284,6 @@ function CrewEditor({
           onAdded={(p) => onAdded('conductors', p)}
           error={errors.conductorId}
           buses={people.buses}
-          defaultBusId={t.busId}
         />
         <CrewPicker
           role="cleaner"

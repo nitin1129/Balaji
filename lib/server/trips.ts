@@ -5,7 +5,7 @@ import { buses, crew, routes, seatLegs, seats, stops, trips, users } from '@/lib
 import { expandSchedule } from '@/lib/domain/schedule';
 import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
-import { ScheduleError, checkCrew, failSchedule, routeDurations, type CrewInput } from '@/lib/server/schedules';
+import { ScheduleError, checkCrew, checkCrewFree, failSchedule, routeDurations, type CrewInput } from '@/lib/server/schedules';
 
 /* Trips: one bus leaving on one route at one time, made by a schedule. The Trips page lists one
    India day at a time with who is working each trip and how full it is. One trip's crew can change
@@ -146,6 +146,8 @@ async function lockTrip(tripId: number, database: DbOrTx) {
       driverId: trips.driverId,
       conductorId: trips.conductorId,
       cleanerId: trips.cleanerId,
+      busId: trips.busId,
+      routeId: trips.routeId,
       busCode: buses.code,
       routeName: routes.name,
     })
@@ -172,10 +174,15 @@ const about = (t: { busCode: string; routeName: string; departAt: Date }) => ({
  */
 export async function setTripCrew(tripId: number, input: CrewInput, actorId: number, database: DbOrTx = appDb): Promise<void> {
   await database.transaction(async (tx) => {
+    // the same lock order as the schedules: the bus, then the people, then trips
+    const [peek] = Number.isSafeInteger(tripId) && tripId > 0 ? await tx.select({ busId: trips.busId }).from(trips).where(eq(trips.id, tripId)).limit(1) : [];
+    if (peek) await tx.select({ id: buses.id }).from(buses).where(eq(buses.id, peek.busId)).for('update');
     const t = await lockTrip(tripId, tx);
     if (t.status === 'cancelled') failSchedule('form', 'This trip is cancelled, so its crew can’t change');
     if (t.status === 'departed' || t.departAt <= new Date()) failSchedule('form', 'This trip has already left, so its crew can’t change');
     const team = await checkCrew(input ?? ({} as CrewInput), istDateKey(t.departAt), tx);
+    const duration = (await routeDurations([t.routeId], tx)).get(t.routeId) ?? 0;
+    await checkCrewFree(team, t.busId, [{ at: t.departAt, duration }], [t.id], tx);
 
     const changed = [
       ...(team.driverId !== t.driverId ? ['driver'] : []),

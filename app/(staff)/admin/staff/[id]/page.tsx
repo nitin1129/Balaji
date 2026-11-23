@@ -33,7 +33,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
   const facts = [
     { label: 'Phone', value: member.phone ? formatPhone(member.phone) : muted('Not given') },
     { label: 'Email', value: member.email ?? muted('Not given') },
-    ...(member.role === 'conductor' ? [{ label: 'Bus', value: member.busCode ?? muted('No bus') }] : []),
+    ...(member.role === 'conductor' ? [{ label: 'Usual bus', value: member.busCode ?? muted('None') }] : []),
     { label: 'Last signed in', value: member.lastSignInAt ? formatIstDateTime(member.lastSignInAt) : muted('Not yet') },
   ];
 

@@ -14,7 +14,8 @@ import { toast } from '../Toast';
 /* Pick who works a bus: a search box over the active drivers, conductors or cleaners (by name or
    mobile number), or add someone new right here without leaving the schedule. A new driver or
    cleaner is a name, a mobile and (drivers) a licence number; a new conductor is a staff account, so
-   they also get a password (shown once, to copy) and a usual bus. Whoever is added is picked at once.
+   they also get a password (shown once, to copy) and, if wanted, a usual bus (several conductors
+   may share one: it only decides who is picked first). Whoever is added is picked at once.
    The search follows the ARIA combobox pattern: arrows move, Enter picks, Escape closes. */
 
 export type CrewRoleKey = 'driver' | 'conductor' | 'cleaner';
@@ -47,7 +48,6 @@ export default function CrewPicker({
   optional = false,
   hint,
   buses = [],
-  defaultBusId = null,
   children,
 }: {
   role: CrewRoleKey;
@@ -60,9 +60,8 @@ export default function CrewPicker({
   error?: string;
   optional?: boolean;
   hint?: React.ReactNode;
-  /** Conductors only: the buses, for their usual bus. */
+  /** Conductors only: the buses, for their optional usual bus. */
   buses?: BusOption[];
-  defaultBusId?: number | null;
   /** Shown under the field (the driver's papers). */
   children?: React.ReactNode;
 }) {
@@ -218,7 +217,6 @@ export default function CrewPicker({
         <AddPerson
           role={role}
           buses={buses}
-          defaultBusId={defaultBusId}
           onCancel={() => {
             setAdding(false);
             requestAnimationFrame(() => document.getElementById(`${id}-add`)?.focus());
@@ -247,26 +245,20 @@ export default function CrewPicker({
 function AddPerson({
   role,
   buses,
-  defaultBusId,
   onCancel,
   onAdded,
 }: {
   role: CrewRoleKey;
   buses: BusOption[];
-  defaultBusId: number | null;
   onCancel: () => void;
   onAdded: (person: PickPerson, password: string | null) => void;
 }) {
   const base = `cp-${role}-new`;
-  const free = buses.filter((b) => !b.conductorName);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [licenceNo, setLicenceNo] = useState('');
   const [password, setPassword] = useState('');
-  const [busId, setBusId] = useState(() => {
-    const start = free.find((b) => b.id === defaultBusId) ?? free[0];
-    return start ? String(start.id) : '';
-  });
+  const [busId, setBusId] = useState('');
   const [errors, setErrors] = useState<AddErrors>({});
   const [pending, setPending] = useState(false);
   const firstRef = useRef<HTMLDivElement>(null);
@@ -392,8 +384,9 @@ function AddPerson({
             <Field
               id={`${base}-bus`}
               label="Usual bus"
+              optional
               error={errors.busId}
-              hint={free.length ? 'They are picked first whenever this bus is allocated.' : 'Every bus already has a usual conductor. Add this one from Staff instead.'}
+              hint="Picked first when that bus is allocated. Several conductors can share one."
             >
               {(c) => (
                 <select
@@ -404,11 +397,11 @@ function AddPerson({
                     setBusId(e.target.value);
                     clear('busId');
                   }}
-                  disabled={free.length === 0}
                 >
+                  <option value="">No usual bus</option>
                   {buses.map((b) => (
-                    <option key={b.id} value={b.id} disabled={Boolean(b.conductorName)}>
-                      {b.conductorName ? `${b.code} (has ${b.conductorName})` : b.code}
+                    <option key={b.id} value={b.id}>
+                      {b.conductorName ? `${b.code} (usually ${b.conductorName} too)` : b.code}
                     </option>
                   ))}
                 </select>
@@ -433,7 +426,7 @@ function AddPerson({
         <Button variant="ghost" onClick={onCancel} disabled={pending}>
           Cancel
         </Button>
-        <Button icon={PlusIcon} onClick={() => void add()} loading={pending} disabled={role === 'conductor' && free.length === 0}>
+        <Button icon={PlusIcon} onClick={() => void add()} loading={pending}>
           {pending ? 'Adding' : `Add ${noun}`}
         </Button>
       </div>

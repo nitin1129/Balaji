@@ -1,8 +1,8 @@
-import { and, asc, eq, gt, gte, inArray, isNull, lt, max, ne, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, lt, max, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { buses, crew, routes, schedules, seatLegs, stops, trips, users } from '@/lib/db/schema';
-import { addDays, daysBetween } from '@/lib/domain/documents';
+import { addDays, daysBetween, formatDateKey } from '@/lib/domain/documents';
 import { formatDuration } from '@/lib/domain/routes';
 import { MAX_SCHEDULE_DAYS, expandSchedule } from '@/lib/domain/schedule';
 import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
@@ -89,13 +89,28 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * licence on file, or an expired PSV badge, is only a warning, shown by the form), an active
  * conductor, and a cleaner only if one is given. Throws with every problem at once.
  */
-export async function checkCrew(input: CrewInput, onDate: string, database: DbOrTx): Promise<{ driverId: number; conductorId: number; cleanerId: number | null }> {
+export async function checkCrew(
+  input: CrewInput,
+  onDate: string,
+  database: DbOrTx,
+  lastDate?: string,
+): Promise<{ driverId: number; conductorId: number; cleanerId: number | null }> {
   const errors: ScheduleErrors = {};
+  // their rows locked, in one order everywhere (after the bus): two saves can't book one person twice
+  const crewIds = [input.driverId, input.cleanerId].filter(isId);
+  if (crewIds.length) await database.select({ id: crew.id }).from(crew).where(inArray(crew.id, crewIds)).orderBy(asc(crew.id)).for('update');
+  if (isId(input.conductorId)) await database.select({ id: users.id }).from(users).where(eq(users.id, input.conductorId)).for('update');
 
   if (!isId(input.driverId)) errors.driverId = 'Choose the driver';
   else {
     const can = await driverCanDrive(input.driverId, onDate, database);
     if (!can.ok) errors.driverId = can.problems[0] ?? 'Choose another driver';
+    else if (lastDate && lastDate > onDate) {
+      // the licence has to last to the final trip, not just the first
+      const end = await driverCanDrive(input.driverId, lastDate, database);
+      const lapse = end.ok ? undefined : end.problems.find((p) => p.startsWith('Driving licence expired on '));
+      if (lapse) errors.driverId = `${lapse.replace('expired on', 'runs out on')}, before the last trip on ${formatDateKey(lastDate)}`;
+    }
   }
 
   if (!isId(input.conductorId)) errors.conductorId = 'Choose the conductor';
@@ -219,6 +234,71 @@ async function planTrips(busId: number, busCode: string, planned: Planned[], ign
   return { fresh, skipped };
 }
 
+/* ---------- a person in two places ---------- */
+
+export type Slot = { at: Date; duration: number };
+
+/**
+ * Nobody works two buses at once: refuse when the driver, conductor or cleaner is already on a
+ * trip of another bus (not cancelled) whose [depart, depart + duration) overlaps one of `slots`,
+ * naming that trip. `ignore` are trips being changed. Run after checkCrew has locked their rows.
+ */
+export async function checkCrewFree(
+  team: { driverId: number; conductorId: number; cleanerId: number | null },
+  busId: number,
+  slots: Slot[],
+  ignore: number[],
+  database: DbOrTx,
+): Promise<void> {
+  if (slots.length === 0) return;
+  const first = Math.min(...slots.map((s) => s.at.getTime()));
+  const last = Math.max(...slots.map((s) => s.at.getTime() + s.duration * MINUTE));
+  const who: SQL[] = [eq(trips.driverId, team.driverId), eq(trips.conductorId, team.conductorId)];
+  if (team.cleanerId !== null) who.push(eq(trips.cleanerId, team.cleanerId));
+  const where: SQL[] = [
+    ne(trips.busId, busId),
+    ne(trips.status, 'cancelled'),
+    gt(trips.departAt, new Date(first - LONGEST_MS)),
+    lt(trips.departAt, new Date(last)),
+    or(...who) as SQL,
+  ];
+  if (ignore.length) where.push(notInArray(trips.id, ignore));
+  const busy = await database
+    .select({ id: trips.id, at: trips.departAt, routeId: trips.routeId, busCode: buses.code, driverId: trips.driverId, conductorId: trips.conductorId, cleanerId: trips.cleanerId })
+    .from(trips)
+    .innerJoin(buses, eq(buses.id, trips.busId))
+    .where(and(...where))
+    .orderBy(asc(trips.departAt))
+    .for('share');
+  if (busy.length === 0) return;
+  const durations = await routeDurations(busy.map((b) => b.routeId), database);
+  const sorted = [...slots].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const clashFor = (column: 'driverId' | 'conductorId' | 'cleanerId', id: number | null) => {
+    if (id === null) return null;
+    for (const s of sorted) {
+      const start = s.at.getTime();
+      const end = start + s.duration * MINUTE;
+      const hit = busy.find((b) => b[column] === id && start < b.at.getTime() + (durations.get(b.routeId) ?? 0) * MINUTE && b.at.getTime() < end);
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  const errors: ScheduleErrors = {};
+  const when = (b: { busCode: string; at: Date }) => `${b.busCode} at ${formatIstTime(b.at)} on ${formatIstDate(b.at)}`;
+  const crewName = async (id: number) => (await database.select({ name: crew.name }).from(crew).where(eq(crew.id, id)).limit(1))[0]?.name ?? 'They';
+  const d = clashFor('driverId', team.driverId);
+  if (d) errors.driverId = `${await crewName(team.driverId)} is already driving ${when(d)}`;
+  const c = clashFor('conductorId', team.conductorId);
+  if (c) {
+    const [u] = await database.select({ name: users.name }).from(users).where(eq(users.id, team.conductorId)).limit(1);
+    errors.conductorId = `${u?.name ?? 'They'} is already the conductor of ${when(c)}`;
+  }
+  const k = clashFor('cleanerId', team.cleanerId);
+  if (k) errors.cleanerId = `${await crewName(team.cleanerId!)} is already the cleaner of ${when(k)}`;
+  if (Object.keys(errors).length > 0) throw new ScheduleError(errors);
+}
+
 /* ---------- checking what was typed ---------- */
 
 function checkDates(input: { departTime: unknown; weekdays?: unknown; dateFrom: unknown; dateTo: unknown }, errors: ScheduleErrors, today: string) {
@@ -266,13 +346,15 @@ export async function createSchedule(
       if (!bus) failSchedule('busId', 'That bus is no longer there. Choose another.');
       if (!bus!.isActive) failSchedule('busId', `${bus!.code} is not in service. Put it back in service on its page first.`);
       const route = await usableRoute(input.routeId, tx);
-      const team = await checkCrew(input, input.dateFrom, tx);
+      // the licence must cover every trip, the first to the last
+      const team = await checkCrew(input, istDateKey(times[0]), tx, istDateKey(times[times.length - 1]));
 
       const { fresh, skipped } = await planTrips(bus!.id, bus!.code, times.map((at) => ({ at, routeId: route.id, duration: route.duration })), [], tx);
 
-      // the very same schedule asked for again (a second press, a retry): carry on with it
+      // the very same schedule asked for again (a second press, a retry): carry on with it, unless
+      // the crew differs (that is an edit, made on its page)
       const [twin] = await tx
-        .select({ id: schedules.id })
+        .select({ id: schedules.id, driverId: schedules.driverId, conductorId: schedules.conductorId, cleanerId: schedules.cleanerId })
         .from(schedules)
         .where(
           and(
@@ -285,6 +367,11 @@ export async function createSchedule(
           ),
         )
         .limit(1);
+      if (twin && (twin.driverId !== team.driverId || twin.conductorId !== team.conductorId || (twin.cleanerId ?? null) !== team.cleanerId)) {
+        failSchedule('form', 'This schedule already exists with other crew. Edit it instead.');
+      }
+      // and nobody on it is on another bus at the same time
+      await checkCrewFree(team, bus!.id, fresh, [], tx);
 
       let scheduleId = twin?.id;
       if (!scheduleId) {
@@ -365,7 +452,10 @@ export async function updateSchedule(
       const from = s.dateFrom > today ? s.dateFrom : today;
       if (daysBetween(from, input.dateTo) + 1 > MAX_SCHEDULE_DAYS) failSchedule('dateTo', TOO_LONG);
 
-      const team = await checkCrew(input, from, tx);
+      // the licence must last to the final trip still to come once this is saved
+      const plannedDays = expandSchedule({ departTime: input.departTime, weekdays: s.weekdays, dateFrom: from, dateTo: input.dateTo }).filter((t) => t > now);
+      const lastDay = plannedDays.length ? istDateKey(plannedDays[plannedDays.length - 1]) : undefined;
+      const team = await checkCrew(input, from, tx, lastDay);
       const route = await tx.select({ name: routes.name }).from(routes).where(eq(routes.id, s.routeId)).limit(1);
       const routeName = route[0]?.name ?? 'its route';
       const duration = (await routeDurations([s.routeId], tx)).get(s.routeId) ?? 0;
@@ -394,11 +484,19 @@ export async function updateSchedule(
         input.dateTo > s.dateTo
           ? expandSchedule({ departTime: input.departTime, weekdays: s.weekdays, dateFrom: addDays(s.dateTo, 1), dateTo: input.dateTo }).filter((t) => t > now)
           : [];
-      const moved = timeChanged ? ahead.map((t) => ({ id: t.id, at: sameDayAt(t.at, input.departTime) })) : [];
+      const moved = timeChanged ? ahead.map((t) => ({ id: t.id, at: sameDayAt(t.at, input.departTime), was: t.at })) : [];
+      // a trip still to come never lands in the past
+      const lapsed = moved.find((m) => m.at <= now);
+      if (lapsed) {
+        failSchedule('departTime', `That moves the trip of ${formatIstDate(lapsed.was)} to a time that has passed. Pick a later time, or cancel that trip on the Trips page.`);
+      }
 
       const planned: Planned[] = [...moved.map((m) => ({ at: m.at, routeId: s.routeId, duration })), ...added.map((at) => ({ at, routeId: s.routeId, duration }))];
       const { fresh } = await planTrips(bus!.id, bus!.code, planned, timeChanged ? aheadIds : [], tx);
       const freshAdded = fresh.filter((p) => !moved.some((m) => m.at.getTime() === p.at.getTime()));
+      // nobody on it is on another bus at the same time, on any trip still to come
+      const slots = [...(timeChanged ? moved.map((m) => m.at) : ahead.map((t) => t.at)), ...freshAdded.map((p) => p.at)].map((at) => ({ at, duration }));
+      await checkCrewFree(team, bus!.id, slots, aheadIds, tx);
 
       const changed: string[] = [];
       if (timeChanged) changed.push('departTime');

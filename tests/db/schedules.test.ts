@@ -5,6 +5,7 @@ import type { Db } from '@/lib/db/client';
 import { ScheduleError, createSchedule, getSchedule, listSchedules, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
 import { cancelTrip, listTrips, setTripCrew } from '@/lib/server/trips';
 import { recentActivity } from '@/lib/server/overview';
+import { createStaff } from '@/lib/server/staff';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
 
 let db: Db;
@@ -345,5 +346,75 @@ describe('setTripCrew and cancelTrip', () => {
       'This trip is cancelled, so its crew can’t change',
     );
     expect((await fieldsOf(cancelTrip(first.id, admin, db))).form).toBe('This trip is already cancelled');
+  });
+});
+
+/* ---------- fix round 1: rulings ---------- */
+
+describe('conductors, crew in two places, licences over the whole range', () => {
+  it('a conductor added with no usual bus works a schedule, even when every bus has a usual conductor', async () => {
+    await db.update(users).set({ busId: bus }).where(eq(users.id, suresh));
+    const fresh = await createStaff({ role: 'conductor', name: 'New Conductor', phone: '9840077777', password: 'conductor pass 9' }, admin, db);
+    expect((await createSchedule(daily({ conductorId: fresh }), admin, db)).created).toBe(7);
+  });
+
+  it('refuses a new time that would put a trip still to come in the past', async () => {
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    // one of its trips leaves in five minutes
+    await db.insert(trips).values({ scheduleId, busId: bus, routeId: chennaiMadurai, departAt: new Date(Date.now() + 5 * 60_000), status: 'scheduled', driverId: ravi, conductorId: suresh });
+    const fields = await fieldsOf(updateSchedule(scheduleId, { departTime: '00:00', dateTo: WEEK.dateTo, driverId: ravi, conductorId: suresh, cleanerId: null }, admin, db));
+    expect(fields.departTime).toMatch(/^That moves the trip of .+ to a time that has passed\. Pick a later time, or cancel that trip on the Trips page\.$/);
+  });
+
+  it('refuses a driver whose licence runs out before the last trip, on create, on extend and for one trip', async () => {
+    await db.insert(crewDocuments).values({ crewId: selvam, type: 'licence', number: 'TN09 1', expiresOn: '2099-03-03' });
+    expect((await fieldsOf(createSchedule(daily({ driverId: selvam }), admin, db))).driverId).toBe(
+      'Driving licence runs out on 3 Mar 2099, before the last trip on 7 Mar 2099',
+    );
+
+    await db.insert(crewDocuments).values({ crewId: ravi, type: 'licence', number: 'TN01 1', expiresOn: '2099-03-08' });
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    expect(
+      (await fieldsOf(updateSchedule(scheduleId, { departTime: '21:30', dateTo: '2099-03-10', driverId: ravi, conductorId: suresh, cleanerId: null }, admin, db))).driverId,
+    ).toBe('Driving licence runs out on 8 Mar 2099, before the last trip on 10 Mar 2099');
+
+    const late = (await tripsOf(scheduleId)).find((t) => t.departAt.toISOString().startsWith('2099-03-05'))!;
+    expect((await fieldsOf(setTripCrew(late.id, { driverId: selvam, conductorId: suresh, cleanerId: null }, admin, db))).driverId).toBe(
+      'Driving licence expired on 3 Mar 2099',
+    );
+  });
+
+  it('refuses a driver, conductor or cleaner already on another bus at that time, naming the trip', async () => {
+    const other = await addBus('bus_102');
+    await createSchedule(daily({ busId: other, departTime: '22:15', driverId: selvam, conductorId: murugan, cleanerId: mani }), admin, db);
+
+    expect((await fieldsOf(createSchedule(daily({ driverId: selvam }), admin, db))).driverId).toBe(
+      'Selvam P is already driving bus_102 at 10:15 PM on Sun, 1 Mar',
+    );
+    expect((await fieldsOf(createSchedule(daily({ conductorId: murugan }), admin, db))).conductorId).toBe(
+      'Murugan K is already the conductor of bus_102 at 10:15 PM on Sun, 1 Mar',
+    );
+    expect((await fieldsOf(createSchedule(daily({ cleanerId: mani }), admin, db))).cleanerId).toBe(
+      'Mani S is already the cleaner of bus_102 at 10:15 PM on Sun, 1 Mar',
+    );
+
+    // a different crew is fine; then neither an edit nor one trip can borrow Selvam
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    expect(
+      (await fieldsOf(updateSchedule(scheduleId, { departTime: '21:30', dateTo: WEEK.dateTo, driverId: selvam, conductorId: suresh, cleanerId: null }, admin, db))).driverId,
+    ).toBe('Selvam P is already driving bus_102 at 10:15 PM on Sun, 1 Mar');
+    const [first] = await tripsOf(scheduleId);
+    expect((await fieldsOf(setTripCrew(first.id, { driverId: selvam, conductorId: suresh, cleanerId: null }, admin, db))).driverId).toBe(
+      'Selvam P is already driving bus_102 at 10:15 PM on Sun, 1 Mar',
+    );
+    // a cancelled trip holds nobody
+    const [theirs] = await db.select().from(trips).where(eq(trips.busId, other)).orderBy(asc(trips.departAt)).limit(1);
+    await cancelTrip(theirs.id, admin, db);
+    await setTripCrew(first.id, { driverId: selvam, conductorId: suresh, cleanerId: null }, admin, db);
+  });
+
+  it('refuses the very same schedule again with other crew', async () => {
+    await createSchedule(daily(), admin, db);
+    expect((await fieldsOf(createSchedule(daily({ driverId: selvam }), admin, db))).form).toBe('This schedule already exists with other crew. Edit it instead.');
   });
 });

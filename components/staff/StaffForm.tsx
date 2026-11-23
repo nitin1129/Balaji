@@ -18,7 +18,7 @@ import { toast } from './Toast';
 import { useFormGuard, useSavedFlash } from './formGuard';
 
 /* Add a staff member (/admin/staff/new) or change one's details (/admin/staff/[id]). Role comes
-   first because it decides the rest: a conductor needs a phone and a bus, the ticket team may be
+   first because it decides the rest: a conductor needs a phone (a usual bus is optional), the ticket team may be
    allowed to edit UPI IDs, an admin needs nothing more. Beside the form, their sign-in card follows
    what is typed. A phone or email that can't be used says so as soon as the field is left; every
    problem the server finds is shown next to its field and listed at the top; what was typed always
@@ -33,7 +33,7 @@ const ROLES: { value: StaffRole; label: string }[] = [
 ];
 
 const ROLE_HINT: Record<StaffRole, string> = {
-  conductor: 'Works on one bus: sells and checks tickets on board. Passengers and agents call them.',
+  conductor: 'Sells and checks tickets on board. Passengers and agents call them.',
   team: 'Handles bookings and questions from customers on the website.',
   admin: 'Can change everything here, including staff accounts.',
 };
@@ -219,13 +219,12 @@ export default function StaffForm({
     );
   }
 
-  const takenNote = buses.some((b) => b.conductor && b.conductor.id !== existing?.id);
   const summaryFields = [
     { key: 'role', id: 'sf-role', label: 'Role' },
     { key: 'name', id: 'sf-name', label: 'Name' },
     { key: 'phone', id: 'sf-phone', label: 'Phone' },
     { key: 'email', id: 'sf-email', label: 'Email' },
-    { key: 'busId', id: 'sf-bus', label: 'Bus' },
+    { key: 'busId', id: 'sf-bus', label: 'Usual bus' },
     { key: 'password', id: 'sf-password', label: 'Password' },
   ];
 
@@ -239,7 +238,7 @@ export default function StaffForm({
             : [
                 'They sign in with the phone or email you give here, and the password below.',
                 'After adding, copy the sign-in details and send them. The password is shown once.',
-                role === 'conductor' ? 'A conductor works on one bus. You can move them to another later.' : 'Disable an account when someone leaves, instead of sharing it.',
+                role === 'conductor' ? 'Their usual bus only decides who is picked first when that bus is allocated. Any conductor can work any trip.' : 'Disable an account when someone leaves, instead of sharing it.',
               ]
         }
       />
@@ -332,19 +331,14 @@ export default function StaffForm({
               />
             )}
           </Field>
-          {role !== 'conductor' ? null : buses.length === 0 ? (
-            <div className="st-callout st-callout--warning">
-              <p>
-                <strong>There are no buses yet.</strong> Add a bus first, then its conductor.
-              </p>
-            </div>
-          ) : (
+          {role !== 'conductor' ? null : (
             <Field
               id="sf-bus"
-              label="Bus"
+              label="Usual bus"
+              optional
               span={6}
               error={errors.busId}
-              hint={`Each bus has one conductor.${takenNote ? ' A bus that already has one is listed but can’t be chosen.' : ''}`}
+              hint="They are picked first when this bus is allocated. Several conductors can share one."
             >
               {(c) => (
                 <select
@@ -356,14 +350,12 @@ export default function StaffForm({
                     clear('busId');
                   }}
                 >
-                  <option value="" disabled>
-                    Choose a bus
-                  </option>
+                  <option value="">No usual bus</option>
                   {buses.map((b) => {
-                    const taken = b.conductor && b.conductor.id !== existing?.id;
+                    const other = b.conductor && b.conductor.id !== existing?.id;
                     return (
-                      <option key={b.id} value={b.id} disabled={Boolean(taken)}>
-                        {taken ? `${b.code} (conductor: ${b.conductor!.name})` : b.code}
+                      <option key={b.id} value={b.id}>
+                        {other ? `${b.code} (usually ${b.conductor!.name} too)` : b.code}
                       </option>
                     );
                   })}
@@ -423,7 +415,7 @@ export default function StaffForm({
 }
 
 const ROLE_NOTE: Record<StaffRole, string> = {
-  conductor: 'Signs in to the conductor screens for their bus.',
+  conductor: 'Signs in to the conductor screens for their trips.',
   team: 'Signs in to the ticket team screens.',
   admin: 'Signs in here, to the admin area.',
 };
@@ -469,8 +461,8 @@ function StaffCard({
         </div>
         {role === 'conductor' ? (
           <div>
-            <dt>Bus</dt>
-            <dd className={busCode ? undefined : 'is-blank'}>{busCode ?? 'Not chosen yet'}</dd>
+            <dt>Usual bus</dt>
+            <dd className={busCode ? undefined : 'is-blank'}>{busCode ?? 'None'}</dd>
           </div>
         ) : null}
         {role === 'team' ? (

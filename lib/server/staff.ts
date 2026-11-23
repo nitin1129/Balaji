@@ -1,7 +1,6 @@
 import { and, asc, count, eq, inArray, like, max, ne, or, type SQL } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { activityLog, buses, users } from '@/lib/db/schema';
-import { busLabel } from '@/lib/format';
 import { STAFF_ROLES, isStaffRole, roleTitle, type StaffRole } from '@/lib/roles';
 import { logActivity } from '@/lib/server/activity';
 import {
@@ -17,7 +16,7 @@ import {
   normalizePhone,
 } from '@/lib/server/users';
 
-/* Staff accounts: the conductors (one per bus), the ticket team and the admins. Only an admin
+/* Staff accounts: the conductors (each with an optional usual bus), the ticket team and the admins. Only an admin
    makes them, from /admin/staff; customers sign themselves up and agents come later, so neither
    is ever created or changed here. Every function takes the person making the change (for the
    activity log, never with a password in it) and the database last, defaulting to the app's own. */
@@ -212,11 +211,12 @@ function checkDetails(role: StaffRole, input: DetailsInput, errors: StaffErrors)
 
   if (!phoneRaw && !emailRaw && !errors.phone) errors.phone = 'Add a phone number or an email to sign in with';
 
+  // a conductor's usual bus: optional, and only who is picked first when that bus is allocated
   let busId: number | null = null;
-  if (role === 'conductor') {
+  if (role === 'conductor' && input.busId !== undefined && input.busId !== null && input.busId !== '' && input.busId !== 0) {
     const n = typeof input.busId === 'string' ? Number(input.busId) : input.busId;
     if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) busId = n;
-    else errors.busId = 'Choose the bus they work on';
+    else errors.busId = 'Choose a bus from the list, or no usual bus';
   }
 
   return { name, phone, email, busId, canEditUpi: role === 'team' && input.canEditUpi === true };
@@ -248,21 +248,13 @@ async function checkTaken(details: Details, selfId: number | null, database: DbO
 }
 
 /**
- * A bus has at most one active conductor. Locks the bus row so two admins giving the same bus a
- * conductor at once are taken one after the other, and reads its conductors with a lock too, so
- * the check sees what the other admin committed (REPEATABLE READ would otherwise show this
- * transaction's older snapshot). Every path goes through here: create, update and enable.
- * Returns the problem, or null.
+ * A conductor's usual bus must still be there. Several conductors may share one: it only says who
+ * is picked first when that bus is allocated (the one-conductor-per-bus rule is retired). Returns
+ * the problem, or null.
  */
-async function checkBus(busId: number, selfId: number | null, database: DbOrTx): Promise<string | null> {
-  const [bus] = await database.select({ id: buses.id, code: buses.code }).from(buses).where(eq(buses.id, busId)).for('update');
-  if (!bus) return 'That bus is no longer there. Choose another.';
-  const conditions = [eq(users.role, 'conductor'), eq(users.status, 'active'), eq(users.busId, busId)];
-  if (selfId !== null) conditions.push(ne(users.id, selfId));
-  // a locking read: it sees the latest committed rows, not the snapshot an earlier plain read in
-  // this transaction fixed, so a conductor another admin added while we waited is never missed
-  const [current] = await database.select({ name: users.name }).from(users).where(and(...conditions)).limit(1).for('update');
-  return current ? `${busLabel(bus.code)} already has a conductor: ${current.name}` : null;
+async function checkBus(busId: number, database: DbOrTx): Promise<string | null> {
+  const [bus] = await database.select({ id: buses.id }).from(buses).where(eq(buses.id, busId)).limit(1);
+  return bus ? null : 'That bus is no longer there. Choose another.';
 }
 
 /** Two saves racing for the same phone or email: the unique index has the last word. */
@@ -299,8 +291,8 @@ export type CreateStaffInput = {
 
 /**
  * Add a conductor, ticket team member or admin, active from the start. Phones go through
- * normalizePhone and emails are lower-cased, and both must be free. A conductor needs a phone
- * and a bus with no other active conductor. Logs `create_staff`. Returns the new id.
+ * normalizePhone and emails are lower-cased, and both must be free. A conductor needs a phone;
+ * their usual bus is optional (several may share one). Logs `create_staff`. Returns the new id.
  */
 export async function createStaff(input: CreateStaffInput, actorId: number, database: DbOrTx = appDb): Promise<number> {
   const role: unknown = input?.role;
@@ -320,7 +312,7 @@ export async function createStaff(input: CreateStaffInput, actorId: number, data
   try {
     return await database.transaction(async (tx) => {
       if (details.busId !== null) {
-        const busProblem = await checkBus(details.busId, null, tx);
+        const busProblem = await checkBus(details.busId, tx);
         if (busProblem) fail('busId', busProblem);
       }
       const [res] = await tx.insert(users).values({ role: staffRole, status: 'active', passwordHash, ...details });
@@ -352,9 +344,8 @@ export async function updateStaff(id: number, input: UpdateStaffInput, actorId: 
       if (Object.keys(errors).length > 0) throw new StaffError(errors);
       const taken = await checkTaken(details, member.id, tx);
       if (Object.keys(taken).length > 0) throw new StaffError(taken);
-      // only an active conductor holds a bus; a disabled one is checked when switched back on
-      if (details.busId !== null && member.status === 'active') {
-        const busProblem = await checkBus(details.busId, member.id, tx);
+      if (details.busId !== null) {
+        const busProblem = await checkBus(details.busId, tx);
         if (busProblem) fail('busId', busProblem);
       }
 
@@ -398,8 +389,7 @@ export async function resetStaffPassword(id: number, password: string, actorId: 
  * Switch a staff account off or back on. Switched off, they are signed out on their next click
  * (every request reads the account fresh) and cannot sign in; their session version goes up, so
  * those sessions stay ended even after the account is enabled again. Nobody can switch off their own
- * account, the last active admin stays on, and a conductor only comes back on if their bus has
- * no other active conductor. Logs `disable_staff` or `enable_staff`; no change, no entry.
+ * account and the last active admin stays on. Logs `disable_staff` or `enable_staff`; no change, no entry.
  */
 export async function setStaffStatus(
   id: number,
@@ -425,9 +415,6 @@ export async function setStaffStatus(
           .for('update');
         if (others.length === 0) fail('status', ONE_ADMIN);
       }
-    } else if (member.role === 'conductor' && member.busId !== null) {
-      const busProblem = await checkBus(member.busId, member.id, tx);
-      if (busProblem) fail('status', busProblem);
     }
 
     // disabling also ends their sessions for good: enabling again does not bring them back

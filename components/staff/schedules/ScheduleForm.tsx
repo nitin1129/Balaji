@@ -472,7 +472,6 @@ export default function ScheduleForm({
               error={errors.conductorId}
               hint={bus && !editing ? (bus.conductorName ? `${bus.conductorName} usually works ${bus.code}.` : `${bus.code} has no usual conductor yet.`) : undefined}
               buses={buses}
-              defaultBusId={bus?.id ?? null}
             />
             <CrewPicker
               role="cleaner"

@@ -14,7 +14,7 @@
  * bookings on a departed or cancelled trip is left as it is. Demo staff and customers share one password,
  * printed at the end. Development data only.
  */
-import { and, asc, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
 import { connect, type Db } from '@/lib/db/client';
 import { buses, crew, fares, routes, schedules, seatLegs, seats, stops, surcharges, trips, users } from '@/lib/db/schema';
 import { generateLayout } from '@/lib/domain/generateLayout';
@@ -257,10 +257,6 @@ async function main() {
     const add = async (row: { role: 'conductor' | 'team' | 'customer'; name: string; phone: string; email?: string; busId?: number }) => {
       const phone = normalizePhone(row.phone);
       if (!phone || phones.has(phone) || (row.email && emails.has(row.email))) return;
-      if (row.role === 'conductor' && row.busId) {
-        const [busy] = await db.select({ id: users.id }).from(users).where(and(eq(users.role, 'conductor'), eq(users.busId, row.busId), eq(users.status, 'active'))).limit(1);
-        if (busy) return;
-      }
       const [res] = await db.insert(users).values({
         role: row.role,
         name: row.name,
@@ -292,7 +288,7 @@ async function main() {
     }
 
     // crew on the sample schedules (a driver, the bus's usual conductor or another, and a cleaner on two),
-    // then copied onto their trips that have no crew yet; a schedule or trip given crew by hand keeps it
+    // then copied onto their trips still to come that have no crew yet; a schedule or trip given crew by hand keeps it
     const crewIdOf = new Map((await db.select({ id: crew.id, role: crew.role, phone: crew.phone }).from(crew)).map((c) => [`${c.role}:${c.phone}`, c.id]));
     const conductorRows = await db
       .select({ id: users.id, busId: users.busId })
@@ -326,7 +322,16 @@ async function main() {
       const [res] = await db
         .update(trips)
         .set(team)
-        .where(and(eq(trips.scheduleId, sched.id), isNull(trips.driverId), isNull(trips.conductorId), isNull(trips.cleanerId)));
+        .where(
+          and(
+            eq(trips.scheduleId, sched.id),
+            eq(trips.status, 'scheduled'),
+            gt(trips.departAt, new Date()),
+            isNull(trips.driverId),
+            isNull(trips.conductorId),
+            isNull(trips.cleanerId),
+          ),
+        );
       crewedTrips += Number(res.affectedRows ?? 0);
     }
     if (crewed) made.push(`crew on ${crewed} schedules`);

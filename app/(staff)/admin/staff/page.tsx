@@ -25,7 +25,7 @@ const FILTERS: { role?: StaffRole; label: string }[] = [
 const EMPTY: Record<StaffRole, { title: string; text: string; action: string }> = {
   conductor: {
     title: 'No conductors yet',
-    text: 'Each bus has one conductor, who sells and checks tickets on board. Add one with their mobile number and bus.',
+    text: 'Conductors sell and check tickets on board. Add one with their mobile number and, if they have one, their usual bus.',
     action: 'Add a conductor',
   },
   team: {
@@ -156,9 +156,9 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
             },
             {
               key: 'bus',
-              header: 'Bus',
+              header: 'Usual bus',
               className: 'sf-c-bus',
-              cell: (s) => (s.role === 'conductor' ? (s.busCode ?? none('No bus')) : none('')),
+              cell: (s) => (s.role === 'conductor' ? (s.busCode ?? none('No usual bus')) : none('')),
             },
             {
               key: 'status',

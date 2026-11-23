@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { activityLog, buses, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { getSessionUser, hashPassword, verifyLogin } from '@/lib/server/users';
@@ -72,33 +72,30 @@ describe('createStaff', () => {
     await expect(verifyLogin('+91 98400 12345', 'conductor pass 1', db)).resolves.toMatchObject({ id, role: 'conductor', busId });
   });
 
-  it('refuses a second active conductor for the same bus, naming the one it has', async () => {
-    const owner = await addAdmin();
-    const busId = await addBus('bus_101');
-    await createStaff({ ...SURESH, busId }, owner, db);
-    await expect(
-      createStaff({ role: 'conductor', name: 'Ravi', phone: '9123456780', password: 'another pass 1', busId }, owner, db),
-    ).rejects.toThrow('Bus 101 already has a conductor: Suresh');
-  });
-
-  it('lets a bus take a new conductor once the old one is disabled', async () => {
+  it('lets several conductors share a usual bus: it is only who is picked first', async () => {
     const owner = await addAdmin();
     const busId = await addBus('bus_101');
     const suresh = await createStaff({ ...SURESH, busId }, owner, db);
-    await setStaffStatus(suresh, 'disabled', owner, db);
     const ravi = await createStaff({ role: 'conductor', name: 'Ravi', phone: '9123456780', password: 'another pass 1', busId }, owner, db);
     expect(ravi).toBeGreaterThan(0);
-    // and the old one cannot come back while the bus has someone
-    await expect(setStaffStatus(suresh, 'active', owner, db)).rejects.toThrow('Bus 101 already has a conductor: Ravi');
+    // and one switched off comes back on whoever else usually works the bus
+    await setStaffStatus(suresh, 'disabled', owner, db);
+    await setStaffStatus(suresh, 'active', owner, db);
+    const onBus = await db.select({ id: users.id }).from(users).where(and(eq(users.busId, busId), eq(users.status, 'active')));
+    expect(onBus).toHaveLength(2);
   });
 
-  it('asks conductors for a phone number and a bus', async () => {
+  it('asks conductors for a phone number; the usual bus is optional but must exist', async () => {
     const owner = await addAdmin();
     const busId = await addBus('bus_101');
     await expect(
       createStaff({ role: 'conductor', name: 'Suresh', email: 'suresh@x.com', password: 'conductor pass 1', busId }, owner, db),
     ).rejects.toThrow('Conductors need a phone number');
-    await expect(createStaff({ ...SURESH }, owner, db)).rejects.toThrow('Choose the bus they work on');
+    const id = await createStaff({ ...SURESH }, owner, db);
+    await expect(getStaff(id, db)).resolves.toMatchObject({ role: 'conductor', busId: null, busCode: null });
+    await expect(
+      createStaff({ role: 'conductor', name: 'Ravi', phone: '9123456780', password: 'another pass 1', busId: busId + 99 }, owner, db),
+    ).rejects.toThrow('That bus is no longer there. Choose another.');
   });
 
   it('refuses a phone number someone already has, typed another way, naming them', async () => {
@@ -324,33 +321,6 @@ describe('activeAdminCount', () => {
   });
 });
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-describe('one active conductor per bus, under concurrent changes', () => {
-  it('sees a conductor another admin added while this change waited for the bus', async () => {
-    const owner = await addAdmin();
-    const bus1 = await addBus('bus_101');
-    const bus2 = await addBus('bus_102');
-    const ravi = await createStaff({ role: 'conductor', name: 'Ravi', phone: '9123456780', password: 'another pass 1', busId: bus2 }, owner, db);
-
-    // another admin's save holds bus_101 (on its own connection) and adds Suresh to it
-    let moving: Promise<string> | undefined;
-    await db.transaction(async (tx) => {
-      await tx.select({ id: buses.id }).from(buses).where(eq(buses.id, bus1)).for('update');
-      // meanwhile, on another connection, Ravi is being moved to bus_101: it reads, then waits for the bus
-      moving = updateStaff(ravi, { name: 'Ravi', phone: '9123456780', busId: bus1 }, owner, db).then(
-        () => 'saved',
-        (e: unknown) => (e as Error).message,
-      );
-      await sleep(500);
-      await tx.insert(users).values({ role: 'conductor', name: 'Suresh', phone: '9840012345', busId: bus1, status: 'active' });
-    });
-
-    await expect(moving).resolves.toBe('Bus 101 already has a conductor: Suresh');
-    const onBus1 = await db.select({ id: users.id }).from(users).where(eq(users.busId, bus1));
-    expect(onBus1).toHaveLength(1);
-  });
-});
 
 describe('sessions after a password reset or disabling', () => {
   it('ends the sessions signed in with the old password, and a new sign-in works', async () => {
