@@ -39,3 +39,48 @@ export function expandSchedule(s: {
   }
   return out;
 }
+
+/** Every day of the week, and Monday to Saturday: the two shortcuts on the schedule form. */
+export const EVERY_DAY = 127;
+export const MON_TO_SAT = 126;
+/** A schedule makes trips for at most this many days at a time (it can be extended later). */
+export const MAX_SCHEDULE_DAYS = 180;
+
+/** Monday first, as people read a week. */
+export const WEEK_DAYS = [
+  { bit: 2, short: 'Mon', name: 'Monday' },
+  { bit: 4, short: 'Tue', name: 'Tuesday' },
+  { bit: 8, short: 'Wed', name: 'Wednesday' },
+  { bit: 16, short: 'Thu', name: 'Thursday' },
+  { bit: 32, short: 'Fri', name: 'Friday' },
+  { bit: 64, short: 'Sat', name: 'Saturday' },
+  { bit: 1, short: 'Sun', name: 'Sunday' },
+] as const;
+
+/** "Every day", "Mon to Sat", "Mon, Wed and Fri", "Sat and Sun": a run of three or more is a span. */
+export function describeDays(mask: number): string {
+  if ((mask & EVERY_DAY) === EVERY_DAY) return 'Every day';
+  const on = WEEK_DAYS.map((d) => (mask & d.bit) !== 0);
+  const groups: string[] = [];
+  for (let i = 0; i < WEEK_DAYS.length; ) {
+    if (!on[i]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j + 1 < WEEK_DAYS.length && on[j + 1]) j++;
+    if (j - i >= 2) groups.push(`${WEEK_DAYS[i].short} to ${WEEK_DAYS[j].short}`);
+    else for (let k = i; k <= j; k++) groups.push(WEEK_DAYS[k].short);
+    i = j + 1;
+  }
+  if (groups.length === 0) return 'No days';
+  return groups.length === 1 ? groups[0] : `${groups.slice(0, -1).join(', ')} and ${groups[groups.length - 1]}`;
+}
+
+/** "21:30" -> "9:30 PM": a schedule's time as people read it. Anything else is returned as it is. */
+export function formatClock(hhmm: string): string {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}

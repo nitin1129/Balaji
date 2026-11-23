@@ -1,8 +1,9 @@
 import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
-import { activityLog, buses, busPhotos, fares, routes, schedules, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
+import { activityLog, buses, busPhotos, crew, fares, routes, schedules, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
 import { parseActivityData } from '@/lib/server/activity';
 import { documentTitle, isDocumentType } from '@/lib/domain/documents';
+import { formatIstDate, formatIstTime } from '@/lib/format';
 
 /* What the admin overview shows: real figures only, straight from the database. Every function
    takes the database last, defaulting to the app's own, so the tests can pass the test database. */
@@ -150,6 +151,8 @@ export type Departure = {
   departAt: Date;
   busCode: string;
   routeName: string;
+  /** Who drives it, or null while nobody is set. */
+  driverName: string | null;
   seatsTotal: number;
   /** Seats with no booking and no live hold on any part of the trip. */
   seatsFree: number;
@@ -158,10 +161,11 @@ export type Departure = {
 /** The next scheduled trips, soonest first. */
 export async function upcomingDepartures(now: Date, limit: number, database: DbOrTx = appDb): Promise<Departure[]> {
   const rows = await database
-    .select({ id: trips.id, departAt: trips.departAt, busId: trips.busId, busCode: buses.code, routeName: routes.name })
+    .select({ id: trips.id, departAt: trips.departAt, busId: trips.busId, busCode: buses.code, routeName: routes.name, driverName: crew.name })
     .from(trips)
     .innerJoin(buses, eq(buses.id, trips.busId))
     .innerJoin(routes, eq(routes.id, trips.routeId))
+    .leftJoin(crew, eq(crew.id, trips.driverId))
     .where(and(eq(trips.status, 'scheduled'), gte(trips.departAt, now)))
     .orderBy(asc(trips.departAt), asc(trips.id))
     .limit(limit);
@@ -198,6 +202,7 @@ export async function upcomingDepartures(now: Date, limit: number, database: DbO
       departAt: r.departAt,
       busCode: r.busCode,
       routeName: r.routeName,
+      driverName: r.driverName ?? null,
       seatsTotal,
       seatsFree: Math.max(0, seatsTotal - used),
     };
@@ -246,6 +251,18 @@ const crewWord = (role: unknown): string => (role === 'driver' || role === 'clea
 /** "the driving licence", "the Aadhaar": a crew document by its kind (its number is never logged). */
 function docWord(detail: Detail): string {
   return isDocumentType(detail.type) ? `the ${documentTitle(detail.type).replace(/^(Driving|Police|Medical|Address|Other)/, (w) => w.toLowerCase())}` : 'a document';
+}
+
+/** "bus_101 to Chennai to Madurai" (or "on"): a schedule by its bus and route. */
+function busAndRoute(detail: Detail, word: 'to' | 'on' = 'to'): string {
+  return `${text(detail.busCode) ?? 'a bus'} ${word} ${text(detail.routeName) ?? 'a route'}`;
+}
+
+/** "the bus_101 trip at 9:30 PM on Sun, 1 Mar": one trip, in India time. */
+function tripWords(detail: Detail): string {
+  const at = typeof detail.departAt === 'string' ? new Date(detail.departAt) : null;
+  const when = at && !Number.isNaN(at.getTime()) ? ` at ${formatIstTime(at)} on ${formatIstDate(at)}` : '';
+  return `the ${text(detail.busCode) ?? 'bus'} trip${when}`;
 }
 
 /** One log entry as a sentence without its subject: "saved the seat layout of bus_101". */
@@ -329,6 +346,18 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
     }
     case 'delete_surcharge':
       return `deleted the surcharge ${thing}`;
+    case 'create_schedule': {
+      const n = typeof detail.created === 'number' ? detail.created : null;
+      return `allocated ${busAndRoute(detail)}${n === null ? '' : ` (${n} ${n === 1 ? 'trip' : 'trips'})`}`;
+    }
+    case 'update_schedule': {
+      const n = typeof detail.created === 'number' ? detail.created : 0;
+      return `updated the schedule of ${busAndRoute(detail, 'on')}${n > 0 ? ` (${n} new ${n === 1 ? 'trip' : 'trips'})` : ''}`;
+    }
+    case 'set_trip_crew':
+      return `changed the crew of ${tripWords(detail)}`;
+    case 'cancel_trip':
+      return `cancelled ${tripWords(detail)}`;
     // plain verbs, whatever the entity
     case 'create':
       return `added ${thing}`;

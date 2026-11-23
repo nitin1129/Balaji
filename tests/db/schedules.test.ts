@@ -1,0 +1,349 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { and, asc, eq } from 'drizzle-orm';
+import { activityLog, buses, crew, crewDocuments, schedules, seatLegs, seats, stops, routes, trips, users } from '@/lib/db/schema';
+import type { Db } from '@/lib/db/client';
+import { ScheduleError, createSchedule, getSchedule, listSchedules, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
+import { cancelTrip, listTrips, setTripCrew } from '@/lib/server/trips';
+import { recentActivity } from '@/lib/server/overview';
+import { closeTestDb, getTestDb, resetTestDb } from './helpers';
+
+let db: Db;
+
+// one hook, so the fleet is only added once the tables are empty
+beforeEach(async () => {
+  db = await getTestDb();
+  await resetTestDb(db);
+  await fleet();
+});
+
+afterAll(async () => {
+  await closeTestDb();
+});
+
+/* ---------- a small fleet ---------- */
+
+async function addAdmin() {
+  const [res] = await db.insert(users).values({ role: 'admin', name: 'Owner', email: 'owner@bustickets.local', status: 'active' });
+  return Number(res.insertId);
+}
+
+async function addBus(code: string, isActive = true) {
+  const [res] = await db.insert(buses).values({ code, name: `Bus ${code}`, amenities: [], isActive });
+  const busId = Number(res.insertId);
+  await db.insert(seats).values([
+    { busId, label: 'S1', kind: 'seater', deck: 'lower', row: 0, col: 0 },
+    { busId, label: 'S2', kind: 'seater', deck: 'lower', row: 0, col: 1 },
+    { busId, label: 'S3', kind: 'seater', deck: 'lower', row: 1, col: 0 },
+  ]);
+  return busId;
+}
+
+/** A route with stops at these minutes from the start (the last is its duration). */
+async function addRoute(name: string, minutes: number[] = [0, 300, 510]) {
+  const [res] = await db.insert(routes).values({ name, isActive: true });
+  const routeId = Number(res.insertId);
+  await db.insert(stops).values(minutes.map((m, seq) => ({ routeId, seq, city: `City ${seq}`, point: `Point ${seq}`, minutesFromStart: m })));
+  return routeId;
+}
+
+async function addCrew(role: 'driver' | 'cleaner', name: string, phone: string, status: 'active' | 'disabled' = 'active') {
+  const [res] = await db.insert(crew).values({ role, name, phone, status });
+  return Number(res.insertId);
+}
+
+async function addStaff(role: 'conductor' | 'team', name: string, phone: string, status: 'active' | 'disabled' = 'active') {
+  const [res] = await db.insert(users).values({ role, name, phone, status });
+  return Number(res.insertId);
+}
+
+let admin: number;
+let bus: number;
+let chennaiMadurai: number;
+let ravi: number;
+let selvam: number;
+let suresh: number;
+let murugan: number;
+let mani: number;
+
+async function fleet() {
+  admin = await addAdmin();
+  bus = await addBus('bus_101');
+  chennaiMadurai = await addRoute('Chennai to Madurai'); // 8 h 30 min
+  ravi = await addCrew('driver', 'Ravi Kumar', '9840034561');
+  selvam = await addCrew('driver', 'Selvam P', '9840034562');
+  mani = await addCrew('cleaner', 'Mani S', '9840034571');
+  suresh = await addStaff('conductor', 'Suresh', '9840012345');
+  murugan = await addStaff('conductor', 'Murugan K', '9840023451');
+}
+
+// 2099-03-01 is a Sunday
+const WEEK = { dateFrom: '2099-03-01', dateTo: '2099-03-07' };
+
+const daily = (over: Partial<ScheduleInput> = {}): ScheduleInput => ({
+  busId: bus,
+  routeId: chennaiMadurai,
+  departTime: '21:30',
+  weekdays: 127,
+  ...WEEK,
+  driverId: ravi,
+  conductorId: suresh,
+  cleanerId: null,
+  ...over,
+});
+
+async function tripsOf(scheduleId: number) {
+  return db.select().from(trips).where(eq(trips.scheduleId, scheduleId)).orderBy(asc(trips.departAt));
+}
+
+const fieldsOf = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (error) {
+    if (error instanceof ScheduleError) return error.fields;
+    throw error;
+  }
+  throw new Error('expected a ScheduleError');
+};
+
+/* ---------- createSchedule ---------- */
+
+describe('createSchedule', () => {
+  it('makes a trip for each day at the time in India, with the crew copied on', async () => {
+    const result = await createSchedule(daily({ cleanerId: mani }), admin, db);
+    expect(result).toMatchObject({ created: 7, skipped: 0 });
+
+    const [saved] = await db.select().from(schedules).where(eq(schedules.id, result.scheduleId));
+    expect(saved).toMatchObject({ busId: bus, routeId: chennaiMadurai, departTime: '21:30', weekdays: 127, ...WEEK, driverId: ravi, conductorId: suresh, cleanerId: mani });
+
+    const made = await tripsOf(result.scheduleId);
+    expect(made).toHaveLength(7);
+    // 21:30 in India is 16:00 UTC
+    expect(made[0].departAt).toEqual(new Date('2099-03-01T16:00:00Z'));
+    expect(made[6].departAt).toEqual(new Date('2099-03-07T16:00:00Z'));
+    for (const t of made) {
+      expect(t).toMatchObject({ busId: bus, routeId: chennaiMadurai, status: 'scheduled', driverId: ravi, conductorId: suresh, cleanerId: mani });
+    }
+
+    const [log] = await db.select().from(activityLog).where(eq(activityLog.action, 'create_schedule'));
+    expect(log).toMatchObject({ userId: admin, entity: 'schedule', entityId: result.scheduleId });
+    const [entry] = await recentActivity(1, db);
+    expect(entry.text).toBe('allocated bus_101 to Chennai to Madurai (7 trips)');
+  });
+
+  it('run again, makes nothing new and says all 7 were already there', async () => {
+    const first = await createSchedule(daily(), admin, db);
+    const again = await createSchedule(daily(), admin, db);
+    expect(again).toEqual({ scheduleId: first.scheduleId, created: 0, skipped: 7 });
+    expect(await db.select().from(schedules)).toHaveLength(1);
+    expect(await db.select().from(trips)).toHaveLength(7);
+  });
+
+  it('runs only on the days picked: Mon, Wed and Fri over a week is 3 trips', async () => {
+    const result = await createSchedule(daily({ weekdays: 2 | 8 | 32 }), admin, db);
+    expect(result.created).toBe(3);
+    const made = await tripsOf(result.scheduleId);
+    expect(made.map((t) => t.departAt.toISOString().slice(0, 10))).toEqual(['2099-03-02', '2099-03-04', '2099-03-06']);
+  });
+
+  it('refuses a bus that would be on two trips at once, naming the trip in the way', async () => {
+    await createSchedule(daily(), admin, db);
+    const short = await addRoute('Madurai to Trichy', [0, 150]);
+    // 05:00 on Mon 2 Mar: the Sunday 9:30 PM trip is still on the road until 6:00 AM
+    const fields = await fieldsOf(
+      createSchedule(daily({ routeId: short, departTime: '05:00', dateFrom: '2099-03-02', dateTo: '2099-03-02', driverId: selvam, conductorId: murugan }), admin, db),
+    );
+    expect(fields.form).toBe('bus_101 is already on Chennai to Madurai at 9:30 PM on Sun, 1 Mar');
+    expect(await db.select().from(schedules)).toHaveLength(1);
+    expect(await db.select().from(trips)).toHaveLength(7);
+
+    // 06:30, after it arrives, is fine
+    const later = await createSchedule(
+      daily({ routeId: short, departTime: '06:30', dateFrom: '2099-03-02', dateTo: '2099-03-02', driverId: selvam, conductorId: murugan }),
+      admin,
+      db,
+    );
+    expect(later.created).toBe(1);
+  });
+
+  it('checks the crew: an active driver, an active conductor, and a cleaner only if one is given', async () => {
+    expect((await fieldsOf(createSchedule(daily({ driverId: mani }), admin, db))).driverId).toBe('Mani S is not a driver');
+    const gone = await addCrew('driver', 'Old Driver', '9840099999', 'disabled');
+    expect((await fieldsOf(createSchedule(daily({ driverId: gone }), admin, db))).driverId).toBe('Old Driver is disabled');
+    expect((await fieldsOf(createSchedule(daily({ driverId: 0 }), admin, db))).driverId).toBe('Choose the driver');
+
+    const team = await addStaff('team', 'Priya', '9840023460');
+    expect((await fieldsOf(createSchedule(daily({ conductorId: team }), admin, db))).conductorId).toBe('Priya is not a conductor');
+    const left = await addStaff('conductor', 'Left Conductor', '9840088888', 'disabled');
+    expect((await fieldsOf(createSchedule(daily({ conductorId: left }), admin, db))).conductorId).toBe('Left Conductor is disabled');
+
+    expect((await fieldsOf(createSchedule(daily({ cleanerId: selvam }), admin, db))).cleanerId).toBe('Selvam P is not a cleaner');
+    const result = await createSchedule(daily({ cleanerId: null }), admin, db);
+    expect((await tripsOf(result.scheduleId))[0].cleanerId).toBeNull();
+  });
+
+  it('refuses a driver whose licence has run out by the first trip, and allows one with no licence on file', async () => {
+    await db.insert(crewDocuments).values({ crewId: selvam, type: 'licence', number: 'TN09 1', expiresOn: '2099-02-27' });
+    expect((await fieldsOf(createSchedule(daily({ driverId: selvam }), admin, db))).driverId).toBe('Driving licence expired on 27 Feb 2099');
+    // Ravi has no licence on file: a warning in the form, not a refusal
+    expect((await createSchedule(daily(), admin, db)).created).toBe(7);
+  });
+
+  it('refuses more than 180 days, an end before the start, and days that never come up', async () => {
+    expect((await fieldsOf(createSchedule(daily({ dateFrom: '2099-01-01', dateTo: '2099-12-31' }), admin, db))).dateTo).toBe(
+      'Keep it to 180 days at a time. You can extend it later.',
+    );
+    expect((await fieldsOf(createSchedule(daily({ dateFrom: '2099-03-07', dateTo: '2099-03-01' }), admin, db))).dateTo).toBe(
+      'Make the last day the same as or after the first',
+    );
+    expect((await fieldsOf(createSchedule(daily({ weekdays: 0 }), admin, db))).weekdays).toBe('Pick at least one day');
+    // only Tuesday, but 1 to 2 March is a Sunday and a Monday
+    expect((await fieldsOf(createSchedule(daily({ weekdays: 4, dateFrom: '2099-03-01', dateTo: '2099-03-02' }), admin, db))).weekdays).toBe(
+      'None of the days picked fall between those dates',
+    );
+    expect((await fieldsOf(createSchedule(daily({ departTime: '25:00' }), admin, db))).departTime).toBe('Enter the time like 21:30');
+    expect(await db.select().from(schedules)).toHaveLength(0);
+  });
+});
+
+/* ---------- updateSchedule ---------- */
+
+describe('updateSchedule', () => {
+  it('changes the crew on the trips still to come only, leaving a trip changed by hand alone', async () => {
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    // a trip that has already left (kept as it was) and one whose driver was changed by hand
+    const [past] = await db
+      .insert(trips)
+      .values({ scheduleId, busId: bus, routeId: chennaiMadurai, departAt: new Date('2001-01-01T16:00:00Z'), status: 'departed', driverId: ravi, conductorId: suresh });
+    const made = await tripsOf(scheduleId);
+    const byHand = made.find((t) => t.departAt.toISOString().startsWith('2099-03-03'))!;
+    await db.update(trips).set({ driverId: selvam }).where(eq(trips.id, byHand.id));
+
+    const other = await addCrew('driver', 'Anbalagan M', '9840034563');
+    await updateSchedule(scheduleId, { departTime: '21:30', dateTo: WEEK.dateTo, driverId: other, conductorId: murugan, cleanerId: mani }, admin, db);
+
+    const after = await tripsOf(scheduleId);
+    const pastTrip = after.find((t) => t.id === Number(past.insertId))!;
+    expect(pastTrip).toMatchObject({ driverId: ravi, conductorId: suresh, cleanerId: null });
+    const hand = after.find((t) => t.id === byHand.id)!;
+    expect(hand).toMatchObject({ driverId: selvam, conductorId: murugan, cleanerId: mani });
+    const rest = after.filter((t) => t.id !== byHand.id && t.id !== pastTrip.id);
+    expect(rest).toHaveLength(6);
+    for (const t of rest) expect(t).toMatchObject({ driverId: other, conductorId: murugan, cleanerId: mani });
+
+    expect((await getSchedule(scheduleId, db))!).toMatchObject({ driverId: other, conductorId: murugan, cleanerId: mani });
+    const [log] = await db.select().from(activityLog).where(eq(activityLog.action, 'update_schedule'));
+    expect(log).toMatchObject({ entity: 'schedule', entityId: scheduleId });
+  });
+
+  it('moves the trips still to come to a new time, and extending the last day adds trips', async () => {
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    await updateSchedule(scheduleId, { departTime: '22:00', dateTo: '2099-03-10', driverId: ravi, conductorId: suresh, cleanerId: null }, admin, db);
+    const after = await tripsOf(scheduleId);
+    expect(after).toHaveLength(10);
+    expect(after.every((t) => t.departAt.toISOString().endsWith('T16:30:00.000Z'))).toBe(true);
+    expect((await getSchedule(scheduleId, db))!).toMatchObject({ departTime: '22:00', dateTo: '2099-03-10' });
+  });
+
+  it('refuses to move a time with bookings, or an end date moved earlier', async () => {
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    const [first] = await tripsOf(scheduleId);
+    const [seat] = await db.select({ id: seats.id }).from(seats).limit(1);
+    await db.insert(seatLegs).values({ tripId: first.id, seatId: seat.id, fromSeq: 0, toSeq: 2, kind: 'booked' });
+
+    const base = { dateTo: WEEK.dateTo, driverId: ravi, conductorId: suresh, cleanerId: null };
+    expect((await fieldsOf(updateSchedule(scheduleId, { ...base, departTime: '22:00' }, admin, db))).departTime).toBe(
+      '1 trip still to come has bookings, so the time can’t change',
+    );
+    expect((await fieldsOf(updateSchedule(scheduleId, { ...base, departTime: '21:30', dateTo: '2099-03-05' }, admin, db))).dateTo).toBe(
+      'The last day can only move later. Cancel single trips on the Trips page.',
+    );
+  });
+});
+
+/* ---------- lists ---------- */
+
+describe('listSchedules and listTrips', () => {
+  it('lists schedules with their bus, route and crew', async () => {
+    const { scheduleId } = await createSchedule(daily({ cleanerId: mani }), admin, db);
+    const [row] = await listSchedules(db);
+    expect(row).toMatchObject({
+      id: scheduleId,
+      busCode: 'bus_101',
+      routeName: 'Chennai to Madurai',
+      departTime: '21:30',
+      weekdays: 127,
+      driverName: 'Ravi Kumar',
+      conductorName: 'Suresh',
+      cleanerName: 'Mani S',
+      tripsAhead: 7,
+    });
+  });
+
+  it('lists one India day’s trips with crew and seats, by route or bus', async () => {
+    await createSchedule(daily({ cleanerId: mani }), admin, db);
+    const other = await addBus('bus_102');
+    await createSchedule(daily({ busId: other, departTime: '07:00', driverId: selvam, conductorId: murugan }), admin, db);
+
+    const day = await listTrips({ istDate: '2099-03-02' }, db);
+    expect(day.map((t) => [t.busCode, t.departAt.toISOString()])).toEqual([
+      ['bus_102', '2099-03-02T01:30:00.000Z'],
+      ['bus_101', '2099-03-02T16:00:00.000Z'],
+    ]);
+    const [, late] = day;
+    const [seat] = await db.select({ id: seats.id }).from(seats).where(eq(seats.busId, bus)).limit(1);
+    await db.insert(seatLegs).values({ tripId: late.id, seatId: seat.id, fromSeq: 0, toSeq: 2, kind: 'booked' });
+
+    const [t] = await listTrips({ istDate: '2099-03-02', busId: bus }, db);
+    expect(t).toMatchObject({
+      busCode: 'bus_101',
+      routeName: 'Chennai to Madurai',
+      status: 'scheduled',
+      driver: { id: ravi, name: 'Ravi Kumar' },
+      conductor: { id: suresh, name: 'Suresh' },
+      cleaner: { id: mani, name: 'Mani S' },
+      seatsTotal: 3,
+      seatsBooked: 1,
+      seatsFree: 2,
+    });
+    expect(t.arriveAt).toEqual(new Date('2099-03-03T00:30:00Z'));
+    expect(await listTrips({ istDate: '2099-03-02', routeId: chennaiMadurai + 99 }, db)).toEqual([]);
+  });
+});
+
+/* ---------- one trip ---------- */
+
+describe('setTripCrew and cancelTrip', () => {
+  it('changes the crew of one trip only', async () => {
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    const [first, second] = await tripsOf(scheduleId);
+    await setTripCrew(first.id, { driverId: selvam, conductorId: murugan, cleanerId: mani }, admin, db);
+    const after = await tripsOf(scheduleId);
+    expect(after[0]).toMatchObject({ driverId: selvam, conductorId: murugan, cleanerId: mani });
+    expect(after[1]).toMatchObject({ id: second.id, driverId: ravi, conductorId: suresh, cleanerId: null });
+    const [log] = await db.select().from(activityLog).where(eq(activityLog.action, 'set_trip_crew'));
+    expect(log).toMatchObject({ entity: 'trip', entityId: first.id });
+
+    expect((await fieldsOf(setTripCrew(first.id, { driverId: mani, conductorId: murugan, cleanerId: null }, admin, db))).driverId).toBe(
+      'Mani S is not a driver',
+    );
+  });
+
+  it('cancels a trip with no bookings, refuses one with bookings, and leaves a cancelled trip’s crew alone', async () => {
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    const [first, second] = await tripsOf(scheduleId);
+    const [seat] = await db.select({ id: seats.id }).from(seats).limit(1);
+    await db.insert(seatLegs).values({ tripId: second.id, seatId: seat.id, fromSeq: 0, toSeq: 2, kind: 'booked' });
+
+    expect((await fieldsOf(cancelTrip(second.id, admin, db))).form).toBe('This trip has 1 booked seat, so it can’t be cancelled here');
+    await cancelTrip(first.id, admin, db);
+    const [row] = await db.select().from(trips).where(eq(trips.id, first.id));
+    expect(row.status).toBe('cancelled');
+    const [log] = await db.select().from(activityLog).where(and(eq(activityLog.action, 'cancel_trip'), eq(activityLog.entityId, first.id)));
+    expect(log).toBeTruthy();
+
+    expect((await fieldsOf(setTripCrew(first.id, { driverId: selvam, conductorId: murugan, cleanerId: null }, admin, db))).form).toBe(
+      'This trip is cancelled, so its crew can’t change',
+    );
+    expect((await fieldsOf(cancelTrip(first.id, admin, db))).form).toBe('This trip is already cancelled');
+  });
+});

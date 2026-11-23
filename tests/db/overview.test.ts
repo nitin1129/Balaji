@@ -166,6 +166,7 @@ describe('upcomingDepartures', () => {
       departAt: new Date(NOW.getTime() + 2 * HOUR),
       busCode: 'bus_101',
       routeName: 'Chennai to Madurai',
+      driverName: null,
       seatsTotal: 28,
       seatsFree: 27,
     });

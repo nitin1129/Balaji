@@ -1,0 +1,828 @@
+/* Schedules (/admin/schedules, /new, /[id]) and Trips (/admin/trips): the crew picker with its
+   inline add, the schedule card beside the form, the schedules list, and the day's trips. */
+
+/* ---------- crew picker ---------- */
+
+.cp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-2);
+  min-width: 0;
+}
+
+.cp__box {
+  position: relative;
+}
+
+.cp__lead {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--st-ink-3);
+  pointer-events: none;
+}
+
+.cp__lead .st-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.cp__input.st-input {
+  padding-inline-start: 44px;
+  padding-inline-end: 112px;
+}
+
+.cp__phone {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 12px;
+  display: flex;
+  align-items: center;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.cp__avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--st-surface-3);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-xs);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.cp__list {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  top: calc(100% + 4px);
+  max-height: 288px;
+  margin: 0;
+  padding: var(--st-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-pop);
+  list-style: none;
+}
+
+.cp__list[hidden] {
+  display: none;
+}
+
+.cp__opt {
+  display: flex;
+  align-items: center;
+  gap: var(--st-3);
+  min-height: 44px;
+  padding: 6px var(--st-2);
+  border-radius: var(--st-r-md);
+  cursor: pointer;
+}
+
+.cp__opt[data-active] {
+  background: var(--st-surface-2);
+}
+
+.cp__opt[aria-selected='true'] .cp__name {
+  font-weight: 650;
+}
+
+.cp__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.cp__name {
+  color: var(--st-ink);
+  overflow-wrap: anywhere;
+}
+
+.cp__meta {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp__meta:empty {
+  display: none;
+}
+
+.cp__tick {
+  width: 18px;
+  height: 18px;
+  color: var(--st-red);
+}
+
+.cp__none {
+  padding: var(--st-3);
+  color: var(--st-ink-3);
+}
+
+.cp__add {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--st-text-sm);
+  cursor: pointer;
+}
+
+.cp__add .st-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.cp__done {
+  position: relative;
+  padding-inline-end: var(--st-10);
+}
+
+.cp__secret {
+  padding: 1px 6px;
+  border-radius: var(--st-r-sm);
+  background: var(--st-surface);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+}
+
+.cp__close {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--st-r-md);
+  background: none;
+  color: var(--st-ink-2);
+  cursor: pointer;
+}
+
+.cp__close:hover {
+  background: oklch(0 0 0 / 0.05);
+}
+
+/* the inline add: a quiet tinted panel under the picker, not a card in a card */
+.cp-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  padding: var(--st-4);
+  border: 1px dashed var(--st-line-strong);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface-2);
+  container: cp-add / inline-size;
+}
+
+.cp-add__title {
+  margin: 0;
+  color: var(--st-ink);
+  font-weight: 650;
+}
+
+.cp-add__form {
+  margin: 0;
+}
+
+.cp-add__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-4);
+}
+
+@container cp-add (min-width: 520px) {
+  .cp-add__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cp-add__wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.cp-add__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--st-2);
+}
+
+/* ---------- the schedule form ---------- */
+
+.sch-crew {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-6);
+}
+
+.sch-time.st-input {
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-days {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sch-days__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sch-days__row:focus {
+  outline: none;
+}
+
+.sch-days .sc-quick[aria-pressed='true'] {
+  color: var(--st-red);
+  text-decoration-color: currentColor;
+}
+
+.sch-fixed__value {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0;
+  color: var(--st-ink);
+}
+
+.sch-papers {
+  align-items: flex-start;
+}
+
+.sch-papers > .st-icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.st-callout--warning.sch-papers > .st-icon {
+  color: var(--st-warning);
+}
+
+.st-callout--danger.sch-papers > .st-icon {
+  color: var(--st-danger);
+}
+
+/* the card beside the form */
+.sch-card__bus {
+  margin: 0;
+  color: var(--st-ink);
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+}
+
+.sch-card__route {
+  margin: 2px 0 0;
+  color: var(--st-ink-2);
+}
+
+.sch-card__bus.is-blank,
+.sch-card__route.is-blank {
+  color: var(--st-ink-3);
+  font-weight: 450;
+}
+
+.sch-card__times {
+  display: grid;
+  grid-template-columns: auto minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: var(--st-3);
+  margin-top: var(--st-4);
+}
+
+.sch-card__times > span:not(.sch-card__line) {
+  display: flex;
+  flex-direction: column;
+}
+
+.sch-card__end {
+  text-align: end;
+}
+
+.sch-card__clock {
+  color: var(--st-ink);
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sch-card__where {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.sch-card__line {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 22px;
+}
+
+.sch-card__line::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: 2px dotted var(--st-line-strong);
+}
+
+.sch-card__line > span {
+  position: relative;
+  padding: 0 6px;
+  background: var(--st-surface);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  white-space: nowrap;
+}
+
+.sch-card__line > span:empty {
+  display: none;
+}
+
+/* ---------- the schedules list ---------- */
+
+.sch-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sch-name__bus {
+  color: var(--st-ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.sch-name__bus:hover {
+  text-decoration: underline;
+}
+
+.sch-name__route,
+.sch-when__days,
+.sch-crew-cell__more {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.sch-when,
+.sch-crew-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.sch-when__time,
+.sch-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-when__time {
+  font-weight: 600;
+}
+
+@container sf-list (max-width: 759.98px) {
+  .sf-table.sch-table tr {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name name status'
+      'when crew crew'
+      'dates dates ahead';
+    column-gap: var(--st-4);
+  }
+
+  .sf-table.sch-table .sch-c-when {
+    grid-area: when;
+  }
+
+  .sf-table.sch-table .sch-c-crew {
+    grid-area: crew;
+  }
+
+  .sf-table.sch-table .sch-c-dates {
+    grid-area: dates;
+    color: var(--st-ink-3);
+    font-size: var(--st-text-sm);
+  }
+
+  .sf-table.sch-table .sch-c-ahead {
+    grid-area: ahead;
+    color: var(--st-ink-3);
+    font-size: var(--st-text-sm);
+  }
+
+  .sf-table.sch-table td.is-end {
+    text-align: end;
+  }
+}
+
+/* ---------- trips ---------- */
+
+.tr-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-3);
+  margin-bottom: var(--st-4);
+}
+
+.tr-day {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tr-day__input.st-input {
+  width: auto;
+  min-width: 150px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+  margin-inline-start: auto;
+}
+
+.tr-pick .st-select {
+  width: auto;
+  max-width: 260px;
+}
+
+.tr-wrap {
+  container: tr-list / inline-size;
+}
+
+/* one grid for the header and every row: time | bus and route | seats | crew | actions. The
+   actions column is always there (empty for a trip that has left), so nothing shifts between rows */
+.tr-head,
+.tr-row__main {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.5fr) 9.5rem;
+  grid-template-areas: 'when what seats crew actions';
+  column-gap: var(--st-5);
+  padding-inline: var(--st-5);
+}
+
+.tr-head {
+  padding-block: var(--st-2);
+  border-top: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+}
+
+.tr-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tr-row {
+  border-top: 1px solid var(--st-line);
+}
+
+.tr-row__main {
+  align-items: start;
+  row-gap: var(--st-3);
+  padding-block: var(--st-4);
+}
+
+.tr-row[data-status='cancelled'] .tr-row__main,
+.tr-row[data-status='past'] .tr-row__main {
+  color: var(--st-ink-3);
+}
+
+.tr-row[data-status='cancelled'] .tr-when__time {
+  text-decoration: line-through;
+  text-decoration-color: var(--st-ink-4);
+}
+
+.tr-when {
+  grid-area: when;
+  display: flex;
+  flex-direction: column;
+}
+
+.tr-when__time {
+  color: var(--st-ink);
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tr-when__arrive,
+.tr-when__date {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tr-what {
+  grid-area: what;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tr-what__bus {
+  color: var(--st-ink);
+  font-weight: 650;
+}
+
+.tr-what__route {
+  color: var(--st-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.tr-what__status {
+  margin-top: 6px;
+}
+
+.tr-seats {
+  grid-area: seats;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-seats__text strong {
+  color: var(--st-ink);
+}
+
+.tr-seats__bar {
+  display: block;
+  width: 100%;
+  max-width: 160px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--st-surface-3);
+}
+
+.tr-seats__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--st-ink-2);
+}
+
+.tr-seats__of {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* label | name and phone, with one label width so names line up from row to row */
+.tr-crew {
+  grid-area: crew;
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  gap: 4px var(--st-3);
+  min-width: 0;
+  margin: 0;
+}
+
+.tr-person {
+  display: contents;
+}
+
+.tr-person dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.6;
+}
+
+.tr-person dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--st-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.tr-person dd.is-blank {
+  color: var(--st-ink-3);
+}
+
+.tr-row[data-status='live'] .tr-person dd.is-blank:not(.is-optional) {
+  color: var(--st-warning);
+}
+
+.tr-person__name {
+  color: var(--st-ink);
+}
+
+.tr-person__phone {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tr-person__phone:hover {
+  color: var(--st-ink);
+  text-decoration: underline;
+}
+
+.tr-actions {
+  grid-area: actions;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--st-2);
+}
+
+.tr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  margin: 0 var(--st-5) var(--st-4);
+  padding: var(--st-4);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface-2);
+}
+
+.tr-panel > p {
+  margin: 0;
+}
+
+.tr-panel__lede {
+  color: var(--st-ink-2);
+}
+
+.tr-panel__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--st-4);
+  align-items: start;
+}
+
+.tr-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--st-2);
+}
+
+.tr-confirm {
+  border-color: var(--st-danger-line);
+  background: var(--st-danger-bg);
+}
+
+/* a laptop with the sidebar (about 730px of list): crew moves under bus and seats, same grid on every row */
+@container tr-list (max-width: 979.98px) {
+  .tr-head,
+  .tr-row__main {
+    grid-template-columns: 7rem minmax(0, 1.2fr) minmax(0, 1fr) 9rem;
+    grid-template-areas:
+      'when what seats actions'
+      'when crew crew actions';
+    column-gap: var(--st-4);
+  }
+
+  .tr-head {
+    grid-template-areas: 'when what seats actions';
+  }
+
+  .tr-head > span:nth-child(4) {
+    display: none;
+  }
+
+  .tr-panel__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* phones (the list narrower than 600px, so a 1024 laptop with the sidebar keeps the grid): each trip a card, in the same order */
+@container tr-list (max-width: 599.98px) {
+  .tr-head {
+    display: none;
+  }
+
+  .tr-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--st-3);
+    padding: var(--st-3);
+  }
+
+  .tr-row {
+    border: 1px solid var(--st-line);
+    border-radius: var(--st-r-lg);
+    background: var(--st-surface);
+  }
+
+  .tr-row__main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'when seats'
+      'what what'
+      'crew crew'
+      'actions actions';
+    gap: var(--st-3);
+    padding: var(--st-4);
+  }
+
+  .tr-seats {
+    align-items: flex-end;
+    text-align: end;
+  }
+
+  .tr-seats__bar {
+    width: 96px;
+  }
+
+  .tr-what {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--st-2);
+  }
+
+  .tr-what__status {
+    margin-top: 0;
+  }
+
+  .tr-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .tr-actions:empty {
+    display: none;
+  }
+
+  .tr-actions > .st-btn {
+    flex: 1 1 140px;
+  }
+
+  .tr-panel {
+    margin: 0 var(--st-3) var(--st-3);
+    padding: var(--st-3);
+  }
+}
+
+@media (max-width: 640px) {
+  .tr-pick {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .tr-pick .st-select {
+    flex: 1 1 140px;
+    max-width: none;
+  }
+
+  .tr-day {
+    flex: 1;
+  }
+
+  .tr-day__input.st-input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cp__input.st-input {
+    padding-inline-end: 12px;
+  }
+
+  .cp__phone {
+    display: none;
+  }
+}

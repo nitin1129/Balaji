@@ -1,0 +1,575 @@
+import { and, asc, eq, gt, gte, inArray, isNull, lt, max, ne, notInArray, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/mysql-core';
+import { db as appDb, type DbOrTx } from '@/lib/db/client';
+import { buses, crew, routes, schedules, seatLegs, stops, trips, users } from '@/lib/db/schema';
+import { addDays, daysBetween } from '@/lib/domain/documents';
+import { formatDuration } from '@/lib/domain/routes';
+import { MAX_SCHEDULE_DAYS, expandSchedule } from '@/lib/domain/schedule';
+import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
+import { logActivity } from '@/lib/server/activity';
+import { driverCanDrive } from '@/lib/server/crew-documents';
+import { listRoutes } from '@/lib/server/routes';
+import { duplicateKey } from '@/lib/server/users';
+
+/* Schedules: a bus put on a route at a time of day, on some days of the week, between two dates,
+   with the people who work it. Saving one makes its trips (stored in UTC, one per day it runs) with
+   the crew copied onto each, so one trip's driver can later change without touching the rest. A bus
+   is never on two trips at once: a schedule whose trips would overlap another trip of that bus (by
+   the routes' durations) is refused, checked while the bus row is locked so two admins can't race
+   into a clash. Only an admin changes them, from /admin/schedules. Every function takes the person
+   making the change (for the activity log) and the database last, defaulting to the app's own. */
+
+export type ScheduleInput = {
+  busId: number;
+  routeId: number;
+  /** HH:MM, India time. */
+  departTime: string;
+  /** Sun=1 ... Sat=64. */
+  weekdays: number;
+  /** YYYY-MM-DD, India dates, both included. */
+  dateFrom: string;
+  dateTo: string;
+  driverId: number;
+  conductorId: number;
+  cleanerId?: number | null;
+};
+
+/** What can change once a schedule exists: its time, a later last day, and the crew. */
+export type ScheduleUpdateInput = Pick<ScheduleInput, 'departTime' | 'dateTo' | 'driverId' | 'conductorId' | 'cleanerId'>;
+
+export type CrewInput = { driverId: number; conductorId: number; cleanerId?: number | null };
+
+export type ScheduleField =
+  | 'busId'
+  | 'routeId'
+  | 'departTime'
+  | 'weekdays'
+  | 'dateFrom'
+  | 'dateTo'
+  | 'driverId'
+  | 'conductorId'
+  | 'cleanerId'
+  | 'form';
+export type ScheduleErrors = Partial<Record<ScheduleField, string>>;
+
+/** A change that cannot go through, with every field that needs fixing. The message is the first of them. */
+export class ScheduleError extends Error {
+  readonly fields: ScheduleErrors;
+
+  constructor(fields: ScheduleErrors) {
+    super(Object.values(fields)[0] ?? 'That schedule could not be saved');
+    this.name = 'ScheduleError';
+    this.fields = fields;
+  }
+}
+
+export const failSchedule = (field: ScheduleField, message: string): never => {
+  throw new ScheduleError({ [field]: message });
+};
+
+const NO_SCHEDULE = 'No schedule with that id';
+const TOO_LONG = `Keep it to ${MAX_SCHEDULE_DAYS} days at a time. You can extend it later.`;
+
+const isId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
+const isTime = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(t);
+
+/** A real calendar day written YYYY-MM-DD. */
+function isDateKey(key: unknown): key is string {
+  if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const d = new Date(`${key}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === key;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/* ---------- the crew ---------- */
+
+/**
+ * The people for a trip on `onDate`: an active driver whose licence has not run out by then (no
+ * licence on file, or an expired PSV badge, is only a warning, shown by the form), an active
+ * conductor, and a cleaner only if one is given. Throws with every problem at once.
+ */
+export async function checkCrew(input: CrewInput, onDate: string, database: DbOrTx): Promise<{ driverId: number; conductorId: number; cleanerId: number | null }> {
+  const errors: ScheduleErrors = {};
+
+  if (!isId(input.driverId)) errors.driverId = 'Choose the driver';
+  else {
+    const can = await driverCanDrive(input.driverId, onDate, database);
+    if (!can.ok) errors.driverId = can.problems[0] ?? 'Choose another driver';
+  }
+
+  if (!isId(input.conductorId)) errors.conductorId = 'Choose the conductor';
+  else {
+    const [c] = await database.select({ name: users.name, role: users.role, status: users.status }).from(users).where(eq(users.id, input.conductorId)).limit(1);
+    if (!c) errors.conductorId = 'That conductor is no longer there. Choose another.';
+    else if (c.role !== 'conductor') errors.conductorId = `${c.name} is not a conductor`;
+    else if (c.status !== 'active') errors.conductorId = `${c.name} is disabled`;
+  }
+
+  let cleanerId: number | null = null;
+  if (input.cleanerId !== null && input.cleanerId !== undefined && input.cleanerId !== 0) {
+    if (!isId(input.cleanerId)) errors.cleanerId = 'Choose the cleaner, or none';
+    else {
+      const [c] = await database.select({ name: crew.name, role: crew.role, status: crew.status }).from(crew).where(eq(crew.id, input.cleanerId)).limit(1);
+      if (!c) errors.cleanerId = 'That cleaner is no longer there. Choose another.';
+      else if (c.role !== 'cleaner') errors.cleanerId = `${c.name} is not a cleaner`;
+      else if (c.status !== 'active') errors.cleanerId = `${c.name} is disabled`;
+      else cleanerId = input.cleanerId;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) throw new ScheduleError(errors);
+  return { driverId: input.driverId, conductorId: input.conductorId, cleanerId };
+}
+
+/* ---------- the bus and the route ---------- */
+
+/** Lock the bus row: every schedule change for one bus is taken one after the other from here on. */
+async function lockBus(busId: number, database: DbOrTx) {
+  const [bus] = isId(busId)
+    ? await database.select({ id: buses.id, code: buses.code, isActive: buses.isActive }).from(buses).where(eq(buses.id, busId)).for('update')
+    : [];
+  return bus ?? null;
+}
+
+/** Minutes from the first stop to the last, per route. */
+export async function routeDurations(routeIds: number[], database: DbOrTx): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  if (routeIds.length === 0) return out;
+  const rows = await database
+    .select({ routeId: stops.routeId, minutes: max(stops.minutesFromStart) })
+    .from(stops)
+    .where(inArray(stops.routeId, [...new Set(routeIds)]))
+    .groupBy(stops.routeId);
+  for (const r of rows) out.set(r.routeId, Number(r.minutes ?? 0));
+  return out;
+}
+
+async function usableRoute(routeId: number, database: DbOrTx) {
+  if (!isId(routeId)) failSchedule('routeId', 'Choose the route');
+  const [route] = await database.select({ id: routes.id, name: routes.name, isActive: routes.isActive }).from(routes).where(eq(routes.id, routeId)).limit(1);
+  if (!route) failSchedule('routeId', 'That route is no longer there. Choose another.');
+  if (!route!.isActive) failSchedule('routeId', `${route!.name} is not in use. Switch it on from its page first.`);
+  const [{ n }] = await database.select({ n: sql<number>`count(*)` }).from(stops).where(eq(stops.routeId, routeId));
+  if (Number(n) < 2) failSchedule('routeId', `${route!.name} needs at least two stops first`);
+  const duration = (await routeDurations([routeId], database)).get(routeId) ?? 0;
+  return { id: route!.id, name: route!.name, duration };
+}
+
+/* ---------- a bus in two places ---------- */
+
+const MINUTE = 60_000;
+/** The longest a route may run (lib/domain/routes MAX_ROUTE_MINUTES): how far back an earlier trip can reach. */
+const LONGEST_MS = 48 * 60 * MINUTE;
+
+type Planned = { at: Date; routeId: number; duration: number };
+
+/**
+ * Sort the planned trips into new ones and ones already there (the same bus, time and route), and
+ * find the first that would overlap another trip of the bus: [depart, depart + duration) against
+ * the same for each of its trips not cancelled. `ignore` are this bus's trips being moved.
+ * Run while the bus row is locked.
+ */
+async function planTrips(busId: number, busCode: string, planned: Planned[], ignore: number[], database: DbOrTx): Promise<{ fresh: Planned[]; skipped: number }> {
+  if (planned.length === 0) return { fresh: [], skipped: 0 };
+  const first = Math.min(...planned.map((p) => p.at.getTime()));
+  const last = Math.max(...planned.map((p) => p.at.getTime() + p.duration * MINUTE));
+
+  const where: SQL[] = [eq(trips.busId, busId), gt(trips.departAt, new Date(first - LONGEST_MS)), lt(trips.departAt, new Date(last))];
+  if (ignore.length) where.push(notInArray(trips.id, ignore));
+  // a locking read: it sees what another admin committed while this one waited for the bus
+  const existing = await database
+    .select({ id: trips.id, at: trips.departAt, routeId: trips.routeId, status: trips.status, routeName: routes.name })
+    .from(trips)
+    .innerJoin(routes, eq(routes.id, trips.routeId))
+    .where(and(...where))
+    .orderBy(asc(trips.departAt))
+    .for('share');
+  const durations = await routeDurations(existing.map((e) => e.routeId), database);
+
+  const sorted = [...planned].sort((a, b) => a.at.getTime() - b.at.getTime());
+  // its own trips must not run into each other either (a long route every day)
+  for (let i = 1; i < sorted.length; i++) {
+    const before = sorted[i - 1];
+    if (before.at.getTime() + before.duration * MINUTE > sorted[i].at.getTime()) {
+      failSchedule('weekdays', `The route takes ${formatDuration(before.duration)}, so ${busCode} is not back before its next departure`);
+    }
+  }
+
+  const fresh: Planned[] = [];
+  let skipped = 0;
+  for (const p of sorted) {
+    const same = existing.find((e) => e.at.getTime() === p.at.getTime());
+    // already there (or cancelled at that very time: it stays cancelled)
+    if (same && (same.routeId === p.routeId || same.status === 'cancelled')) {
+      skipped++;
+      continue;
+    }
+    const start = p.at.getTime();
+    const end = start + p.duration * MINUTE;
+    const clash = existing.find((e) => {
+      if (e.status === 'cancelled') return false;
+      const eStart = e.at.getTime();
+      const eEnd = eStart + (durations.get(e.routeId) ?? 0) * MINUTE;
+      return start < eEnd && eStart < end;
+    });
+    if (clash) failSchedule('form', `${busCode} is already on ${clash.routeName} at ${formatIstTime(clash.at)} on ${formatIstDate(clash.at)}`);
+    fresh.push(p);
+  }
+  return { fresh, skipped };
+}
+
+/* ---------- checking what was typed ---------- */
+
+function checkDates(input: { departTime: unknown; weekdays?: unknown; dateFrom: unknown; dateTo: unknown }, errors: ScheduleErrors, today: string) {
+  if (!isTime(input.departTime)) errors.departTime = 'Enter the time like 21:30';
+  if (input.weekdays !== undefined) {
+    const w = input.weekdays;
+    if (typeof w !== 'number' || !Number.isInteger(w) || w <= 0 || w > 127) errors.weekdays = 'Pick at least one day';
+  }
+  if (!isDateKey(input.dateFrom)) errors.dateFrom = 'Choose the first day';
+  else if (input.dateFrom < today) errors.dateFrom = 'Start today or later';
+  if (!isDateKey(input.dateTo)) errors.dateTo = 'Choose the last day';
+  else if (isDateKey(input.dateFrom)) {
+    if (input.dateTo < input.dateFrom) errors.dateTo = 'Make the last day the same as or after the first';
+    else if (daysBetween(input.dateFrom, input.dateTo) + 1 > MAX_SCHEDULE_DAYS) errors.dateTo = TOO_LONG;
+  }
+}
+
+/* ---------- changing ---------- */
+
+/**
+ * Put a bus on a route: check everything, then, with the bus locked, make a trip for each day it
+ * runs that is still to come, with the crew copied on. Trips already there (the same bus, time and
+ * route) are skipped; asking for the very same schedule again makes nothing new. A trip overlapping
+ * another trip of the bus refuses the whole schedule. Logs `create_schedule`.
+ */
+export async function createSchedule(
+  input: ScheduleInput,
+  actorId: number,
+  database: DbOrTx = appDb,
+): Promise<{ scheduleId: number; created: number; skipped: number }> {
+  const now = new Date();
+  const errors: ScheduleErrors = {};
+  if (!isId(input?.busId)) errors.busId = 'Choose the bus';
+  if (!isId(input?.routeId)) errors.routeId = 'Choose the route';
+  checkDates(input ?? {}, errors, istDateKey(now));
+  if (Object.keys(errors).length > 0) throw new ScheduleError(errors);
+
+  const times = expandSchedule(input).filter((t) => t > now);
+  if (expandSchedule(input).length === 0) failSchedule('weekdays', 'None of the days picked fall between those dates');
+  if (times.length === 0) failSchedule('departTime', 'Every departure in those dates has already left');
+
+  try {
+    return await database.transaction(async (tx) => {
+      const bus = await lockBus(input.busId, tx);
+      if (!bus) failSchedule('busId', 'That bus is no longer there. Choose another.');
+      if (!bus!.isActive) failSchedule('busId', `${bus!.code} is not in service. Put it back in service on its page first.`);
+      const route = await usableRoute(input.routeId, tx);
+      const team = await checkCrew(input, input.dateFrom, tx);
+
+      const { fresh, skipped } = await planTrips(bus!.id, bus!.code, times.map((at) => ({ at, routeId: route.id, duration: route.duration })), [], tx);
+
+      // the very same schedule asked for again (a second press, a retry): carry on with it
+      const [twin] = await tx
+        .select({ id: schedules.id })
+        .from(schedules)
+        .where(
+          and(
+            eq(schedules.busId, bus!.id),
+            eq(schedules.routeId, route.id),
+            eq(schedules.departTime, input.departTime),
+            eq(schedules.weekdays, input.weekdays),
+            eq(schedules.dateFrom, input.dateFrom),
+            eq(schedules.dateTo, input.dateTo),
+          ),
+        )
+        .limit(1);
+
+      let scheduleId = twin?.id;
+      if (!scheduleId) {
+        const [res] = await tx.insert(schedules).values({
+          busId: bus!.id,
+          routeId: route.id,
+          departTime: input.departTime,
+          weekdays: input.weekdays,
+          dateFrom: input.dateFrom,
+          dateTo: input.dateTo,
+          ...team,
+        });
+        scheduleId = Number(res.insertId);
+      }
+      if (fresh.length > 0) {
+        await tx.insert(trips).values(
+          fresh.map((p) => ({ scheduleId, busId: bus!.id, routeId: route.id, departAt: p.at, status: 'scheduled' as const, ...team })),
+        );
+      }
+      if (!twin || fresh.length > 0) {
+        await logActivity(actorId, twin ? 'update_schedule' : 'create_schedule', 'schedule', scheduleId, {
+          busCode: bus!.code,
+          routeName: route.name,
+          created: fresh.length,
+          skipped,
+        }, tx);
+      }
+      return { scheduleId, created: fresh.length, skipped };
+    });
+  } catch (error) {
+    if (duplicateKey(error) !== null) throw new ScheduleError({ form: 'Another trip of this bus was just saved at one of those times. Reload and try again.' });
+    throw error;
+  }
+}
+
+/** The UTC instant of `time` (India) on the India day of `at`. */
+const sameDayAt = (at: Date, time: string) => {
+  const day = istDateKey(at);
+  return expandSchedule({ departTime: time, weekdays: 127, dateFrom: day, dateTo: day })[0];
+};
+
+/** `column = value`, or `column IS NULL` for none. */
+const sameAs = (column: typeof trips.driverId | typeof trips.conductorId | typeof trips.cleanerId, value: number | null) =>
+  value === null ? isNull(column) : eq(column, value);
+
+/**
+ * Change a schedule's time, last day or crew. Only trips still to come change: the time moves on
+ * each (refused while any has bookings), the crew changes on each trip that still has the
+ * schedule's old person in that place (a trip changed by hand keeps its own), and a later last day
+ * makes the new trips. The last day can't move earlier here. Logs `update_schedule`; no change, no
+ * entry. Returns how many trips were made.
+ */
+export async function updateSchedule(
+  id: number,
+  input: ScheduleUpdateInput,
+  actorId: number,
+  database: DbOrTx = appDb,
+): Promise<{ created: number }> {
+  const now = new Date();
+  const today = istDateKey(now);
+  if (!isId(id)) failSchedule('form', NO_SCHEDULE);
+  const errors: ScheduleErrors = {};
+  if (!isTime(input?.departTime)) errors.departTime = 'Enter the time like 21:30';
+  if (!isDateKey(input?.dateTo)) errors.dateTo = 'Choose the last day';
+  if (Object.keys(errors).length > 0) throw new ScheduleError(errors);
+
+  try {
+    return await database.transaction(async (tx) => {
+      const [peek] = await tx.select({ busId: schedules.busId }).from(schedules).where(eq(schedules.id, id)).limit(1);
+      if (!peek) failSchedule('form', NO_SCHEDULE);
+      // the same order as createSchedule: the bus first, then the schedule
+      const bus = await lockBus(peek!.busId, tx);
+      const [current] = await tx.select().from(schedules).where(eq(schedules.id, id)).for('update');
+      if (!bus || !current) failSchedule('form', NO_SCHEDULE);
+      const s = current!;
+
+      if (input.dateTo < s.dateTo) failSchedule('dateTo', 'The last day can only move later. Cancel single trips on the Trips page.');
+      const from = s.dateFrom > today ? s.dateFrom : today;
+      if (daysBetween(from, input.dateTo) + 1 > MAX_SCHEDULE_DAYS) failSchedule('dateTo', TOO_LONG);
+
+      const team = await checkCrew(input, from, tx);
+      const route = await tx.select({ name: routes.name }).from(routes).where(eq(routes.id, s.routeId)).limit(1);
+      const routeName = route[0]?.name ?? 'its route';
+      const duration = (await routeDurations([s.routeId], tx)).get(s.routeId) ?? 0;
+
+      const ahead = await tx
+        .select({ id: trips.id, at: trips.departAt })
+        .from(trips)
+        .where(and(eq(trips.scheduleId, id), eq(trips.status, 'scheduled'), gt(trips.departAt, now)))
+        .orderBy(asc(trips.departAt))
+        .for('update');
+      const aheadIds = ahead.map((t) => t.id);
+
+      const timeChanged = input.departTime !== s.departTime;
+      if (timeChanged && aheadIds.length > 0) {
+        const booked = await tx
+          .selectDistinct({ tripId: seatLegs.tripId })
+          .from(seatLegs)
+          .where(and(inArray(seatLegs.tripId, aheadIds), ne(seatLegs.kind, 'hold')));
+        if (booked.length > 0) {
+          failSchedule('departTime', `${plural(booked.length, 'trip')} still to come ${booked.length === 1 ? 'has' : 'have'} bookings, so the time can’t change`);
+        }
+      }
+
+      // the days added at the end, at the (new) time
+      const added =
+        input.dateTo > s.dateTo
+          ? expandSchedule({ departTime: input.departTime, weekdays: s.weekdays, dateFrom: addDays(s.dateTo, 1), dateTo: input.dateTo }).filter((t) => t > now)
+          : [];
+      const moved = timeChanged ? ahead.map((t) => ({ id: t.id, at: sameDayAt(t.at, input.departTime) })) : [];
+
+      const planned: Planned[] = [...moved.map((m) => ({ at: m.at, routeId: s.routeId, duration })), ...added.map((at) => ({ at, routeId: s.routeId, duration }))];
+      const { fresh } = await planTrips(bus!.id, bus!.code, planned, timeChanged ? aheadIds : [], tx);
+      const freshAdded = fresh.filter((p) => !moved.some((m) => m.at.getTime() === p.at.getTime()));
+
+      const changed: string[] = [];
+      if (timeChanged) changed.push('departTime');
+      if (input.dateTo !== s.dateTo) changed.push('dateTo');
+      if (team.driverId !== s.driverId) changed.push('driver');
+      if (team.conductorId !== s.conductorId) changed.push('conductor');
+      if (team.cleanerId !== (s.cleanerId ?? null)) changed.push('cleaner');
+      if (changed.length === 0) return { created: 0 };
+
+      for (const m of moved) await tx.update(trips).set({ departAt: m.at }).where(eq(trips.id, m.id));
+      if (aheadIds.length > 0) {
+        const swap = async (column: typeof trips.driverId, key: 'driverId' | 'conductorId' | 'cleanerId', was: number | null, next: number | null) => {
+          if (was === next) return;
+          await tx.update(trips).set({ [key]: next }).where(and(inArray(trips.id, aheadIds), sameAs(column, was)));
+        };
+        await swap(trips.driverId, 'driverId', s.driverId ?? null, team.driverId);
+        await swap(trips.conductorId, 'conductorId', s.conductorId ?? null, team.conductorId);
+        await swap(trips.cleanerId, 'cleanerId', s.cleanerId ?? null, team.cleanerId);
+      }
+      if (freshAdded.length > 0) {
+        await tx.insert(trips).values(
+          freshAdded.map((p) => ({ scheduleId: id, busId: bus!.id, routeId: s.routeId, departAt: p.at, status: 'scheduled' as const, ...team })),
+        );
+      }
+      await tx.update(schedules).set({ departTime: input.departTime, dateTo: input.dateTo, ...team }).where(eq(schedules.id, id));
+      await logActivity(actorId, 'update_schedule', 'schedule', id, { busCode: bus!.code, routeName, changed, created: freshAdded.length }, tx);
+      return { created: freshAdded.length };
+    });
+  } catch (error) {
+    if (duplicateKey(error) !== null) throw new ScheduleError({ form: 'Another trip of this bus is already at that time. Choose another time.' });
+    throw error;
+  }
+}
+
+/* ---------- reading ---------- */
+
+export type ScheduleRow = {
+  id: number;
+  busId: number;
+  busCode: string;
+  busName: string;
+  routeId: number;
+  routeName: string;
+  departTime: string;
+  weekdays: number;
+  dateFrom: string;
+  dateTo: string;
+  driverId: number | null;
+  driverName: string | null;
+  conductorId: number | null;
+  conductorName: string | null;
+  cleanerId: number | null;
+  cleanerName: string | null;
+  /** Minutes from the first stop to the last. */
+  durationMin: number;
+  /** Its scheduled trips still to come. */
+  tripsAhead: number;
+  /** When the next of them leaves, or null. */
+  nextAt: Date | null;
+};
+
+const driver = alias(crew, 'driver');
+const cleaner = alias(crew, 'cleaner');
+
+async function readSchedules(where: SQL | undefined, database: DbOrTx): Promise<ScheduleRow[]> {
+  const rows = await database
+    .select({
+      id: schedules.id,
+      busId: schedules.busId,
+      busCode: buses.code,
+      busName: buses.name,
+      routeId: schedules.routeId,
+      routeName: routes.name,
+      departTime: schedules.departTime,
+      weekdays: schedules.weekdays,
+      dateFrom: schedules.dateFrom,
+      dateTo: schedules.dateTo,
+      driverId: schedules.driverId,
+      driverName: driver.name,
+      conductorId: schedules.conductorId,
+      conductorName: users.name,
+      cleanerId: schedules.cleanerId,
+      cleanerName: cleaner.name,
+    })
+    .from(schedules)
+    .innerJoin(buses, eq(buses.id, schedules.busId))
+    .innerJoin(routes, eq(routes.id, schedules.routeId))
+    .leftJoin(driver, eq(driver.id, schedules.driverId))
+    .leftJoin(users, eq(users.id, schedules.conductorId))
+    .leftJoin(cleaner, eq(cleaner.id, schedules.cleanerId))
+    .where(where)
+    .orderBy(asc(buses.code), asc(schedules.departTime), asc(schedules.id));
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((r) => r.id);
+  const [ahead, durations] = await Promise.all([
+    database
+      .select({ scheduleId: trips.scheduleId, n: sql<number>`count(*)`, next: sql<unknown>`min(${trips.departAt})` })
+      .from(trips)
+      .where(and(inArray(trips.scheduleId, ids), eq(trips.status, 'scheduled'), gte(trips.departAt, new Date())))
+      .groupBy(trips.scheduleId),
+    routeDurations(rows.map((r) => r.routeId), database),
+  ]);
+
+  return rows.map((r) => {
+    const a = ahead.find((x) => x.scheduleId === r.id);
+    return {
+      ...r,
+      durationMin: durations.get(r.routeId) ?? 0,
+      tripsAhead: Number(a?.n ?? 0),
+      nextAt: a?.next ? asUtc(a.next) : null,
+    };
+  });
+}
+
+/** A DATETIME from an aggregate (a string or a Date): the connection is pinned to UTC. */
+function asUtc(value: unknown): Date | null {
+  if (value instanceof Date) return value;
+  const d = new Date(`${String(value).replace(' ', 'T')}Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Every schedule, by bus and time, with its route, crew and trips still to come. */
+export async function listSchedules(database: DbOrTx = appDb): Promise<ScheduleRow[]> {
+  return readSchedules(undefined, database);
+}
+
+/** One schedule, or null if there is none with that id. */
+export async function getSchedule(id: number, database: DbOrTx = appDb): Promise<ScheduleRow | null> {
+  if (!isId(id)) return null;
+  const [row] = await readSchedules(eq(schedules.id, id), database);
+  return row ?? null;
+}
+
+/* ---------- what the form offers ---------- */
+
+export type ScheduleChoices = {
+  buses: { id: number; code: string; name: string; conductorId: number | null; conductorName: string | null }[];
+  routes: { id: number; name: string; fromCity: string; toCity: string; durationMin: number }[];
+  drivers: { id: number; name: string; phone: string; note: string | null }[];
+  conductors: { id: number; name: string; phone: string | null; note: string | null }[];
+  cleaners: { id: number; name: string; phone: string; note: string | null }[];
+};
+
+/** Buses in service (with their usual conductor), routes in use with stops, and the active crew. */
+export async function scheduleChoices(database: DbOrTx = appDb): Promise<ScheduleChoices> {
+  const [busRows, routeRows, crewRows, conductorRows] = await Promise.all([
+    database.select({ id: buses.id, code: buses.code, name: buses.name }).from(buses).where(eq(buses.isActive, true)).orderBy(asc(buses.code)),
+    listRoutes(database),
+    database
+      .select({ id: crew.id, role: crew.role, name: crew.name, phone: crew.phone, licenceNo: crew.licenceNo })
+      .from(crew)
+      .where(eq(crew.status, 'active'))
+      .orderBy(asc(crew.name), asc(crew.id)),
+    database
+      .select({ id: users.id, name: users.name, phone: users.phone, busId: users.busId, busCode: buses.code })
+      .from(users)
+      .leftJoin(buses, eq(buses.id, users.busId))
+      .where(and(eq(users.role, 'conductor'), eq(users.status, 'active')))
+      .orderBy(asc(users.name), asc(users.id)),
+  ]);
+  return {
+    buses: busRows.map((b) => {
+      const c = conductorRows.find((u) => u.busId === b.id);
+      return { ...b, conductorId: c?.id ?? null, conductorName: c?.name ?? null };
+    }),
+    routes: routeRows
+      .filter((r) => r.isActive && r.stops >= 2)
+      .map((r) => ({ id: r.id, name: r.name, fromCity: r.fromCity, toCity: r.toCity, durationMin: r.durationMin })),
+    drivers: crewRows.filter((c) => c.role === 'driver').map((c) => ({ id: c.id, name: c.name, phone: c.phone, note: c.licenceNo })),
+    cleaners: crewRows.filter((c) => c.role === 'cleaner').map((c) => ({ id: c.id, name: c.name, phone: c.phone, note: null })),
+    conductors: conductorRows.map((c) => ({ id: c.id, name: c.name, phone: c.phone, note: c.busCode ? `usually ${c.busCode}` : null })),
+  };
+}

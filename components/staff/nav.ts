@@ -55,7 +55,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       label: 'Operations',
       items: [
         { key: 'overview', label: 'Overview', icon: OverviewIcon, href: '/admin' },
-        { key: 'trips', label: 'Trips', icon: TripIcon, tag: 'Soon' },
+        { key: 'trips', label: 'Trips', icon: TripIcon, href: '/admin/trips' },
         { key: 'bookings', label: 'Bookings', icon: TicketIcon, tag: 'Soon' },
       ],
     },
@@ -65,7 +65,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'buses', label: 'Buses', icon: BusIcon, href: '/admin/buses' },
         { key: 'routes', label: 'Routes & stops', icon: RouteIcon, href: '/admin/routes' },
         { key: 'fares', label: 'Fares & surcharges', icon: FareIcon, href: '/admin/fares', also: ['/admin/surcharges'] },
-        { key: 'schedules', label: 'Schedules', icon: ScheduleIcon, tag: 'Soon' },
+        { key: 'schedules', label: 'Schedules', icon: ScheduleIcon, href: '/admin/schedules' },
       ],
     },
     {

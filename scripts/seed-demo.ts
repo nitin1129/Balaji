@@ -1,6 +1,6 @@
 /*
  * Sample data for trying the booking side: buses of each type, three Tamil Nadu routes with stops and fares,
- * surcharges, daily trips for the next 30 days, conductors, drivers and cleaners, a ticket-team member, customers
+ * surcharges, daily trips for the next 30 days, conductors, drivers and cleaners (put on the sample schedules and their trips), a ticket-team member, customers
  * and a few booked seats so the figures are not all zero.
  *
  *   npm run seed:demo                      add what is missing; sample buses keep their seats
@@ -14,7 +14,7 @@
  * bookings on a departed or cancelled trip is left as it is. Demo staff and customers share one password,
  * printed at the end. Development data only.
  */
-import { and, asc, eq, gte, inArray } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { connect, type Db } from '@/lib/db/client';
 import { buses, crew, fares, routes, schedules, seatLegs, seats, stops, surcharges, trips, users } from '@/lib/db/schema';
 import { generateLayout } from '@/lib/domain/generateLayout';
@@ -130,6 +130,13 @@ const CREW: { role: 'driver' | 'cleaner'; name: string; phone: string; licenceNo
   { role: 'driver', name: 'Prakash R', phone: '9840034564' },
   { role: 'cleaner', name: 'Mani S', phone: '9840034571' },
   { role: 'cleaner', name: 'Senthil V', phone: '9840034572' },
+];
+// who works each sample schedule (same order as SCHEDULES), by the crew member's phone
+const SCHEDULE_CREW: { driver: string; cleaner: string | null }[] = [
+  { driver: '9840034561', cleaner: '9840034571' },
+  { driver: '9840034562', cleaner: '9840034572' },
+  { driver: '9840034563', cleaner: null },
+  { driver: '9840034564', cleaner: null },
 ];
 const TEAM = [{ name: 'Priya Shankar', phone: '9840023460', email: 'priya@bustickets.com' }];
 const CUSTOMERS = [
@@ -283,6 +290,47 @@ async function main() {
       await logActivity(actor, 'create_crew', 'crew', Number(res.insertId), { name: c.name, role: c.role }, db);
       made.push(`${c.role} ${c.name}`);
     }
+
+    // crew on the sample schedules (a driver, the bus's usual conductor or another, and a cleaner on two),
+    // then copied onto their trips that have no crew yet; a schedule or trip given crew by hand keeps it
+    const crewIdOf = new Map((await db.select({ id: crew.id, role: crew.role, phone: crew.phone }).from(crew)).map((c) => [`${c.role}:${c.phone}`, c.id]));
+    const conductorRows = await db
+      .select({ id: users.id, busId: users.busId })
+      .from(users)
+      .where(and(eq(users.role, 'conductor'), eq(users.status, 'active')))
+      .orderBy(asc(users.id));
+    let crewed = 0;
+    let crewedTrips = 0;
+    for (const [i, s] of SCHEDULES.entries()) {
+      const bus = busId.get(s.bus);
+      const route = routeId[s.route];
+      if (!bus || !route) continue;
+      const [sched] = await db
+        .select({ id: schedules.id, driverId: schedules.driverId, conductorId: schedules.conductorId, cleanerId: schedules.cleanerId })
+        .from(schedules)
+        .where(and(eq(schedules.busId, bus), eq(schedules.routeId, route), eq(schedules.departTime, s.time)))
+        .limit(1);
+      if (!sched) continue;
+      let team = { driverId: sched.driverId, conductorId: sched.conductorId, cleanerId: sched.cleanerId };
+      if (!team.driverId) {
+        const pick = SCHEDULE_CREW[i];
+        team = {
+          driverId: crewIdOf.get(`driver:${pick.driver}`) ?? null,
+          conductorId: (conductorRows.find((c) => c.busId === bus) ?? conductorRows[0])?.id ?? null,
+          cleanerId: pick.cleaner ? (crewIdOf.get(`cleaner:${pick.cleaner}`) ?? null) : null,
+        };
+        if (!team.driverId) continue;
+        await db.update(schedules).set(team).where(eq(schedules.id, sched.id));
+        crewed++;
+      }
+      const [res] = await db
+        .update(trips)
+        .set(team)
+        .where(and(eq(trips.scheduleId, sched.id), isNull(trips.driverId), isNull(trips.conductorId), isNull(trips.cleanerId)));
+      crewedTrips += Number(res.affectedRows ?? 0);
+    }
+    if (crewed) made.push(`crew on ${crewed} schedules`);
+    if (crewedTrips) made.push(`crew on ${crewedTrips} trips`);
 
     // about a third of the seats already sold on the next trips, so seat counts look lived-in
     const soon = await db

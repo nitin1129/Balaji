@@ -252,6 +252,7 @@ function Departures({ trips }: { trips: Departure[] }) {
           },
           { key: 'bus', header: 'Bus', cell: (t) => t.busCode },
           { key: 'route', header: 'Route', cell: (t) => t.routeName },
+          { key: 'driver', header: 'Driver', cell: (t) => t.driverName ?? <span className="ov-muted">Not set</span> },
           {
             key: 'free',
             header: 'Seats free',

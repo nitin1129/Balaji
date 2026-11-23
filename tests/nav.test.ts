@@ -35,3 +35,13 @@ describe('fares and surcharges', () => {
     expect(backLink('admin', '/admin/surcharges')).toEqual({ href: '/admin', label: 'Overview' });
   });
 });
+
+describe('schedules and trips', () => {
+  it('are live: a schedule leads back to the list, the lists to the overview', () => {
+    expect(currentNav('admin', '/admin/schedules/new')?.item.key).toBe('schedules');
+    expect(backLink('admin', '/admin/schedules/4')).toEqual({ href: '/admin/schedules', label: 'Schedules' });
+    expect(backLink('admin', '/admin/schedules')).toEqual({ href: '/admin', label: 'Overview' });
+    expect(currentNav('admin', '/admin/trips')?.item.key).toBe('trips');
+    expect(backLink('admin', '/admin/trips')).toEqual({ href: '/admin', label: 'Overview' });
+  });
+});
