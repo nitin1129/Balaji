@@ -3,7 +3,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { activityLog, buses, crew, crewDocuments, schedules, seatLegs, seats, stops, routes, trips, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { ScheduleError, createSchedule, getSchedule, listSchedules, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
-import { busPlan, cancelTrip, createSingleTrip, listTrips, planWarnings, setTripCrew, type SingleTripInput } from '@/lib/server/trips';
+import { busPlan, cancelTrip, createSingleTrip, listTrips, planWarnings, scheduleWarnings, setTripCrew, type SingleTripInput } from '@/lib/server/trips';
 import { continuityProblems } from '@/lib/domain/plan';
 import { recentActivity } from '@/lib/server/overview';
 import { createStaff } from '@/lib/server/staff';
@@ -471,6 +471,32 @@ describe('createSingleTrip', () => {
     expect((await fieldsOf(createSingleTrip(one({ driverId: selvam, conductorId: murugan }), admin, db))).driverId).toBe('Driving licence expired on 1 Mar 2099');
   });
 
+  it('wants the licence to last until the trip arrives, the next morning for a night trip', async () => {
+    await db.insert(crewDocuments).values({ crewId: selvam, type: 'licence', number: 'TN01 2001', expiresOn: '2099-03-02' });
+    // 9:30 PM on the 2nd, 8 h 30 min: in at 6:00 AM on the 3rd
+    expect((await fieldsOf(createSingleTrip(one({ driverId: selvam, departTime: '21:30' }), admin, db))).driverId).toBe(
+      'Driving licence runs out on 2 Mar 2099, before the trip arrives on 3 Mar 2099',
+    );
+    await createSingleTrip(one({ driverId: selvam, departTime: '07:00' }), admin, db);
+  });
+
+  it('warns when a schedule’s new time would not follow on, leaving its own trips out', async () => {
+    const cv = await cityRoute('Chennai to Vellore', ['Chennai', 'Vellore'], [0, 180]);
+    const vt = await cityRoute('Vellore to Trichy', ['Vellore', 'Trichy'], [0, 300]);
+    const { scheduleId } = await createSchedule(daily({ routeId: cv, departTime: '07:00', dateFrom: '2099-03-02', dateTo: '2099-03-02' }), admin, db);
+    await createSingleTrip(one({ routeId: vt, departTime: '11:00' }), admin, db);
+    // as it is: in Vellore at 10:00 AM, the 11:00 AM trip follows on
+    expect(await scheduleWarnings(scheduleId, { departTime: '07:00' }, db)).toMatchObject({ problems: [], total: 0 });
+    // 7:50 AM: in at 10:50 AM, ten minutes before the next one leaves
+    expect((await scheduleWarnings(scheduleId, { departTime: '07:50' }, db)).problems).toEqual([
+      'Only 10 min in Vellore between arriving at 10:50 AM and leaving at 11:00 AM on Mon, 2 Mar',
+    ]);
+    // a later last day: the day added is checked too (the bus is in Trichy by then)
+    expect((await scheduleWarnings(scheduleId, { departTime: '07:00', dateTo: '2099-03-03' }, db)).problems).toEqual([
+      'Ends in Trichy at 4:00 PM on Mon, 2 Mar; next trip leaves Chennai at 7:00 AM on Tue, 3 Mar',
+    ]);
+  });
+
   it('refuses a time that has passed, a bad time or date, and a bus out of service', async () => {
     expect((await fieldsOf(createSingleTrip(one({ istDate: '2001-01-01' }), admin, db))).istDate).toBe('Pick today or a later day');
     const bad = await fieldsOf(createSingleTrip(one({ istDate: '2099-02-30', departTime: '7am' }), admin, db));
@@ -496,7 +522,7 @@ describe('createSingleTrip', () => {
 
     // a trip from Chennai after it ended in Trichy: a warning, not a refusal
     const w = await planWarnings(bus, ct, [new Date('2099-03-02T12:30:00Z')], db);
-    expect(w.problems).toEqual(['Before the 6:00 PM trip on Mon, 2 Mar: ends in Trichy at 3:10 PM; next trip leaves Chennai']);
+    expect(w.problems).toEqual(['Ends in Trichy at 3:10 PM on Mon, 2 Mar; next trip leaves Chennai at 6:00 PM']);
     expect(w.before).toEqual({ city: 'Trichy', at: new Date('2099-03-02T09:40:00Z') });
     await createSingleTrip(one({ routeId: ct, departTime: '18:00' }), admin, db);
     expect((await busPlan(bus, { fromDate: '2099-03-03', days: 1 }, db)).before?.toCity).toBe('Trichy');

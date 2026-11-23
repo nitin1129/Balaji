@@ -5,7 +5,7 @@ import { driverCanDrive } from '@/lib/server/crew-documents';
 import { requireRole } from '@/lib/server/guard';
 import { logError } from '@/lib/server/log';
 import { ScheduleError, createSchedule, updateSchedule, type ScheduleErrors } from '@/lib/server/schedules';
-import { cancelTrip, createSingleTrip, planWarnings, setTripCrew, whereabouts } from '@/lib/server/trips';
+import { cancelTrip, createSingleTrip, planWarnings, scheduleWarnings, setTripCrew, whereabouts } from '@/lib/server/trips';
 import { daysBetween } from '@/lib/domain/documents';
 import { MAX_SCHEDULE_DAYS, expandSchedule } from '@/lib/domain/schedule';
 
@@ -163,6 +163,17 @@ export async function planCheckAction(input: unknown): Promise<PlanCheck> {
   const routeId = whole(f.routeId);
   const time = text(f.departTime);
   const key = /^\d{4}-\d{2}-\d{2}$/;
+  const scheduleId = whole(f.scheduleId);
+  if (scheduleId) {
+    // a schedule being changed: its trips still to come at the new time, its own trips left out
+    try {
+      const r = await scheduleWarnings(scheduleId, { departTime: time, dateTo: key.test(text(f.dateTo)) ? text(f.dateTo) : undefined });
+      return { problems: r.problems, total: r.total, before: r.before ? { city: r.before.city, at: r.before.at.toISOString() } : null };
+    } catch (error) {
+      logError('Plan check failed', error);
+      return NO_CHECK;
+    }
+  }
   if (!busId || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(time)) return NO_CHECK;
   try {
     let at: Date[] = [];
@@ -178,7 +189,9 @@ export async function planCheckAction(input: unknown): Promise<PlanCheck> {
       return { ...NO_CHECK, before: where ? { city: where.city, at: where.at.toISOString() } : null };
     }
     const result = await planWarnings(busId, routeId, at.filter((d) => d.getTime() > now));
-    return { problems: result.problems, total: result.total, before: result.before ? { city: result.before.city, at: result.before.at.toISOString() } : null };
+    // a time already gone (nothing left to check) still says where the bus is by then
+    const before = result.before ?? (at[0] ? await whereabouts(busId, at[0]) : null);
+    return { problems: result.problems, total: result.total, before: before ? { city: before.city, at: before.at.toISOString() } : null };
   } catch (error) {
     logError('Plan check failed', error);
     return NO_CHECK;

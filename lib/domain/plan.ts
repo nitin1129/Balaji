@@ -3,8 +3,9 @@
    another city, or too short a turnaround, is a warning the planner and the trip forms show. No
    database here; India time throughout (UTC+5:30, no daylight saving). */
 
-import { formatIstTime, istDateKey } from '@/lib/format';
+import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
 import { addDays } from '@/lib/domain/documents';
+import { tidyCity } from '@/lib/domain/routes';
 
 /** How long a bus needs between arriving and leaving again, unless told otherwise. */
 export const MIN_TURNAROUND_MIN = 30;
@@ -29,11 +30,17 @@ export type ContinuityProblem = {
   message: string;
 };
 
-const sameCity = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
+/** One city however it was typed: "vellore " and "VELLORE" are Vellore (the routes' own tidying). */
+const sameCity = (a: string, b: string) => tidyCity(a) === tidyCity(b);
+
+/** "8:00 AM on Tue, 3 Mar", or just "8:00 AM" when it is the same India day as `sameDayAs`. */
+const timeOn = (at: Date, sameDayAs?: Date) =>
+  sameDayAs && istDateKey(at) === istDateKey(sameDayAs) ? formatIstTime(at) : `${formatIstTime(at)} on ${formatIstDate(at)}`;
 
 /**
  * Each trip against the one just before it (cancelled trips don't count): a trip leaving from a
- * city other than where the bus ended up ("Ends in Vellore at 10:00 AM; next trip leaves Chennai"),
+ * city other than where the bus ended up ("Ends in Vellore at 10:00 AM on Mon, 2 Mar; next trip
+ * leaves Chennai at 1:00 PM"),
  * or leaving sooner than `minTurnaroundMin` after it arrived. One problem per trip, the city first.
  */
 export function continuityProblems<T extends PlanLeg>(plan: T[], minTurnaroundMin = MIN_TURNAROUND_MIN): ContinuityProblem[] {
@@ -49,7 +56,7 @@ export function continuityProblems<T extends PlanLeg>(plan: T[], minTurnaroundMi
         tripId: t.id,
         afterTripId: before.id,
         gapMin,
-        message: `Ends in ${before.toCity} at ${formatIstTime(before.arriveAt)}; next trip leaves ${t.fromCity}`,
+        message: `Ends in ${before.toCity} at ${timeOn(before.arriveAt)}; next trip leaves ${t.fromCity} at ${timeOn(t.departAt, before.arriveAt)}`,
       });
     } else if (gapMin < minTurnaroundMin) {
       out.push({
@@ -57,7 +64,7 @@ export function continuityProblems<T extends PlanLeg>(plan: T[], minTurnaroundMi
         tripId: t.id,
         afterTripId: before.id,
         gapMin,
-        message: `Only ${Math.max(0, gapMin)} min in ${before.toCity} between arriving at ${formatIstTime(before.arriveAt)} and leaving at ${formatIstTime(t.departAt)}`,
+        message: `Only ${Math.max(0, gapMin)} min in ${before.toCity} between arriving at ${timeOn(before.arriveAt, t.departAt)} and leaving at ${timeOn(t.departAt)}`,
       });
     }
   }

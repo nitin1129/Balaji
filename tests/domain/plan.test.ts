@@ -23,14 +23,14 @@ describe('continuityProblems', () => {
     const plan = [leg(1, 'Chennai', 'Vellore', ist('2099-03-02', '07:00'), 180), leg(2, 'Chennai', 'Trichy', ist('2099-03-02', '13:00'), 300)];
     const [p] = continuityProblems(plan);
     expect(p).toMatchObject({ kind: 'elsewhere', tripId: 2, afterTripId: 1 });
-    expect(p.message).toBe('Ends in Vellore at 10:00 AM; next trip leaves Chennai');
+    expect(p.message).toBe('Ends in Vellore at 10:00 AM on Mon, 2 Mar; next trip leaves Chennai at 1:00 PM');
   });
 
   it('flags a turnaround shorter than the minimum, 30 minutes unless told', () => {
     const plan = [leg(1, 'Chennai', 'Vellore', ist('2099-03-02', '07:00'), 180), leg(2, 'Vellore', 'Chennai', ist('2099-03-02', '10:10'), 180)];
     const [p] = continuityProblems(plan);
     expect(p).toMatchObject({ kind: 'turnaround', tripId: 2, afterTripId: 1, gapMin: 10 });
-    expect(p.message).toBe('Only 10 min in Vellore between arriving at 10:00 AM and leaving at 10:10 AM');
+    expect(p.message).toBe('Only 10 min in Vellore between arriving at 10:00 AM and leaving at 10:10 AM on Mon, 2 Mar');
     expect(continuityProblems(plan, 10)).toEqual([]);
   });
 
@@ -45,7 +45,7 @@ describe('continuityProblems', () => {
 
   it('judges each trip against the one just before it, across midnight', () => {
     const plan = [leg(1, 'Chennai', 'Madurai', ist('2099-03-02', '21:30'), 510), leg(2, 'Trichy', 'Chennai', ist('2099-03-03', '08:00'), 300)];
-    expect(continuityProblems(plan).map((p) => p.message)).toEqual(['Ends in Madurai at 6:00 AM; next trip leaves Trichy']);
+    expect(continuityProblems(plan).map((p) => p.message)).toEqual(['Ends in Madurai at 6:00 AM on Tue, 3 Mar; next trip leaves Trichy at 8:00 AM']);
   });
 });
 

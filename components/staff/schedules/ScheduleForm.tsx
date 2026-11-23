@@ -183,15 +183,20 @@ export default function ScheduleForm({
     };
   }, [v.driverId, v.dateFrom, v.dateTo, today]);
 
-  // does each trip leave from where the bus will be? (a warning, never a refusal; new schedules only)
+  // does each trip leave from where the bus will be? (a warning, never a refusal). When changing a
+  // schedule, its trips still to come are checked at the new time, its own trips left out.
   useEffect(() => {
     let live = true;
-    if (editing || !v.busId || !v.routeId || !/^\d\d:\d\d$/.test(v.departTime)) {
+    if (!v.busId || !v.routeId || !/^\d\d:\d\d$/.test(v.departTime)) {
       setPlan({ problems: [], total: 0, before: null });
       return;
     }
     const timer = window.setTimeout(() => {
-      planCheckAction({ busId: Number(v.busId), routeId: Number(v.routeId), departTime: v.departTime, weekdays: v.weekdays, dateFrom: v.dateFrom, dateTo: v.dateTo })
+      planCheckAction(
+        existing
+          ? { scheduleId: existing.id, departTime: v.departTime, dateTo: v.dateTo }
+          : { busId: Number(v.busId), routeId: Number(v.routeId), departTime: v.departTime, weekdays: v.weekdays, dateFrom: v.dateFrom, dateTo: v.dateTo },
+      )
         .then((r) => {
           if (live && r) setPlan(r);
         })
@@ -201,7 +206,7 @@ export default function ScheduleForm({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [editing, v.busId, v.routeId, v.departTime, v.weekdays, v.dateFrom, v.dateTo]);
+  }, [existing, v.busId, v.routeId, v.departTime, v.weekdays, v.dateFrom, v.dateTo]);
 
   const trips = useMemo(() => {
     if (!/^\d\d:\d\d$/.test(v.departTime) || !/^\d{4}-\d\d-\d\d$/.test(v.dateFrom) || !/^\d{4}-\d\d-\d\d$/.test(v.dateTo)) return null;

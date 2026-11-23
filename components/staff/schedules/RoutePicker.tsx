@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { CheckIcon, RouteIcon, SearchIcon } from '@/components/icons';
-import { formatDuration } from '@/lib/domain/routes';
+import { formatDuration, tidyCity } from '@/lib/domain/routes';
 import { Field } from '../Field';
 
 /* Pick a route by typing any of its cities or its name. The routes that start where the bus will
@@ -11,7 +11,8 @@ import { Field } from '../Field';
 
 export type PickRoute = { id: number; name: string; fromCity: string; toCity: string; durationMin: number; cities?: string[] };
 
-const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+/** A city or name to compare, tidied as the routes store cities, then in one case. */
+const norm = (s: string) => tidyCity(s).toLowerCase();
 
 function matches(r: PickRoute, q: string): boolean {
   const needle = norm(q);

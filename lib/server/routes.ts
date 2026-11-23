@@ -404,9 +404,12 @@ async function lockedRoute(id: number, database: DbOrTx, mode: 'share' | 'update
 async function freeName(base: string, database: DbOrTx, word?: string): Promise<string> {
   // a fleet has tens of routes, not thousands: read the names once
   const taken = new Set((await database.select({ name: routes.name }).from(routes)).map((r) => r.name.toLowerCase()));
-  const candidates = word ? [`${base} (${word})`] : [base];
-  for (let n = 2; n < 1000; n++) candidates.push(word ? `${base} (${word} ${n})` : `${base} (${n})`);
-  return candidates.find((c) => !taken.has(c.toLowerCase()) && c.length <= 191) ?? fail('name', 'Could not find a free name. Rename the older copies first.');
+  // the longest ending this can add (" (copy 999)"), cut from the base so every candidate fits in 191
+  const room = 191 - (word ? ` (${word} 999)`.length : ' (999)'.length);
+  const stem = base.length > room ? base.slice(0, room).trimEnd() : base;
+  const candidates = word ? [`${stem} (${word})`] : [base.slice(0, 191).trimEnd()];
+  for (let n = 2; n < 1000; n++) candidates.push(word ? `${stem} (${word} ${n})` : `${stem} (${n})`);
+  return candidates.find((c) => !taken.has(c.toLowerCase())) ?? fail('name', 'Could not find a free name. Rename the older copies first.');
 }
 
 /** A new route with these stops (already tidy), numbered from 0. */

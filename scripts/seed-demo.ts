@@ -1,5 +1,5 @@
 /*
- * Sample data for trying the booking side: buses of each type, three Tamil Nadu routes with stops and fares,
+ * Sample data for trying the booking side: buses of each type, three Tamil Nadu routes and their ways back with stops and fares,
  * surcharges, daily trips for the next 30 days, conductors, drivers and cleaners (put on the sample schedules and their trips), a ticket-team member, customers
  * and a few booked seats so the figures are not all zero.
  *
@@ -19,6 +19,7 @@ import { connect, type Db } from '@/lib/db/client';
 import { buses, crew, fares, routes, schedules, seatLegs, seats, stops, surcharges, trips, users } from '@/lib/db/schema';
 import { generateLayout } from '@/lib/domain/generateLayout';
 import type { BusType, SeatPattern } from '@/lib/domain/layout';
+import { reverseStops } from '@/lib/domain/plan';
 import { expandSchedule } from '@/lib/domain/schedule';
 import { env } from '@/lib/env';
 import { istDateKey } from '@/lib/format';
@@ -109,12 +110,31 @@ const ROUTES = [
   },
 ] as const;
 
-// bus code → route index, IST departure time, weekday mask (127 = every day, 126 = Mon to Sat)
+type SampleRoute = { name: string; stops: readonly (readonly [string, string, number])[]; fare: { seater: number; sleeper_lower: number; sleeper_upper: number } };
+
+// the way back of each sample route (stops reversed, times mirrored, the same full-route fares),
+// so each bus ends its day where the next one starts
+const RETURNS = [
+  { of: 0, name: 'Madurai to Chennai via Trichy' },
+  { of: 1, name: 'Coimbatore to Chennai via Salem' },
+  { of: 2, name: 'Chennai to Bengaluru via Vellore' },
+];
+const ALL_ROUTES: SampleRoute[] = [
+  ...ROUTES,
+  ...RETURNS.map((r) => ({ name: r.name, stops: reverseStops(ROUTES[r.of].stops.map(([city, point, minutesFromStart]) => ({ city, point, minutesFromStart }))).map((s) => [s.city, s.point, s.minutesFromStart] as const), fare: ROUTES[r.of].fare })),
+];
+
+// bus code → route index (in ALL_ROUTES), IST departure time, weekday mask (127 = every day, 126 = Mon to Sat,
+// 125 = Tue to Sun). Each outbound run has its return leg, back in time for the next departure.
 const SCHEDULES = [
-  { bus: 'bus_101', route: 0, time: '21:30', weekdays: 127 },
+  { bus: 'bus_101', route: 0, time: '21:30', weekdays: 127 }, // Chennai 9:30 PM, Madurai 6:00 AM
   { bus: 'bus_102', route: 0, time: '22:15', weekdays: 127 },
   { bus: 'bus_104', route: 1, time: '21:00', weekdays: 126 },
-  { bus: 'bus_103', route: 2, time: '07:00', weekdays: 127 },
+  { bus: 'bus_103', route: 2, time: '07:00', weekdays: 127 }, // Bengaluru 7:00 AM, Chennai 1:30 PM
+  { bus: 'bus_101', route: 3, time: '12:00', weekdays: 127 }, // Madurai noon, Chennai 8:30 PM
+  { bus: 'bus_102', route: 3, time: '12:30', weekdays: 127 }, // Madurai 12:30 PM, Chennai 9:00 PM
+  { bus: 'bus_104', route: 4, time: '11:00', weekdays: 125 }, // Coimbatore 11:00 AM the day after, Chennai 7:30 PM
+  { bus: 'bus_103', route: 5, time: '15:00', weekdays: 127 }, // Chennai 3:00 PM, Bengaluru 9:30 PM
 ];
 
 const CONDUCTORS = [
@@ -133,6 +153,11 @@ const CREW: { role: 'driver' | 'cleaner'; name: string; phone: string; licenceNo
 ];
 // who works each sample schedule (same order as SCHEDULES), by the crew member's phone
 const SCHEDULE_CREW: { driver: string; cleaner: string | null }[] = [
+  { driver: '9840034561', cleaner: '9840034571' },
+  { driver: '9840034562', cleaner: '9840034572' },
+  { driver: '9840034563', cleaner: null },
+  { driver: '9840034564', cleaner: null },
+  // the return legs: the same people bring the bus back
   { driver: '9840034561', cleaner: '9840034571' },
   { driver: '9840034562', cleaner: '9840034572' },
   { driver: '9840034563', cleaner: null },
@@ -193,7 +218,7 @@ async function main() {
 
     // routes, stops and full-route fares (other parts of a route are worked out from these)
     const routeId: number[] = [];
-    for (const r of ROUTES) {
+    for (const r of ALL_ROUTES) {
       const [found] = await db.select({ id: routes.id }).from(routes).where(eq(routes.name, r.name)).limit(1);
       if (found) {
         routeId.push(found.id);
@@ -205,7 +230,7 @@ async function main() {
       await db.insert(stops).values(r.stops.map(([city, point, minutes], seq) => ({ routeId: id, seq, city, point, minutesFromStart: minutes })));
       const last = r.stops.length - 1;
       await db.insert(fares).values(
-        (Object.entries(r.fare) as [keyof typeof r.fare, number][]).map(([seatClass, amountPaise]) => ({ routeId: id, fromSeq: 0, toSeq: last, seatClass, amountPaise })),
+        (Object.entries(r.fare) as [keyof SampleRoute['fare'], number][]).map(([seatClass, amountPaise]) => ({ routeId: id, fromSeq: 0, toSeq: last, seatClass, amountPaise })),
       );
       made.push(`route "${r.name}" (${r.stops.length} stops)`);
     }
@@ -240,10 +265,18 @@ async function main() {
         scheduleId = Number(res.insertId);
       }
       const times = expandSchedule({ departTime: s.time, weekdays: s.weekdays, dateFrom: today, dateTo: until }).filter((t) => t.getTime() > Date.now());
-      const have = new Set(
-        (await db.select({ at: trips.departAt }).from(trips).where(eq(trips.busId, bus))).map((t) => t.at.getTime()),
-      );
-      const fresh = times.filter((t) => !have.has(t.getTime()));
+      const theirs = await db.select({ at: trips.departAt, routeId: trips.routeId, status: trips.status }).from(trips).where(eq(trips.busId, bus));
+      const have = new Set(theirs.map((t) => t.at.getTime()));
+      // never two trips of one bus at once: skip a day where the bus is already out (a trip added by hand)
+      const minutes = new Map<number, number>();
+      for (const r of await db.select({ routeId: stops.routeId, m: stops.minutesFromStart }).from(stops)) minutes.set(r.routeId, Math.max(minutes.get(r.routeId) ?? 0, r.m));
+      const span = (at: Date, routeOf: number) => [at.getTime(), at.getTime() + (minutes.get(routeOf) ?? 0) * 60_000] as const;
+      const busy = theirs.filter((t) => t.status !== 'cancelled').map((t) => span(t.at, t.routeId));
+      const fresh = times.filter((t) => {
+        if (have.has(t.getTime())) return false;
+        const [a, b] = span(t, route);
+        return !busy.some(([c, d]) => a < d && c < b);
+      });
       if (fresh.length) {
         await db.insert(trips).values(fresh.map((departAt) => ({ scheduleId, busId: bus, routeId: route, departAt, status: 'scheduled' as const })));
         made.push(`${fresh.length} trips for ${s.bus} at ${s.time}`);

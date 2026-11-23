@@ -1,7 +1,8 @@
-import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, ne, notInArray, or, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
-import { buses, crew, routes, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
+import { buses, crew, routes, schedules, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
+import { addDays } from '@/lib/domain/documents';
 import { continuityProblems, type PlanLeg } from '@/lib/domain/plan';
 import { expandSchedule } from '@/lib/domain/schedule';
 import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
@@ -288,7 +289,8 @@ export async function createSingleTrip(input: SingleTripInput, actorId: number, 
       if (!bus) failSchedule('busId', 'That bus is no longer there. Choose another.');
       if (!bus!.isActive) failSchedule('busId', `${bus!.code} is not in service. Put it back in service on its page first.`);
       const route = await usableRoute(input.routeId, tx);
-      const team = await checkCrew(input, input.istDate, tx);
+      // the licence has to last until the trip arrives, which may be the next day
+      const team = await checkCrew(input, input.istDate, tx, istDateKey(new Date(at.getTime() + route.duration * 60_000)), 'the trip arrives on');
       const { fresh } = await planTrips(bus!.id, bus!.code, [{ at, routeId: route.id, duration: route.duration }], [], tx);
       if (fresh.length === 0) failSchedule('departTime', `${bus!.code} already has a trip leaving at ${formatIstTime(at)} on ${formatIstDate(at)}. Pick another time.`);
       await checkCrewFree(team, bus!.id, [{ at, duration: route.duration }], [], tx);
@@ -434,12 +436,15 @@ export async function planWarnings(
   routeId: number,
   planned: Date[],
   database: DbOrTx = appDb,
+  /** Trips left out, as if they were not there: a schedule's own trips still to come when its time is being changed. */
+  ignore: number[] = [],
 ): Promise<{ problems: string[]; total: number; before: { city: string; at: Date } | null }> {
   const at = planned.filter((d) => d instanceof Date && !Number.isNaN(d.getTime())).sort((a, b) => a.getTime() - b.getTime());
   if (!isId(busId) || !isId(routeId) || at.length === 0) return { problems: [], total: 0, before: null };
   const from = new Date(at[0].getTime() - LONGEST_MS);
   const to = new Date(at[at.length - 1].getTime() + LONGEST_MS);
-  const live = and(eq(trips.busId, busId), ne(trips.status, 'cancelled'));
+  const skip = ignore.filter(isId);
+  const live = and(eq(trips.busId, busId), ne(trips.status, 'cancelled'), skip.length ? notInArray(trips.id, skip) : undefined);
   const [around, earlier, later, ends] = await Promise.all([
     readPlan(and(live, gte(trips.departAt, from), lt(trips.departAt, to)), 'asc', null, database),
     readPlan(and(live, lt(trips.departAt, from)), 'desc', 1, database),
@@ -453,15 +458,11 @@ export async function planWarnings(
     .filter((d) => !around.some((t) => t.departAt.getTime() === d.getTime()))
     .map((d, i) => ({ id: -1 - i, fromCity: r.from.city, toCity: r.to.city, departAt: d, arriveAt: new Date(d.getTime() + r.minutes * 60_000), status: 'scheduled' }));
   const legs = [...earlier, ...around, ...fresh, ...later];
+  // each message carries its own day, so a schedule's warnings day after day stay apart
   const problems = continuityProblems(legs).filter((p) => p.tripId < 0 || p.afterTripId < 0);
-  // each says which trip it is about: a schedule repeats the same words day after day
-  const about = (p: (typeof problems)[number]) => {
-    const t = legs.find((l) => l.id === p.tripId)!;
-    return `Before the ${formatIstTime(t.departAt)} trip on ${formatIstDate(t.departAt)}: ${p.message.charAt(0).toLowerCase()}${p.message.slice(1)}`;
-  };
   const prev = [...earlier, ...around].filter((t) => t.departAt < at[0]).sort((a, b) => b.departAt.getTime() - a.departAt.getTime())[0];
   return {
-    problems: problems.slice(0, 5).map(about),
+    problems: problems.slice(0, 5).map((p) => p.message),
     total: problems.length,
     before: prev ? { city: prev.toCity, at: prev.arriveAt } : null,
   };
@@ -472,4 +473,33 @@ export async function whereabouts(busId: number, at: Date, database: DbOrTx = ap
   if (!isId(busId) || !(at instanceof Date) || Number.isNaN(at.getTime())) return null;
   const [prev] = await readPlan(and(eq(trips.busId, busId), ne(trips.status, 'cancelled'), lt(trips.departAt, at)), 'desc', 1, database);
   return prev ? { city: prev.toCity, at: prev.arriveAt } : null;
+}
+
+/**
+ * What doesn't follow on if a schedule's trips still to come move to `departTime` (and, with a
+ * later `dateTo`, the days added): those trips at their new times against the bus's other trips,
+ * the schedule's own trips still to come left out. Read only.
+ */
+export async function scheduleWarnings(
+  scheduleId: number,
+  change: { departTime: string; dateTo?: string },
+  database: DbOrTx = appDb,
+): Promise<{ problems: string[]; total: number; before: { city: string; at: Date } | null }> {
+  const none = { problems: [], total: 0, before: null };
+  if (!isId(scheduleId) || !isTime(change?.departTime)) return none;
+  const [s] = await database.select().from(schedules).where(eq(schedules.id, scheduleId)).limit(1);
+  if (!s) return none;
+  const now = new Date();
+  const ahead = await database
+    .select({ id: trips.id, at: trips.departAt })
+    .from(trips)
+    .where(and(eq(trips.scheduleId, scheduleId), eq(trips.status, 'scheduled'), gt(trips.departAt, now)));
+  const at = (day: string) => expandSchedule({ departTime: change.departTime, weekdays: 127, dateFrom: day, dateTo: day })[0];
+  const moved = ahead.map((t) => at(istDateKey(t.at)));
+  const added =
+    isDateKey(change.dateTo) && change.dateTo > s.dateTo
+      ? expandSchedule({ departTime: change.departTime, weekdays: s.weekdays, dateFrom: addDays(s.dateTo, 1), dateTo: change.dateTo })
+      : [];
+  const planned = [...moved, ...added].filter((d) => d > now);
+  return planWarnings(s.busId, s.routeId, planned, database, ahead.map((t) => t.id));
 }

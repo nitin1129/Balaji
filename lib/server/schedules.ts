@@ -95,6 +95,8 @@ export async function checkCrew(
   onDate: string,
   database: DbOrTx,
   lastDate?: string,
+  /** How the last day reads in the refusal: "the last trip on" (a schedule) or "the trip arrives on" (one trip). */
+  lastWords = 'the last trip on',
 ): Promise<{ driverId: number; conductorId: number; cleanerId: number | null }> {
   const errors: ScheduleErrors = {};
   // their rows locked, in one order everywhere (after the bus): two saves can't book one person twice
@@ -110,7 +112,7 @@ export async function checkCrew(
       // the licence has to last to the final trip, not just the first
       const end = await driverCanDrive(input.driverId, lastDate, database);
       const lapse = end.ok ? undefined : end.problems.find((p) => p.startsWith('Driving licence expired on '));
-      if (lapse) errors.driverId = `${lapse.replace('expired on', 'runs out on')}, before the last trip on ${formatDateKey(lastDate)}`;
+      if (lapse) errors.driverId = `${lapse.replace('expired on', 'runs out on')}, before ${lastWords} ${formatDateKey(lastDate)}`;
     }
   }
 
@@ -264,14 +266,20 @@ export async function checkCrewFree(
     or(...who) as SQL,
   ];
   if (ignore.length) where.push(notInArray(trips.id, ignore));
-  const busy = await database
-    .select({ id: trips.id, at: trips.departAt, routeId: trips.routeId, busCode: buses.code, driverId: trips.driverId, conductorId: trips.conductorId, cleanerId: trips.cleanerId })
+  // a locking read of the trips alone: joining buses here would share-lock other buses' rows, and
+  // two saves on two buses could then wait on each other
+  const rows = await database
+    .select({ id: trips.id, at: trips.departAt, routeId: trips.routeId, busId: trips.busId, driverId: trips.driverId, conductorId: trips.conductorId, cleanerId: trips.cleanerId })
     .from(trips)
-    .innerJoin(buses, eq(buses.id, trips.busId))
     .where(and(...where))
     .orderBy(asc(trips.departAt))
     .for('share');
-  if (busy.length === 0) return;
+  if (rows.length === 0) return;
+  // their bus numbers, for the message: a plain read, no lock
+  const codes = new Map(
+    (await database.select({ id: buses.id, code: buses.code }).from(buses).where(inArray(buses.id, [...new Set(rows.map((r) => r.busId))]))).map((b) => [b.id, b.code]),
+  );
+  const busy = rows.map((r) => ({ ...r, busCode: codes.get(r.busId) ?? 'another bus' }));
   const durations = await routeDurations(busy.map((b) => b.routeId), database);
   const sorted = [...slots].sort((a, b) => a.at.getTime() - b.at.getTime());
   const clashFor = (column: 'driverId' | 'conductorId' | 'cleanerId', id: number | null) => {

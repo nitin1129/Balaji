@@ -188,7 +188,8 @@ export function WeekTimeline({
                         data-state={state}
                         data-cut-start={s.fromYesterday || undefined}
                         data-cut-end={s.intoTomorrow || undefined}
-                        href={hrefFor(d.key === selected || !s.fromYesterday ? d.key : addDays(d.key, -1), t.id)}
+                        // a night trip's morning part opens the day it left, where it is listed
+                        href={hrefFor(s.fromYesterday ? istDateKey(t.departAt) : d.key, t.id)}
                         scroll={false}
                         style={{ left: `${(s.startMin / 1440) * 100}%`, width: `${((s.endMin - s.startMin) / 1440) * 100}%` }}
                         title={`${t.routeName}, ${formatIstTime(t.departAt)} to ${formatIstTime(t.arriveAt)}`}
@@ -201,9 +202,16 @@ export function WeekTimeline({
                           <span className="pl-bar__time">
                             {formatIstTime(t.departAt)} to {formatIstTime(t.arriveAt)}
                           </span>
-                          {who.length ? <span className="pl-bar__crew">{who.join(' ')}</span> : null}
+                          {who.length ? (
+                            <span className="pl-bar__crew" aria-hidden="true">
+                              {who.join(' ')}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="sr-only">
+                          {`, ${s.fromYesterday ? `left ${dayWordsOf(t.departAt)}, ` : ''}${dayWords(d.key)}`}
+                          {t.driver ? `, driver ${t.driver.name}` : ''}
+                          {t.conductor ? `, conductor ${t.conductor.name}` : ''}
                           {state === 'cancelled' ? ', cancelled' : state === 'past' ? ', has left' : state === 'warn' ? ', check the plan' : ''}
                         </span>
                       </Link>
@@ -355,8 +363,18 @@ export function DayPlan({
                 <p>
                   {last ? 'Ends the day in ' : 'Still in '}
                   <strong>{endsIn.toCity}</strong>
-                  {last ? <span className="pl-muted">, in at {formatIstTime(last.arriveAt)}</span> : null}
-                  {next ? <span className="pl-muted">. Free to leave from {formatClock(next.departTime)}.</span> : null}
+                  {last ? (
+                    <span className="pl-muted">
+                      , in at {formatIstTime(last.arriveAt)}
+                      {istDateKey(last.arriveAt) !== day.key ? ' next day' : ''}
+                    </span>
+                  ) : null}
+                  {next ? (
+                    <span className="pl-muted">
+                      . Free to leave from {formatClock(next.departTime)}
+                      {next.istDate !== day.key ? ` on ${dayWords(next.istDate)}` : ''}.
+                    </span>
+                  ) : null}
                 </p>
               ) : null}
               <Button href={nextHref(endsIn?.toCity ?? null)} icon={PlusIcon} variant={day.trips.length === 0 ? 'primary' : 'secondary'}>

@@ -438,6 +438,12 @@ describe('duplicateRoute', () => {
     expect(await stopRows(copy)).toEqual(await stopRows(there));
     expect((await getRoute(await duplicateRoute(there, owner, db), db))?.name).toBe('Chennai to Trichy (copy 2)');
 
+    // a name already at the 191-character limit is cut to make room for its ending
+    const long = await createRoute({ name: 'L'.repeat(191), stops: CHENNAI_TRICHY }, owner, db);
+    const longCopy = (await getRoute(await duplicateRoute(long, owner, db), db))?.name ?? '';
+    expect(longCopy.length).toBeLessThanOrEqual(191);
+    expect(longCopy.endsWith(' (copy)')).toBe(true);
+
     const [log] = await db.select().from(activityLog).where(eq(activityLog.entityId, copy));
     expect(log.action).toBe('duplicate_route');
     expect((await recentActivity(5, db)).map((e) => e.text)).toContain('copied Chennai to Trichy as Chennai to Trichy (copy)');
