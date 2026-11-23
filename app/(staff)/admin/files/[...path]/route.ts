@@ -1,5 +1,5 @@
 import { requireRole } from '@/lib/server/guard';
-import { serveCrewFile } from '@/lib/server/crew-documents';
+import { isThumbRequest, serveCrewFile } from '@/lib/server/crew-documents';
 import { logError } from '@/lib/server/log';
 
 /*
@@ -8,11 +8,12 @@ import { logError } from '@/lib/server/log';
  * goes to /login, any other role gets 403, before a path is even looked at.
  */
 
-export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const me = await requireRole('admin');
   const { path: segments } = await params;
   try {
-    return await serveCrewFile(segments, me.id);
+    // a thumbnail on the crew page is still admin-only and never cached, just not logged as a look
+    return await serveCrewFile(segments, me.id, undefined, { thumb: isThumbRequest(request.url) });
   } catch (error) {
     logError('Serving a crew file failed', error);
     return new Response('Something went wrong', { status: 500, headers: { 'Cache-Control': 'private, no-store' } });

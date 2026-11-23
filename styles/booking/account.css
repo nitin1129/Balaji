@@ -11,31 +11,6 @@
   padding: clamp(28px, 5vw, 48px) var(--bk-gut) clamp(48px, 7vw, 80px);
 }
 
-.bk-acct__back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  margin: 0 0 8px -10px;
-  padding: 0 10px;
-  border-radius: 8px;
-  color: var(--bk-ink-2);
-  font-size: 0.95rem;
-  font-weight: 550;
-  text-decoration: none;
-  transition: color 150ms, background-color 150ms;
-}
-
-.bk-acct__back svg {
-  width: 16px;
-  height: 16px;
-}
-
-.bk-acct__back:hover {
-  color: var(--bk-ink);
-  background: oklch(0.24 0.03 35 / 0.06);
-}
-
 .bk-acct__title {
   margin: 0;
   font-size: clamp(2rem, 1.5rem + 2vw, 2.75rem);

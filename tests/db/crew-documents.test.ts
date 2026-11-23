@@ -17,6 +17,7 @@ import {
   documentsNeedingRenewal,
   driverCanDrive,
   getCrewFile,
+  isThumbRequest,
   listCrewDocuments,
   listCrewWithDocuments,
   removeCrewDocumentFile,
@@ -27,6 +28,9 @@ import {
   updateCrewProfile,
 } from '@/lib/server/crew-documents';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
+import { drizzle } from 'drizzle-orm/mysql2';
+import { createPool } from 'mysql2/promise';
+import * as schema from '@/lib/db/schema';
 
 // the admin files route asks requireRole first: stand in for the signed-in person
 const guard = vi.hoisted(() => ({ requireRole: vi.fn() }));
@@ -224,6 +228,44 @@ describe('crew documents', () => {
   });
 });
 
+describe('lock order', () => {
+  it('removing a copy locks the document row first, then the file, like adding and deleting do', async () => {
+    const owner = await addAdmin();
+    const id = await addDriver(owner);
+    const doc = await addCrewDocument(id, { type: 'licence' }, owner, db);
+    const a = await addCrewDocumentFile(doc, file(PNG, 'a.png'), owner, db);
+
+    // a second handle on the test database that writes down every statement it sends
+    const sent: string[] = [];
+    const pool = createPool({ uri: process.env.TEST_DATABASE_URL!, timezone: 'Z', connectionLimit: 1 });
+    try {
+      const logged = drizzle(pool, { schema, mode: 'default', logger: { logQuery: (query) => sent.push(query) } });
+      await removeCrewDocumentFile(a.id, owner, logged);
+    } finally {
+      await pool.end();
+    }
+    const locks = sent.filter((q) => /for update/i.test(q));
+    const docLock = locks.findIndex((q) => /from `crew_documents`/i.test(q));
+    const fileLock = locks.findIndex((q) => /from `crew_document_files`/i.test(q));
+    expect(docLock).toBeGreaterThanOrEqual(0);
+    expect(fileLock).toBeGreaterThanOrEqual(0);
+    expect(docLock).toBeLessThan(fileLock);
+    expect(await db.select().from(crewDocumentFiles)).toHaveLength(0);
+    expect(onDisk(a.path)).toBe(false);
+  });
+
+  it('a copy removed twice is gone the second time, and nothing else changes', async () => {
+    const owner = await addAdmin();
+    const id = await addDriver(owner);
+    const doc = await addCrewDocument(id, { type: 'licence' }, owner, db);
+    const a = await addCrewDocumentFile(doc, file(PNG, 'a.png'), owner, db);
+    const b = await addCrewDocumentFile(doc, file(PNG, 'b.png'), owner, db);
+    expect(await removeCrewDocumentFile(a.id, owner, db)).toBe(doc);
+    expect(await removeCrewDocumentFile(a.id, owner, db)).toBeNull();
+    expect((await db.select().from(crewDocumentFiles)).map((f) => f.id)).toEqual([b.id]);
+  });
+});
+
 describe('documentsNeedingRenewal', () => {
   it('lists expired and soon-to-expire documents of active crew, nearest first', async () => {
     const owner = await addAdmin();
@@ -307,5 +349,34 @@ describe('private files', () => {
     expect((await serveCrewFile(['private', 'crew', 'stray.png'], owner, db)).status).toBe(404);
     expect((await serveCrewFile(['private', '..', '..', 'x.png'], owner, db)).status).toBe(404);
     expect((await serveCrewFile(['bus-photos', 'a.png'], owner, db)).status).toBe(404);
+  });
+
+  it('a thumbnail on the crew page is served the same way but not logged as a view; a PDF always is', async () => {
+    const owner = await addAdmin();
+    const id = await addDriver(owner);
+    const doc = await addCrewDocument(id, { type: 'licence' }, owner, db);
+    const image = await addCrewDocumentFile(doc, file(PNG, 'l.png'), owner, db);
+    const pdf = await addCrewDocumentFile(doc, file(PDF, 'l.pdf'), owner, db);
+    const views = async () => (await db.select().from(activityLog).where(eq(activityLog.action, 'view_document'))).length;
+
+    const thumb = await serveCrewFile(image.path.split('/'), owner, db, { thumb: true });
+    expect(thumb.status).toBe(200);
+    expect(thumb.headers.get('cache-control')).toBe('private, no-store');
+    expect(await views()).toBe(0);
+
+    // opening it full size (the new-tab link) is logged
+    expect((await serveCrewFile(image.path.split('/'), owner, db)).status).toBe(200);
+    expect(await views()).toBe(1);
+
+    // a PDF has no thumbnail: asking for one still logs the look
+    expect((await serveCrewFile(pdf.path.split('/'), owner, db, { thumb: true })).status).toBe(200);
+    expect(await views()).toBe(2);
+  });
+
+  it('only ?thumb=1 asks for a thumbnail', () => {
+    expect(isThumbRequest('http://localhost:3000/admin/files/private/crew/a.png?thumb=1')).toBe(true);
+    expect(isThumbRequest('http://localhost:3000/admin/files/private/crew/a.png')).toBe(false);
+    expect(isThumbRequest('http://localhost:3000/admin/files/private/crew/a.png?thumb=0')).toBe(false);
+    expect(isThumbRequest('not a url')).toBe(false);
   });
 });

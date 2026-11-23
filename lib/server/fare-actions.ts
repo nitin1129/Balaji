@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import type { FareRow } from '@/lib/domain/fares';
+import { parseFaresInput, parseSurchargeInput } from '@/lib/server/fare-input';
 import { requireRole } from '@/lib/server/guard';
 import { logError } from '@/lib/server/log';
 import {
@@ -22,11 +22,7 @@ import {
 
 const SERVER_TROUBLE = 'Not saved. Something went wrong on our side. Try again in a minute.';
 
-type Fields = Record<string, unknown>;
-const fields = (input: unknown): Fields => (input !== null && typeof input === 'object' ? (input as Fields) : {});
 const whole = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined);
-const num = (value: unknown) => (typeof value === 'number' ? value : Number.NaN);
-const textOrNull = (value: unknown) => (typeof value === 'string' && value.trim() ? value.slice(0, 40) : null);
 
 function refreshAdmin() {
   revalidatePath('/admin', 'layout');
@@ -41,12 +37,9 @@ export async function saveFaresAction(routeId: unknown, input: unknown): Promise
   const me = await requireRole('admin');
   const id = whole(routeId);
   if (!id) return { ok: false, errors: { form: 'No route with that id' } };
-  const f = fields(input);
-  const rows: FareRow[] = (Array.isArray(f.rows) ? f.rows : []).slice(0, 2000).map((raw) => {
-    const r = fields(raw);
-    return { fromSeq: num(r.fromSeq), toSeq: num(r.toSeq), seatClass: r.seatClass as FareRow['seatClass'], amountPaise: num(r.amountPaise) };
-  });
-  const stopIds = Array.isArray(f.stopIds) ? f.stopIds.slice(0, 200).map(num) : undefined;
+  const parsed = parseFaresInput(input);
+  if (!parsed.ok) return { ok: false, errors: parsed.errors };
+  const { rows, stopIds } = parsed;
   try {
     await saveFares(id, rows, me.id, undefined, { stopIds });
     refreshAdmin();
@@ -72,22 +65,10 @@ function surchargeFailed(error: unknown): SurchargeActionResult {
 /** Add a surcharge, or change one when `id` is given. */
 export async function saveSurchargeAction(input: unknown): Promise<SurchargeActionResult> {
   const me = await requireRole('admin');
-  const f = fields(input);
+  const parsed = parseSurchargeInput(input);
+  if (!parsed.ok) return { ok: false, errors: parsed.errors };
   try {
-    const id = await saveSurcharge(
-      {
-        id: f.id === undefined || f.id === null ? undefined : (whole(f.id) ?? -1),
-        name: typeof f.name === 'string' ? f.name.slice(0, 400) : '',
-        percent: num(f.percent),
-        dateFrom: textOrNull(f.dateFrom),
-        dateTo: textOrNull(f.dateTo),
-        weekdays: typeof f.weekdays === 'number' ? f.weekdays : null,
-        routeId: whole(f.routeId) ?? null,
-        busId: whole(f.busId) ?? null,
-        isActive: f.isActive !== false,
-      },
-      me.id,
-    );
+    const id = await saveSurcharge(parsed.input, me.id);
     refreshAdmin();
     return { ok: true, id, list: await listSurcharges() };
   } catch (error) {

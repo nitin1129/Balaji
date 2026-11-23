@@ -441,9 +441,13 @@ export async function removeCrewDocumentFile(fileId: number, actorId: number, da
   if (!Number.isSafeInteger(fileId) || fileId <= 0) return null;
   let gone: string | null = null;
   const documentId = await database.transaction(async (tx) => {
+    // the document row first, then the file: the same order as adding a copy and deleting a
+    // document, so two of these at once wait for each other instead of deadlocking
+    const [seen] = await tx.select({ documentId: crewDocumentFiles.documentId }).from(crewDocumentFiles).where(eq(crewDocumentFiles.id, fileId));
+    if (!seen) return null;
+    const doc = await lockDocument(seen.documentId, tx);
     const [f] = await tx.select().from(crewDocumentFiles).where(eq(crewDocumentFiles.id, fileId)).for('update');
     if (!f) return null;
-    const doc = await lockDocument(f.documentId, tx);
     await tx.delete(crewDocumentFiles).where(eq(crewDocumentFiles.id, fileId));
     if (doc) {
       await logActivity(actorId, 'remove_document_file', 'crew', doc.crewId, { name: doc.name, role: doc.role, type: doc.type, documentId: doc.id, fileId }, tx);
@@ -627,12 +631,28 @@ const EXT_MIME: Record<string, string> = { '.jpg': MIME.jpg, '.png': MIME.png, '
 const notFound = () =>
   new Response('Not found', { status: 404, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 
+/** Whether /admin/files was asked for a thumbnail (`?thumb=1`, the small copies on a crew page). */
+export function isThumbRequest(url: string): boolean {
+  try {
+    return new URL(url).searchParams.get('thumb') === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The body of /admin/files/<path>, once requireRole('admin') has passed: a crew photo or document
  * file, and only one the database knows about, under private/. Never cached anywhere (`private,
- * no-store`), sniffing off, shown inline. Opening a document's file logs `view_document`.
+ * no-store`), sniffing off, shown inline. Opening a document's file logs `view_document`; the small
+ * image thumbnails on the crew page (`thumb`) are not looks, so they are not logged (a PDF has no
+ * thumbnail, so it is logged however it is asked for).
  */
-export async function serveCrewFile(segments: string[], actorId: number, database: DbOrTx = appDb): Promise<Response> {
+export async function serveCrewFile(
+  segments: string[],
+  actorId: number,
+  database: DbOrTx = appDb,
+  options: { thumb?: boolean } = {},
+): Promise<Response> {
   if (!Array.isArray(segments) || segments[0] !== 'private') return notFound();
   const target = uploadTarget(segments);
   if (!target) return notFound();
@@ -649,7 +669,8 @@ export async function serveCrewFile(segments: string[], actorId: number, databas
   } catch {
     return notFound();
   }
-  if (record.kind === 'document') {
+  const thumbnail = options.thumb === true && type !== MIME.pdf;
+  if (record.kind === 'document' && !thumbnail) {
     await logActivity(actorId, 'view_document', 'crew', record.crewId, {
       name: record.name,
       role: record.role,

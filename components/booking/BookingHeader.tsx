@@ -4,27 +4,30 @@ import { BackIcon } from '@/components/auth/icons';
 import { homeFor, roleTitle, type SessionUser } from '@/lib/roles';
 
 /**
- * The booking pages' top bar, on the night band: the wordmark, the way back to the radio, and the
- * account links. Signed out: Log in and Sign up (both coming back here after). A customer: their
+ * The booking pages' top bar, on the night band: the wordmark, the page's one way back (to the radio
+ * unless the page says otherwise), and the account links. Signed out: Log in and Sign up (both coming back here after). A customer: their
  * name, My trips and Sign out. Staff and agents: their name, a link to their own area and Sign out.
  * Links to the radio and the staff areas are plain <a>: each has its own root layout.
  */
 export default function BookingHeader({
   me,
   here,
+  back = { href: '/', label: 'Back to the radio' },
 }: {
   me: SessionUser | null;
   /** The page this bar sits on: where Log in and Sign up bring people back to, and which link is current. */
   here: '/book' | '/account';
+  /** The one way back from this page: the radio by default; My trips goes back to Booking. */
+  back?: { href: string; label: string };
 }) {
-  const back = encodeURIComponent(here);
+  const returnTo = encodeURIComponent(here);
   return (
     <header className="bk-head">
       <div className="bk-head__in">
         <Wordmark tone="night" className="bk-head__wm" />
-        <a className="bk-head__back" href="/">
+        <a className="bk-head__back" href={back.href}>
           <BackIcon />
-          Back to the radio
+          {back.label}
         </a>
         <nav className="bk-head__acct" aria-label="Your account">
           {me ? (
@@ -43,10 +46,10 @@ export default function BookingHeader({
             </>
           ) : (
             <>
-              <a className="bk-hbtn" href={`/login?next=${back}`}>
+              <a className="bk-hbtn" href={`/login?next=${returnTo}`}>
                 Log in
               </a>
-              <a className="bk-hbtn bk-hbtn--solid" href={`/signup?next=${back}`}>
+              <a className="bk-hbtn bk-hbtn--solid" href={`/signup?next=${returnTo}`}>
                 Sign up
               </a>
             </>

@@ -101,6 +101,17 @@ describe('fillRest', () => {
     expect(fillRest(stops, [])).toEqual([]);
     expect(fillRest([{ seq: 0, minutesFromStart: 0 }], [])).toEqual([]);
   });
+  it('leaves a part blank when its two stops are at the same time from the start', () => {
+    // Chennai (0) -> Tambaram (40) -> Chengalpattu (40): no travel time between the last two
+    const s = [
+      { seq: 0, minutesFromStart: 0 },
+      { seq: 1, minutesFromStart: 40 },
+      { seq: 2, minutesFromStart: 40 },
+    ];
+    const out = fillRest(s, [{ fromSeq: 0, toSeq: 2, seatClass: 'seater', amountPaise: 20000 }]);
+    expect(shown(out)).toEqual(['0-1-seater: 200', '0-2-seater: 200']);
+    expect(out.some((r) => r.fromSeq === 1 && r.toSeq === 2)).toBe(false);
+  });
 });
 
 describe('describeSurcharge', () => {

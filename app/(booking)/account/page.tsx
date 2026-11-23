@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
-import { BackIcon } from '@/components/auth/icons';
 import { MailIcon, PhoneIcon, TicketIcon, UserIcon } from '@/components/booking/icons';
 import { formatPhone } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
@@ -24,14 +23,10 @@ export default async function AccountPage() {
   return (
     <div className="bk bk--account">
       <div className="bk-night bk-night--short">
-        <BookingHeader me={me} here="/account" />
+        <BookingHeader me={me} here="/account" back={{ href: '/book', label: 'Booking' }} />
       </div>
 
       <main className="bk-acct">
-        <a className="bk-acct__back" href="/book">
-          <BackIcon />
-          Booking
-        </a>
         <h1 className="bk-acct__title">My trips</h1>
 
         <div className="bk-acct__grid">
