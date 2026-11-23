@@ -69,6 +69,24 @@ export const users = mysqlTable(
   (t) => [uniqueIndex('users_phone_unique').on(t.phone), uniqueIndex('users_email_unique').on(t.email)],
 );
 
+/**
+ * Drivers and cleaners: they work on the buses but never sign in, so they are not users. Conductors stay
+ * staff accounts. A phone (as normalizePhone keeps it) belongs to one driver and one cleaner at most.
+ */
+export const crew = mysqlTable(
+  'crew',
+  {
+    id: id(),
+    role: mysqlEnum('role', ['driver', 'cleaner']).notNull(),
+    name: varchar('name', { length: 191 }).notNull(),
+    phone: varchar('phone', { length: 32 }).notNull(),
+    licenceNo: varchar('licence_no', { length: 32 }), // drivers only, optional
+    status: mysqlEnum('status', ['active', 'disabled']).notNull().default('active'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('crew_role_phone_unique').on(t.role, t.phone)],
+);
+
 export const busPhotos = mysqlTable('bus_photos', {
   id: id(),
   busId: idRef('bus_id')
@@ -167,6 +185,10 @@ export const schedules = mysqlTable('schedules', {
   weekdays: int('weekdays').notNull(), // bitmask, Sun=1 ... Sat=64
   dateFrom: date('date_from', { mode: 'string' }).notNull(),
   dateTo: date('date_to', { mode: 'string' }).notNull(),
+  // who works its trips: copied onto each trip when it is made, and changeable per trip
+  driverId: idRef('driver_id').references(() => crew.id, { onDelete: 'restrict' }),
+  conductorId: idRef('conductor_id').references(() => users.id, { onDelete: 'restrict' }),
+  cleanerId: idRef('cleaner_id').references(() => crew.id, { onDelete: 'restrict' }),
   createdAt: createdAt(),
 });
 
@@ -183,6 +205,10 @@ export const trips = mysqlTable(
       .references(() => routes.id, { onDelete: 'restrict' }),
     departAt: datetime('depart_at', { mode: 'date' }).notNull(), // UTC, leaving stop 0
     status: mysqlEnum('status', ['scheduled', 'cancelled', 'departed']).notNull().default('scheduled'),
+    // the crew for this one trip, copied from its schedule (a sick driver is changed here, not there)
+    driverId: idRef('driver_id').references(() => crew.id, { onDelete: 'restrict' }),
+    conductorId: idRef('conductor_id').references(() => users.id, { onDelete: 'restrict' }),
+    cleanerId: idRef('cleaner_id').references(() => crew.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('trips_bus_depart_unique').on(t.busId, t.departAt)],

@@ -1,12 +1,13 @@
 /*
  * Sample data for trying the booking side: buses of each type, three Tamil Nadu routes with stops and fares,
- * surcharges, daily trips for the next 30 days, conductors, a ticket-team member, customers and a few booked
- * seats so the figures are not all zero.
+ * surcharges, daily trips for the next 30 days, conductors, drivers and cleaners, a ticket-team member, customers
+ * and a few booked seats so the figures are not all zero.
  *
  *   npm run seed:demo                      add what is missing; sample buses keep their seats
  *   npm run seed:demo -- --reset-layouts   also rebuild the four sample buses' layouts (see below)
  *
- * Safe to run again: anything that already exists (by bus code, route name, phone or email, trip time) is
+ * Safe to run again: anything that already exists (by bus code, route name, phone or email, trip time, a crew
+ * member's role and phone) is
  * left alone, except that the sample buses' type, pattern and AC flag are set to the values below.
  * With --reset-layouts, the sample buses (bus_101 to bus_104 only) lose their bookings on scheduled trips
  * and get a freshly generated layout; booked seats are then added again on the next trips. A bus with
@@ -15,7 +16,7 @@
  */
 import { and, asc, eq, gte, inArray } from 'drizzle-orm';
 import { connect, type Db } from '@/lib/db/client';
-import { buses, fares, routes, schedules, seatLegs, seats, stops, surcharges, trips, users } from '@/lib/db/schema';
+import { buses, crew, fares, routes, schedules, seatLegs, seats, stops, surcharges, trips, users } from '@/lib/db/schema';
 import { generateLayout } from '@/lib/domain/generateLayout';
 import type { BusType, SeatPattern } from '@/lib/domain/layout';
 import { expandSchedule } from '@/lib/domain/schedule';
@@ -120,6 +121,15 @@ const CONDUCTORS = [
   { name: 'Murugan K', phone: '9840023451', bus: 'bus_102' },
   { name: 'Karthik R', phone: '9840023452', bus: 'bus_103' },
   { name: 'Vijay S', phone: '9840023453', bus: 'bus_104' },
+];
+// drivers and cleaners: they never sign in
+const CREW: { role: 'driver' | 'cleaner'; name: string; phone: string; licenceNo?: string }[] = [
+  { role: 'driver', name: 'Ravi Kumar', phone: '9840034561', licenceNo: 'TN01 20150004521' },
+  { role: 'driver', name: 'Selvam P', phone: '9840034562', licenceNo: 'TN09 20120011873' },
+  { role: 'driver', name: 'Anbalagan M', phone: '9840034563', licenceNo: 'TN45 20180002290' },
+  { role: 'driver', name: 'Prakash R', phone: '9840034564' },
+  { role: 'cleaner', name: 'Mani S', phone: '9840034571' },
+  { role: 'cleaner', name: 'Senthil V', phone: '9840034572' },
 ];
 const TEAM = [{ name: 'Priya Shankar', phone: '9840023460', email: 'priya@bustickets.com' }];
 const CUSTOMERS = [
@@ -262,6 +272,17 @@ async function main() {
     for (const c of CONDUCTORS) await add({ role: 'conductor', name: c.name, phone: c.phone, busId: busId.get(c.bus) });
     for (const t of TEAM) await add({ role: 'team', ...t });
     for (const c of CUSTOMERS) await add({ role: 'customer', ...c });
+
+    // drivers and cleaners (skipped when that role already has the phone)
+    const crewHas = new Set((await db.select({ role: crew.role, phone: crew.phone }).from(crew)).map((c) => `${c.role}:${c.phone}`));
+    for (const c of CREW) {
+      const phone = normalizePhone(c.phone);
+      if (!phone || crewHas.has(`${c.role}:${phone}`)) continue;
+      const [res] = await db.insert(crew).values({ role: c.role, name: c.name, phone, licenceNo: c.licenceNo ?? null, status: 'active' });
+      crewHas.add(`${c.role}:${phone}`);
+      await logActivity(actor, 'create_crew', 'crew', Number(res.insertId), { name: c.name, role: c.role }, db);
+      made.push(`${c.role} ${c.name}`);
+    }
 
     // about a third of the seats already sold on the next trips, so seat counts look lived-in
     const soon = await db

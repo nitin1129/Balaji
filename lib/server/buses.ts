@@ -24,7 +24,8 @@ import {
 } from '@/lib/domain/layout';
 import { env } from '@/lib/env';
 import { logActivity } from '@/lib/server/activity';
-import { saveImage } from '@/lib/server/uploads';
+import { logError } from '@/lib/server/log';
+import { UploadError, saveImage } from '@/lib/server/uploads';
 import { duplicateKey } from '@/lib/server/users';
 
 /* Buses and their seat layouts, ported from the reviewed bustickets code (dd49c99) and moved to
@@ -631,6 +632,37 @@ export async function addBusPhoto(busId: number, file: File, actorId: number, da
     await removeFile(saved);
     throw error;
   }
+}
+
+/** A photo that could not be saved, by its file name, with the reason fit to show. */
+export type PhotoError = { name: string; message: string };
+
+/**
+ * Add a bus with its layout (as createBusWithLayout, which throws if the bus is refused), then save
+ * each photo after it, in order, with addBusPhoto: the first becomes the cover. A photo that fails
+ * never loses the bus; it is reported by name with the reason instead. The Add-a-bus screen does the
+ * same in separate requests (the bus, then one request per photo) so no request carries more than
+ * one photo; this is the one-call form for scripts and tests.
+ */
+export async function createBusWithPhotos(
+  input: CreateBusInput,
+  photos: File[],
+  actorId: number,
+  database: DbOrTx = appDb,
+): Promise<{ busId: number; photoErrors: PhotoError[] }> {
+  const busId = await createBusWithLayout(input, actorId, database);
+  const photoErrors: PhotoError[] = [];
+  for (const file of photos) {
+    try {
+      await addBusPhoto(busId, file, actorId, database);
+    } catch (error) {
+      // the bus is made already: whatever goes wrong with one photo is reported, never thrown
+      const known = error instanceof BusError || error instanceof UploadError;
+      if (!known) logError('Saving a new bus photo failed', error);
+      photoErrors.push({ name: file.name, message: known ? error.message : 'The photo was not added. Try again.' });
+    }
+  }
+  return { busId, photoErrors };
 }
 
 /** Remove one photo, then its file, logging `remove_photo`. Returns its bus, or null if it was already gone. */

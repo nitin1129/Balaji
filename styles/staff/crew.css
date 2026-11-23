@@ -1,0 +1,28 @@
+/* Crew (/admin/crew): the staff list's table and forms, with a licence column in place of email,
+   bus and last sign-in. */
+
+.cw-licence {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* narrow: name and status on top, role and licence under the name, then the phone and Edit */
+@container sf-list (max-width: 759.98px) {
+  .sf-table.cw-table tr {
+    grid-template-areas:
+      'name name name status'
+      '. role licence licence'
+      '. phone phone edit';
+  }
+
+  .sf-table.cw-table .cw-c-licence {
+    grid-area: licence;
+    color: var(--st-ink-2);
+  }
+
+  .sf-table.cw-table td.cw-c-licence::before {
+    content: 'Licence ';
+    color: var(--st-ink-3);
+  }
+}

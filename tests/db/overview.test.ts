@@ -262,6 +262,29 @@ describe('recentActivity', () => {
     ]);
   });
 
+  it('words the crew changes, naming the driver or cleaner', async () => {
+    const userId = await addUser('Dev Admin');
+    const t0 = new Date('2026-11-21T05:00:00Z').getTime();
+    const actions: [string, number, Record<string, unknown>][] = [
+      ['create_crew', 7, { name: 'Ravi', role: 'driver' }],
+      ['create_crew', 8, { name: 'Selvi', role: 'cleaner' }],
+      ['update_crew', 7, { name: 'Ravi', role: 'driver', changed: ['phone'] }],
+      ['disable_crew', 7, { name: 'Ravi', role: 'driver' }],
+      ['enable_crew', 8, { name: 'Selvi', role: 'cleaner' }],
+    ];
+    await db.insert(activityLog).values(
+      actions.map(([action, entityId, data], i) => ({ userId, action, entity: 'crew', entityId, data, createdAt: new Date(t0 + i * 60_000) })),
+    );
+    const texts = (await recentActivity(10, db)).map((e) => e.text);
+    expect(texts).toEqual([
+      'enabled cleaner Selvi again',
+      'disabled driver Ravi',
+      'updated driver Ravi’s details',
+      'added Selvi as a cleaner',
+      'added Ravi as a driver',
+    ]);
+  });
+
   it('keeps to the limit and names a removed person plainly', async () => {
     await db.insert(activityLog).values([
       { userId: null, action: 'sign_in', entity: 'user', entityId: null },

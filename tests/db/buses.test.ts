@@ -13,6 +13,7 @@ import {
   LayoutError,
   addBusPhoto,
   createBusWithLayout,
+  createBusWithPhotos,
   deleteBus,
   getBus,
   listBuses,
@@ -560,6 +561,44 @@ describe('bus photos', () => {
     const id = await mixedBus(owner);
     await expect(addBusPhoto(id, new File(['hello'], 'x.png'), owner, db)).rejects.toThrow('Only JPEG, PNG or WebP images');
     expect(await db.select().from(busPhotos)).toHaveLength(0);
+  });
+});
+
+describe('createBusWithPhotos', () => {
+  it('creates the bus first, then saves each good photo in order, and reports the ones it could not save', async () => {
+    const owner = await addAdmin();
+    const notAnImage = new File(['just some text'], 'side.jpg', { type: 'image/jpeg' });
+    const { busId, photoErrors } = await createBusWithPhotos(
+      { ...BASE, code: 'bus_105', busType: 'seater', pattern: '2+2', rows: 10 },
+      [png('front.png'), notAnImage, png('inside.png')],
+      owner,
+      db,
+    );
+    const bus = await getBus(busId, db);
+    expect(bus).not.toBeNull();
+    expect(bus!.seats).toHaveLength(41);
+    expect(bus!.photos).toHaveLength(2);
+    expect(bus!.photos.map((p) => p.sort)).toEqual([0, 1]);
+    expect(photoErrors).toEqual([{ name: 'side.jpg', message: 'Only JPEG, PNG or WebP images' }]);
+    const actions = (await db.select().from(activityLog)).map((l) => l.action);
+    expect(actions).toEqual(['create_bus', 'add_photo', 'add_photo']);
+  });
+
+  it('makes nothing when the bus itself is refused', async () => {
+    const owner = await addAdmin();
+    await expect(
+      createBusWithPhotos({ ...BASE, code: '', busType: 'seater', pattern: '2+2', rows: 10 }, [png()], owner, db),
+    ).rejects.toBeInstanceOf(BusError);
+    expect(await db.select().from(buses)).toHaveLength(0);
+    expect(await db.select().from(busPhotos)).toHaveLength(0);
+  });
+
+  it('takes at most 12 photos and says so for the rest', async () => {
+    const owner = await addAdmin();
+    const files = Array.from({ length: 13 }, (_, i) => png(`p${i + 1}.png`));
+    const { busId, photoErrors } = await createBusWithPhotos({ ...BASE, code: 'bus_106', busType: 'seater', pattern: '2+2', rows: 10 }, files, owner, db);
+    expect((await getBus(busId, db))!.photos).toHaveLength(12);
+    expect(photoErrors).toEqual([{ name: 'p13.png', message: 'A bus can have up to 12 photos. Remove one first.' }]);
   });
 });
 

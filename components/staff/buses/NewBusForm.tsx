@@ -7,15 +7,20 @@ import SeatMap from '@/components/seatmap/SeatMap';
 import { AMENITY_CHOICES } from '@/lib/domain/amenities';
 import { allowedPatterns, defaultRows, generateLayout } from '@/lib/domain/generateLayout';
 import { describeLayout, seatSummary, type BusType, type SeatPattern } from '@/lib/domain/layout';
-import { createBusAction, type BusActionResult, type BusErrors } from '@/lib/server/bus-actions';
+import { addBusPhotoAction, createBusAction, type BusActionResult, type BusErrors } from '@/lib/server/bus-actions';
 import Button from '../Button';
 import { ErrorSummary, Field, Segmented, Switch } from '../Field';
 import { toast } from '../Toast';
+import NewBusPhotos, { type PickedPhoto } from './NewBusPhotos';
+import { handOverPhotos, type FailedPhoto } from './photoHandover';
 
 /* Add a bus (/admin/buses/new): one page of short sections. The basics, then AC and the type; once
    a type is chosen the rest appears: pattern and length, amenities, and a live preview drawn with
-   the real seat map from the same generator the server uses. Create makes the bus and its seats
-   together and opens the bus page, where everything stays editable. What was typed always stays. */
+   the real seat map from the same generator the server uses, and photos. Create makes the bus and its
+   seats together, then sends the photos one request each (one photo per request keeps every request
+   under the upload limit, however many are picked), and opens the bus page, where everything stays
+   editable. A photo that fails never loses the bus: the bus page shows it with the reason, to try
+   again. What was typed always stays. */
 
 const OFFLINE = 'Not saved. Check the connection and try again.';
 const CODE = /^[a-z0-9][a-z0-9_-]{1,63}$/;
@@ -49,6 +54,20 @@ async function callAction(run: () => Promise<BusActionResult>): Promise<BusActio
     return (await run()) ?? null;
   } catch {
     return { ok: false, errors: { form: OFFLINE } };
+  }
+}
+
+/** Save one photo of a just-made bus; a dropped connection comes back as a reason, never a crash. */
+async function sendPhoto(busId: number, file: File): Promise<string | null> {
+  const form = new FormData();
+  form.set('busId', String(busId));
+  form.set('photo', file);
+  try {
+    const result = await addBusPhotoAction(form);
+    if (!result) return 'Not saved. Check the connection and try again.';
+    return result.ok ? null : result.error;
+  } catch {
+    return 'Not saved. Check the connection and try again.';
   }
 }
 
@@ -88,6 +107,9 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
   const [amenities, setAmenities] = useState<string[]>([]);
   const [errors, setErrors] = useState<BusErrors>({});
   const [pending, setPending] = useState(false);
+  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  /** While the photos go up after the bus is made: "Saving photo 2 of 3". */
+  const [progress, setProgress] = useState<string | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
 
   const clear = (key: keyof BusErrors) => setErrors((e) => (e[key] || e.form ? { ...e, [key]: undefined, form: undefined } : e));
@@ -161,8 +183,22 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
-    toast(`${code.trim().toLowerCase()} added`);
+    const busCode = code.trim().toLowerCase();
+    // the bus is made: now each photo, in order, so the first is the cover
+    const failed: FailedPhoto[] = [];
+    for (const [i, p] of photos.entries()) {
+      setProgress(`Saving photo ${i + 1} of ${photos.length}`);
+      const problem = await sendPhoto(result.id, p.file);
+      if (problem) failed.push({ file: p.file, message: problem });
+    }
+    handOverPhotos(result.id, failed);
+    toast(
+      failed.length === 0
+        ? `${busCode} added`
+        : `${busCode} added. ${failed.length === 1 ? '1 photo was' : `${failed.length} photos were`} not saved; see Photos.`,
+    );
     // stays busy while the bus page opens
+    setProgress('Opening the bus');
     router.push(`/admin/buses/${result.id}`);
   }
 
@@ -486,12 +522,27 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
         <p className="bx-next">Choose a type to set its pattern and length and see the layout.</p>
       )}
 
+      <section className="sf-section" aria-labelledby="bx-h-photos">
+        <div className="sf-section__head">
+          <h2 className="sf-section__title" id="bx-h-photos">
+            Photos
+          </h2>
+          <p className="sf-section__desc">Optional. Saved right after the bus. The first is the cover; use the arrows to change the order.</p>
+        </div>
+        <div className="sf-section__body">
+          <NewBusPhotos photos={photos} onChange={setPhotos} disabled={pending} />
+        </div>
+      </section>
+
       <div className="sf-actions">
+        <p className="sr-only" role="status">
+          {progress ?? ''}
+        </p>
         <Button href="/admin/buses" variant="ghost">
           Cancel
         </Button>
         <Button type="submit" variant="primary" icon={PlusIcon} loading={pending}>
-          {pending ? 'Creating' : 'Create bus'}
+          {pending ? (progress ?? 'Creating') : 'Create bus'}
         </Button>
       </div>
     </form>

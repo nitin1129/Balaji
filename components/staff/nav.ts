@@ -1,6 +1,7 @@
 import {
   AgentIcon,
   BusIcon,
+  CrewIcon,
   FareIcon,
   OverviewIcon,
   ReportIcon,
@@ -29,6 +30,7 @@ export type NavKey =
   | 'fares'
   | 'schedules'
   | 'staff'
+  | 'crew'
   | 'agents'
   | 'upi'
   | 'reports'
@@ -62,6 +64,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       label: 'People',
       items: [
         { key: 'staff', label: 'Staff', icon: StaffIcon, href: '/admin/staff' },
+        { key: 'crew', label: 'Crew', icon: CrewIcon, href: '/admin/crew' },
         { key: 'agents', label: 'Agents', icon: AgentIcon, tag: 'Later' },
       ],
     },

@@ -239,6 +239,9 @@ function joinedAs(role: unknown): string {
   }
 }
 
+/** "driver " or "cleaner " before a crew member's name, as in "disabled driver Ravi". */
+const crewWord = (role: unknown): string => (role === 'driver' || role === 'cleaner' ? `${role} ` : '');
+
 /** One log entry as a sentence without its subject: "saved the seat layout of bus_101". */
 function sentence(action: string, entity: string, thing: string, detail: Detail, self: boolean): string {
   // whose: "Suresh’s" or, for a change someone made to their own account, "their own"
@@ -273,6 +276,14 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
       return `disabled ${whose} account`;
     case 'enable_staff':
       return `enabled ${whose} account again`;
+    case 'create_crew':
+      return `added ${thing}${detail.role === 'driver' ? ' as a driver' : detail.role === 'cleaner' ? ' as a cleaner' : ''}`;
+    case 'update_crew':
+      return `updated ${crewWord(detail.role)}${thing}’s details`;
+    case 'disable_crew':
+      return `disabled ${crewWord(detail.role)}${thing}`;
+    case 'enable_crew':
+      return `enabled ${crewWord(detail.role)}${thing} again`;
     // plain verbs, whatever the entity
     case 'create':
       return `added ${thing}`;

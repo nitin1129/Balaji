@@ -1124,3 +1124,51 @@
   background: var(--st-surface);
   color: var(--st-danger);
 }
+
+/* ---------- Add-a-bus: photos picked before the bus exists ---------- */
+
+.bx-photos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  border-radius: var(--st-r-md);
+  transition-property: background-color, outline-color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+  outline: 2px dashed transparent;
+  outline-offset: 6px;
+}
+
+/* a file dragged over the section: the whole section takes it */
+.bx-photos.is-dragging {
+  background: var(--st-surface-2);
+  outline-color: var(--st-focus);
+}
+
+.bx-photos.is-dragging .bx-photos__none {
+  border-color: var(--st-focus);
+  color: var(--st-ink-2);
+}
+
+.bx-photos__refused {
+  align-items: flex-start;
+}
+
+.bx-photos__refused > .st-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--st-warning);
+}
+
+.bx-photos__refused > div {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.bx-photos__refused ul {
+  margin: var(--st-1) 0 0;
+  padding-inline-start: 1.1em;
+  overflow-wrap: anywhere;
+}

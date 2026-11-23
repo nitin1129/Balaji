@@ -88,6 +88,15 @@ export const StaffIcon: Icon = (p) => (
   </Svg>
 );
 
+/** A steering wheel: the drivers and cleaners who work on the buses. */
+export const CrewIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="10" cy="10" r="7" />
+    <circle cx="10" cy="10" r="1.75" />
+    <path d="M3.25 8.75 8.3 9.6M16.75 8.75l-5.05.85M10 11.75V17" />
+  </Svg>
+);
+
 export const AgentIcon: Icon = (p) => (
   <Svg {...p}>
     <rect x="2.75" y="6" width="14.5" height="10.5" rx="2" />

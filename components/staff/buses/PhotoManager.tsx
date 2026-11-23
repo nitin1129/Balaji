@@ -8,11 +8,13 @@ import { addBusPhotoAction, removeBusPhotoAction, reorderBusPhotosAction, type P
 import type { BusPhoto } from '@/lib/server/buses';
 import { buttonClass } from '../Button';
 import { toast } from '../Toast';
+import { takeOverPhotos } from './photoHandover';
 
 /* A bus's photos: the first is the cover passengers see. Choosing photos uploads them straight
    away, one request each (each stays under the 10 MB limit), with a preview tile while it goes up;
    one that fails stays as a tile saying why, to try again or let go. Photos move earlier or later
-   and are removed with a second press to confirm. Thumbnails come resized through next/image. */
+   and are removed with a second press to confirm. Thumbnails come resized through next/image.
+   Photos picked on Add-a-bus that could not be saved arrive here as failed tiles, with the reason. */
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -48,6 +50,22 @@ export default function PhotoManager({ busId, code, initialPhotos }: { busId: nu
     const held = urls.current;
     return () => held.forEach((u) => URL.revokeObjectURL(u));
   }, []);
+
+  // photos from Add-a-bus that were not saved: shown after the first paint (the server never has them)
+  const [leftOver, setLeftOver] = useState(0);
+  useEffect(() => {
+    const failed = takeOverPhotos(busId);
+    if (failed.length === 0) return;
+    setLeftOver(failed.length);
+    setUploads((list) => [
+      ...list,
+      ...failed.map(({ file, message }) => {
+        const url = URL.createObjectURL(file);
+        urls.current.add(url);
+        return { key: `u${++n}`, file, url, problem: message, busy: false };
+      }),
+    ]);
+  }, [busId]);
 
   function forget(key: string) {
     setUploads((list) => {
@@ -167,6 +185,13 @@ export default function PhotoManager({ busId, code, initialPhotos }: { busId: nu
         {error ? (
           <p className="st-callout st-callout--danger bp-photos__error" role="alert">
             {error}
+          </p>
+        ) : null}
+        {leftOver && uploads.some((u) => u.problem) ? (
+          <p className="st-callout st-callout--warning">
+            {leftOver === 1
+              ? 'One photo was not saved when the bus was added. Try it again, or let it go.'
+              : `${leftOver} photos were not saved when the bus was added. Try them again, or let them go.`}
           </p>
         ) : null}
 
