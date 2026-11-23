@@ -9,10 +9,13 @@ import Button from '../Button';
 import { ErrorSummary, Field, Switch } from '../Field';
 import { toast } from '../Toast';
 import { useFormGuard, useSavedFlash } from '../formGuard';
+import { useEditCard } from '../EditCard';
+import FormBar, { barState } from '../FormBar';
 
-/* The bus's details on its page: name, registration, make and model, AC, amenities and whether it
-   is in service. The number, type and pattern are fixed once the bus exists (the layout is edited
-   beside this). A failed save keeps everything typed and says what to fix. */
+/* The bus's details on its page, inside its Bus details card: name, registration, make and model,
+   AC, amenities and whether it is in service. The number, type and pattern are fixed once the bus
+   exists (the layout has its own tab). A failed save keeps everything typed and says what to fix;
+   a good one closes the card. */
 
 const OFFLINE = 'Not saved. Check the connection and try again.';
 
@@ -28,6 +31,7 @@ export type BusDetails = {
 
 export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
   const router = useRouter();
+  const card = useEditCard();
   const [name, setName] = useState(bus.name);
   const [registration, setRegistration] = useState(bus.registration ?? '');
   const [makeModel, setMakeModel] = useState(bus.makeModel ?? '');
@@ -88,16 +92,21 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
     markSaved();
     toast('Details saved');
     router.refresh();
+    card?.close(true);
+  }
+
+  function reset() {
+    setName(base.name);
+    setRegistration(base.registration);
+    setMakeModel(base.makeModel);
+    setIsAc(base.isAc);
+    setAmenities(base.amenities);
+    setIsActive(base.isActive);
+    setErrors({});
   }
 
   return (
-    <section className="st-panel" aria-labelledby="bp-h-details" id="bp-details">
-      <div className="st-panel__head">
-        <h2 className="st-panel__title" id="bp-h-details">
-          Details
-        </h2>
-      </div>
-      <form ref={formRef} className="st-panel__body bp-form" onSubmit={save} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
+      <form ref={formRef} className="fp-form ic-form bp-form" onSubmit={save} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
         <ErrorSummary
           ref={summaryRef}
           errors={errors}
@@ -109,6 +118,7 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
             { key: 'isActive', id: 'bp-active', label: 'In service' },
           ]}
         />
+        <div className="fp-grid">
         <Field id="bp-name" label="Name" error={errors.name} hint="What passengers see when they book.">
           {(c) => (
             <input
@@ -124,8 +134,7 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
             />
           )}
         </Field>
-        <div className="bp-pair">
-          <Field id="bp-reg" label="Registration" optional error={errors.registration} hint="Like TN 01 AB 1234">
+          <Field id="bp-reg" label="Registration" span={6} optional error={errors.registration} hint="Like TN 01 AB 1234">
             {(c) => (
               <input
                 {...c}
@@ -142,7 +151,7 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
               />
             )}
           </Field>
-          <Field id="bp-make" label="Make and model" optional error={errors.makeModel} hint="Like Volvo 9600">
+          <Field id="bp-make" label="Make and model" span={6} optional error={errors.makeModel} hint="Like Volvo 9600">
             {(c) => (
               <input
                 {...c}
@@ -157,9 +166,8 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
               />
             )}
           </Field>
-        </div>
 
-        <fieldset className="st-field bp-fieldset" data-invalid={errors.isAc ? true : undefined}>
+        <fieldset className="st-field bp-fieldset" data-span="6" data-invalid={errors.isAc ? true : undefined}>
           <legend className="st-field__label">Air conditioning</legend>
           <div className="st-seg">
             {[
@@ -221,31 +229,22 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
           hint={isActive ? 'Passengers can book it on its trips.' : 'Kept here, but not offered to passengers.'}
         />
 
-        <div className="bp-form__actions" data-dirty={dirty || undefined}>
-          <p className="bp-form__state" role="status">
-            {pending ? '' : dirty ? 'Unsaved changes' : saved ? 'Saved' : ''}
-          </p>
-          {dirty && !pending ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setName(base.name);
-                setRegistration(base.registration);
-                setMakeModel(base.makeModel);
-                setIsAc(base.isAc);
-                setAmenities(base.amenities);
-                setIsActive(base.isActive);
-                setErrors({});
-              }}
-            >
-              Discard
-            </Button>
-          ) : null}
-          <Button type="submit" variant={dirty ? 'primary' : 'secondary'} icon={saved && !dirty ? CheckIcon : undefined} loading={pending} disabled={!dirty}>
+        </div>
+        <FormBar float="never" state={barState({ pending, saved, dirty })} idle="Change what you need, then save">
+          <Button
+            variant="ghost"
+            disabled={pending}
+            onClick={() => {
+              reset();
+              card?.close();
+            }}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" icon={CheckIcon} loading={pending} disabled={!dirty}>
             {pending ? 'Saving' : 'Save details'}
           </Button>
-        </div>
+        </FormBar>
       </form>
-    </section>
   );
 }

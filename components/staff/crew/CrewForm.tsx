@@ -10,30 +10,27 @@ import { createCrewAction, updateCrewAction, type CrewActionResult } from '@/lib
 import type { CrewErrors, CrewRole } from '@/lib/server/crew';
 import Badge from '../Badge';
 import Button from '../Button';
-import { ErrorSummary, Field, Segmented } from '../Field';
+import { ErrorSummary, Field } from '../Field';
+import { useEditCard } from '../EditCard';
+import { ChoiceCards, GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, useGuided, type Choice } from '../Guided';
 import FormBar, { barState } from '../FormBar';
 import { AsideCard, FormLayout, FormSection, Tips } from '../FormLayout';
 import { toast } from '../Toast';
 import { useFormGuard, useSavedFlash } from '../formGuard';
 
-/* Add a driver or cleaner (/admin/crew/new) or change one's details (/admin/crew/[id]). They never
-   sign in, so it is short: role, name, mobile number, and a licence number for drivers. Beside it,
-   their ID card follows what is typed (and on their page shows how each paper stands). A phone that
-   can't be used says so as soon as the field is left; every problem shows next to its field and at
-   the top; what was typed always stays. On their page, `before` and `after` are the rest of the
-   main column (documents, photo, personal details, status). */
+/* Add a driver or cleaner (/admin/crew/new) or change one's details (on /admin/crew/[id], inside
+   its Details card). They never sign in, so adding is short: the role, then name, mobile number
+   and a licence number for drivers, then a card to check before adding. Beside it, their ID card
+   follows what is typed. A phone that can't be used says so as soon as the field is left; every
+   problem shows next to its field and at the top, opening the step it is on; what was typed always
+   stays. */
 
 const OFFLINE = 'Not saved. Check the connection and try again.';
 
-const ROLES: { value: CrewRole; label: string }[] = [
-  { value: 'driver', label: 'Driver' },
-  { value: 'cleaner', label: 'Cleaner' },
+const ROLES: Choice<CrewRole>[] = [
+  { value: 'driver', title: 'Driver', text: 'Drives the bus. Every trip needs one.', glyph: 'wheel' },
+  { value: 'cleaner', title: 'Cleaner', text: 'Travels with the bus and keeps it ready.', glyph: 'broom' },
 ];
-
-const ROLE_HINT: Record<CrewRole, string> = {
-  driver: 'Drives the bus. Every route allocation needs one.',
-  cleaner: 'Travels with the bus and keeps it ready. Optional on a route.',
-};
 
 const TITLE: Record<CrewRole, string> = { driver: 'Driver', cleaner: 'Cleaner' };
 
@@ -64,17 +61,13 @@ type Values = { role: CrewRole; name: string; phone: string; licenceNo: string }
 export default function CrewForm({
   existing,
   defaultRole = 'driver',
-  file,
-  before,
-  after,
 }: {
+  /** The person being edited (inside their Details card); absent when adding someone new. */
   existing?: Existing;
   defaultRole?: CrewRole;
-  file?: CardFile;
-  before?: React.ReactNode;
-  after?: React.ReactNode;
 }) {
   const router = useRouter();
+  const card = useEditCard();
   const editing = existing !== undefined;
   const [initial, setInitial] = useState<Values>(() => ({
     role: existing?.role ?? defaultRole,
@@ -94,11 +87,24 @@ export default function CrewForm({
   const [saved, markSaved] = useSavedFlash(`crew-${existing?.id ?? 'new'}`);
 
   const dirty = JSON.stringify({ role, name, phone, licenceNo }) !== JSON.stringify(initial);
-  useFormGuard({ dirty, root: formRef });
+  const phoneProblem = phone.trim() && !normalizePhone(phone) ? BAD_PHONE : undefined;
+
+  const g = useGuided([
+    { id: 'role', label: 'Role', fields: ['role'] },
+    {
+      id: 'details',
+      label: 'Details',
+      fields: ['name', 'phone', 'licenceNo'],
+      need: !name.trim() ? 'Type their name' : !phone.trim() ? 'Add their mobile number' : phoneProblem ?? null,
+    },
+    { id: 'check', label: 'Check' },
+  ]);
+
+  // Ctrl+S adds at once from any step (the bar's Add is on the last)
+  useFormGuard({ dirty, root: formRef, submit: editing ? undefined : () => void save() });
 
   // a problem is fixed as soon as that field changes: drop its message
   const clear = (key: keyof CrewErrors) => setErrors((e) => (e[key] || e.form ? { ...e, [key]: undefined, form: undefined } : e));
-  const phoneProblem = phone.trim() && !normalizePhone(phone) ? BAD_PHONE : undefined;
 
   function discard() {
     setName(initial.name);
@@ -108,8 +114,23 @@ export default function CrewForm({
     setPhoneLeft(false);
   }
 
-  async function save(event: React.FormEvent<HTMLFormElement>) {
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (editing || g.isLast) {
+      void save();
+      return;
+    }
+    if (g.next()) return;
+    // Continue before the step is ready: its fields say what is wrong
+    const e: CrewErrors = {};
+    if (!name.trim()) e.name = 'Type their name';
+    if (!phone.trim()) e.phone = 'Add their mobile number';
+    else if (phoneProblem) e.phone = phoneProblem;
+    setErrors((old) => ({ ...old, ...e }));
+    document.getElementById(e.name ? 'cw-name' : 'cw-phone')?.focus();
+  }
+
+  async function save() {
     if (pending) return;
     setPending(true);
     setErrors({});
@@ -122,6 +143,7 @@ export default function CrewForm({
     if (!result.ok) {
       setPending(false);
       setErrors(result.errors);
+      if (!editing) g.showProblems(result.errors);
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
@@ -143,6 +165,7 @@ export default function CrewForm({
       markSaved();
       toast('Changes saved');
       router.refresh();
+      card?.close(true);
       return;
     }
     toast(`${firstName(name)} added as a ${role}`);
@@ -157,132 +180,173 @@ export default function CrewForm({
     { key: 'licenceNo', id: 'cw-licence', label: 'Licence number' },
   ];
 
-  const aside = (
+  const fields = (
     <>
-      <CrewCard role={role} name={name} phone={phone} licenceNo={role === 'driver' ? licenceNo : ''} file={file} />
-      <Tips
-        items={
-          editing
-            ? ['Papers that run out within 30 days are flagged here and on the overview.', 'Disable someone who has left, at the foot of this page. Their trips keep their name.']
-            : [
-                'Drivers and cleaners don’t sign in. You pick them when you put a bus on a route.',
-                'After adding, open their page to add their licence, Aadhaar and other papers, and a photo.',
-              ]
-        }
-      />
+      <Field id="cw-name" label="Name" error={errors.name}>
+        {(c) => (
+          <input
+            {...c}
+            className="st-input"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              clear('name');
+            }}
+            autoComplete="off"
+            maxLength={191}
+          />
+        )}
+      </Field>
+      <Field
+        id="cw-phone"
+        label="Mobile number"
+        span={role === 'driver' ? 6 : 12}
+        error={errors.phone}
+        valid={phoneLeft && phone.trim() !== '' && !errors.phone && !phoneProblem}
+        hint="10 digits, like 98400 12345."
+      >
+        {(c) => (
+          <input
+            {...c}
+            className="st-input"
+            type="tel"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              clear('phone');
+            }}
+            onBlur={() => {
+              setPhoneLeft(true);
+              if (phoneProblem) setErrors((e) => ({ ...e, phone: phoneProblem }));
+            }}
+            autoComplete="off"
+            maxLength={32}
+          />
+        )}
+      </Field>
+      {role === 'driver' ? (
+        <Field id="cw-licence" label="Driving licence number" span={6} optional error={errors.licenceNo} hint="Like TN01 20190001234.">
+          {(c) => (
+            <input
+              {...c}
+              className="st-input"
+              value={licenceNo}
+              onChange={(e) => {
+                setLicenceNo(e.target.value);
+                clear('licenceNo');
+              }}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              maxLength={32}
+            />
+          )}
+        </Field>
+      ) : null}
     </>
   );
 
-  return (
-    <FormLayout aside={aside}>
-      {before}
-      <form ref={formRef} className="fp-form" onSubmit={save} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
+  /* ---------- their Details card on their page ---------- */
+  if (editing) {
+    return (
+      <form ref={formRef} className="fp-form ic-form" onSubmit={onSubmit} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
         <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
-
-        {editing ? null : (
-          <FormSection id="cw-h-role" title="Role" description="What they do on the bus.">
-            <Segmented
-              name="cw-role"
-              legend="Role"
-              value={role}
-              options={ROLES}
-              onChange={(r) => {
-                setRole(r);
-                setErrors({});
-              }}
-              hint={ROLE_HINT[role]}
-              hideLegend
-            />
-          </FormSection>
-        )}
-
-        <FormSection
-          id="cw-h-details"
-          title="Details"
-          description={editing ? `Who they are and how the office reaches them. Role can’t be changed: add them again as a ${role === 'driver' ? 'cleaner' : 'driver'} if needed.` : 'Who they are and how the office and conductors reach them.'}
-        >
-          <Field id="cw-name" label="Name" error={errors.name}>
-            {(c) => (
-              <input
-                {...c}
-                className="st-input"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  clear('name');
-                }}
-                autoComplete="off"
-                maxLength={191}
-              />
-            )}
-          </Field>
-          <Field
-            id="cw-phone"
-            label="Mobile number"
-            span={role === 'driver' ? 6 : 12}
-            error={errors.phone}
-            valid={phoneLeft && phone.trim() !== '' && !errors.phone && !phoneProblem}
-            hint="10 digits, like 98400 12345."
+        <div className="fp-grid">{fields}</div>
+        <p className="st-field__hint">{`Role can’t be changed: add them again as a ${role === 'driver' ? 'cleaner' : 'driver'} if needed.`}</p>
+        <FormBar float="never" state={barState({ pending, saved, dirty })} idle="Change what you need, then save">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              discard();
+              card?.close();
+            }}
+            disabled={pending}
           >
-            {(c) => (
-              <input
-                {...c}
-                className="st-input"
-                type="tel"
-                inputMode="tel"
-                value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value);
-                  clear('phone');
-                }}
-                onBlur={() => {
-                  setPhoneLeft(true);
-                  if (phoneProblem) setErrors((e) => ({ ...e, phone: phoneProblem }));
-                }}
-                autoComplete="off"
-                maxLength={32}
-              />
-            )}
-          </Field>
-          {role === 'driver' ? (
-            <Field id="cw-licence" label="Driving licence number" span={6} optional error={errors.licenceNo} hint="Like TN01 20190001234.">
-              {(c) => (
-                <input
-                  {...c}
-                  className="st-input"
-                  value={licenceNo}
-                  onChange={(e) => {
-                    setLicenceNo(e.target.value);
-                    clear('licenceNo');
-                  }}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  maxLength={32}
-                />
-              )}
-            </Field>
-          ) : null}
-        </FormSection>
-
-        <FormBar float={editing ? 'dirty' : 'always'} state={barState({ pending, saved, dirty })} idle={editing ? 'All changes saved' : 'Add their papers and photo after this'}>
-          {editing ? (
-            dirty && !pending ? (
-              <Button variant="ghost" onClick={discard}>
-                Discard
-              </Button>
-            ) : null
-          ) : (
-            <Button href="/admin/crew" variant="ghost">
-              Cancel
-            </Button>
-          )}
-          <Button type="submit" variant="primary" icon={editing ? CheckIcon : PlusIcon} loading={pending} disabled={editing && !dirty}>
-            {pending ? (editing ? 'Saving' : 'Adding') : editing ? 'Save changes' : `Add ${role}`}
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" icon={CheckIcon} loading={pending} disabled={!dirty}>
+            {pending ? 'Saving' : 'Save changes'}
           </Button>
         </FormBar>
       </form>
-      {after}
+    );
+  }
+
+  /* ---------- adding someone: the journey ---------- */
+  const aside = (
+    <>
+      <CrewCard role={role} name={name} phone={phone} licenceNo={role === 'driver' ? licenceNo : ''} />
+      <Tips
+        items={[
+          'Drivers and cleaners don’t sign in. You pick them when you put a bus on a route.',
+          'After adding, open their page to add their licence, Aadhaar and other papers, and a photo.',
+        ]}
+      />
+    </>
+  );
+  const stored = normalizePhone(phone);
+  const phoneShown = phone.trim() ? (stored ? formatPhone(stored) : phone.trim()) : '';
+  const licenceShown = licenceNo.trim().replace(/\s+/g, ' ').toUpperCase();
+
+  return (
+    <FormLayout aside={aside}>
+      <form ref={formRef} className="fp-form" onSubmit={onSubmit} noValidate aria-busy={pending || undefined}>
+        <GuidedFrame g={g}>
+          <Rail g={g} label="Adding crew" />
+          <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
+
+          <Step g={g} id="role">
+            <FormSection id="cw-h-role" title="What do they do on the bus?" description="Drivers need a licence on file before they can be put on a trip.">
+              <ChoiceCards
+                name="cw-role"
+                legend="Role"
+                hideLegend
+                firstId="cw-role"
+                value={role}
+                options={ROLES}
+                onChange={(r) => {
+                  setRole(r);
+                  setErrors({});
+                }}
+                size="lg"
+              />
+            </FormSection>
+          </Step>
+
+          <Step g={g} id="details">
+            <FormSection id="cw-h-details" title="Who are they?" description="How the office and conductors reach them.">
+              {fields}
+            </FormSection>
+          </Step>
+
+          <Step g={g} id="check">
+            <Ticket kind="Crew card" title={name.trim() || `New ${role}`} sub={`${TITLE[role]}. Add their papers and photo on their page next.`} stamped={pending} stamp="Added">
+              <TicketPart g={g} step="role" title="Role" rows={[{ label: 'Role', value: TITLE[role] }]} />
+              <TicketPart
+                g={g}
+                step="details"
+                title="Details"
+                rows={[
+                  { label: 'Name', value: name.trim() || 'Not given', blank: !name.trim() },
+                  { label: 'Mobile', value: phoneShown || 'Not given', blank: !phoneShown },
+                  ...(role === 'driver' ? [{ label: 'Licence number', value: licenceShown || 'Add it later', blank: !licenceShown }] : []),
+                ]}
+              />
+            </Ticket>
+          </Step>
+
+          <GuidedBar
+            g={g}
+            pending={pending}
+            pendingLabel="Adding"
+            createLabel={`Add ${role}`}
+            createIcon={PlusIcon}
+            cancelHref="/admin/crew"
+            ready="Check the card, then add them"
+          />
+        </GuidedFrame>
+      </form>
     </FormLayout>
   );
 }

@@ -91,3 +91,15 @@ export function formatIstDateTime(d: Date, now: Date = new Date()): string {
   const sameYear = parts.year === Object.fromEntries(dayMonthYear.formatToParts(now).map((p) => [p.type, p.value])).year;
   return `${parts.day} ${parts.month}${sameYear ? '' : ` ${parts.year}`}, ${formatIstTime(d)}`;
 }
+
+/** The first name and how many others: "Suresh and 1 more". For a narrow cell. */
+export function andMore(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names[0]} and ${names.length - 1} more`;
+}
+
+/** Every name, joined as a sentence would: "Suresh, Murugan K and Bala". */
+export function nameList(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}

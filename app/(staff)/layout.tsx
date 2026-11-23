@@ -14,6 +14,8 @@ import '@/styles/staff/buses.css';
 import '@/styles/staff/fares.css';
 import '@/styles/staff/schedules.css';
 import '@/styles/staff/plan.css';
+import '@/styles/staff/guided.css';
+import '@/styles/staff/profile.css';
 
 export const metadata: Metadata = {
   title: 'Staff · Bus Radio',
@@ -27,7 +29,7 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-const FONTS = 'https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..100,400..800&display=swap';
+const FONTS = 'https://fonts.googleapis.com/css2?family=Anek+Devanagari:wdth,wght@75..100,700..800&family=Anek+Latin:wdth,wght@75..100,400..800&display=swap';
 
 /** Root layout for the staff areas (/admin, /team, /conductor, /agent). Its own styles only. */
 export default function StaffLayout({ children }: { children: React.ReactNode }) {

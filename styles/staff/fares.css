@@ -394,11 +394,18 @@
   list-style: none;
 }
 
+/* the shared list grid: the rule | status | actions, the last two at the same reserved widths as
+   every other list (components.css), so no row shifts when one is switched off */
 .sc-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem 4.75rem;
   align-items: center;
   gap: var(--st-4);
   padding: var(--st-4) var(--st-5);
+}
+
+.sc-item__edit {
+  justify-self: end;
 }
 
 .sc-item + .sc-item {
@@ -417,11 +424,8 @@
 }
 
 .sc-item__name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--st-2);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .sc-item__rule {
@@ -604,7 +608,24 @@
   }
 
   .sc-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'text edit'
+      'status edit';
+    gap: var(--st-2) var(--st-3);
     padding: var(--st-4);
+  }
+
+  .sc-item__text {
+    grid-area: text;
+  }
+
+  .sc-item__status {
+    grid-area: status;
+  }
+
+  .sc-item__edit {
+    grid-area: edit;
   }
 
   .sc-rule {

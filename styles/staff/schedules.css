@@ -483,7 +483,7 @@
 .tr-head,
 .tr-row__main {
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.5fr) 9.5rem;
+  grid-template-columns: 7.5rem minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.9fr) 9.5rem;
   grid-template-areas: 'when what seats crew actions';
   column-gap: var(--st-5);
   padding-inline: var(--st-5);
@@ -605,11 +605,13 @@
   font-size: var(--st-text-sm);
 }
 
-/* label | name and phone, with one label width so names line up from row to row */
+/* label | name | phone: three reserved columns, so labels, names and numbers each start on one line
+   from row to row (a missing phone leaves its column empty, never pulls the next row in) */
 .tr-crew {
   grid-area: crew;
   display: grid;
-  grid-template-columns: 5.25rem minmax(0, 1fr);
+  grid-template-columns: 4.75rem minmax(0, 1fr) 6.5rem;
+  align-items: baseline;
   gap: 4px var(--st-3);
   min-width: 0;
   margin: 0;
@@ -620,30 +622,34 @@
 }
 
 .tr-person dt {
+  grid-column: 1;
   color: var(--st-ink-3);
   font-size: var(--st-text-sm);
   line-height: 1.6;
 }
 
 .tr-person dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--st-2);
-  min-width: 0;
-  margin: 0;
-}
-
-.tr-person dd.is-blank {
-  color: var(--st-ink-3);
-}
-
-.tr-row[data-status='live'] .tr-person dd.is-blank:not(.is-optional) {
-  color: var(--st-warning);
+  display: contents;
 }
 
 .tr-person__name {
+  grid-column: 2;
+  min-width: 0;
   color: var(--st-ink);
+  overflow-wrap: anywhere;
+}
+
+.tr-person__phone {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.tr-person dd.is-blank .tr-person__name {
+  color: var(--st-ink-3);
+}
+
+.tr-row[data-status='live'] .tr-person dd.is-blank:not(.is-optional) .tr-person__name {
+  color: var(--st-warning);
 }
 
 .tr-person__phone {

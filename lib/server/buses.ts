@@ -123,8 +123,8 @@ export type BusListItem = {
   photos: number;
   /** The first photo's path under UPLOAD_DIR (served at /uploads/<path>), or null. */
   coverPath: string | null;
-  /** Its active conductor, if it has one. */
-  conductor: { id: number; name: string } | null;
+  /** Its active usual conductors, by name (several may share a bus). */
+  conductors: { id: number; name: string }[];
 };
 
 /** The bus number: lower-case letters, digits, _ or -, 2 to 64 long, like bus_101. */
@@ -342,7 +342,7 @@ export async function getBus(id: number, database: DbOrTx = appDb): Promise<BusD
   };
 }
 
-/** Every bus, by number, with its type line, seat summary, photos, cover and active conductor. */
+/** Every bus, by number, with its type line, seat summary, photos, cover and active usual conductors. */
 export async function listBuses(database: DbOrTx = appDb): Promise<BusListItem[]> {
   const rows = await database.select().from(buses).orderBy(asc(buses.code));
   if (rows.length === 0) return [];
@@ -358,12 +358,11 @@ export async function listBuses(database: DbOrTx = appDb): Promise<BusListItem[]
       .select({ id: users.id, name: users.name, busId: users.busId })
       .from(users)
       .where(and(eq(users.role, 'conductor'), eq(users.status, 'active'), inArray(users.busId, ids)))
-      .orderBy(asc(users.id)),
+      .orderBy(asc(users.name), asc(users.id)),
   ]);
   return rows.map((b) => {
     const mine = seatRows.filter((s) => s.busId === b.id);
     const own = photos.filter((p) => p.busId === b.id);
-    const c = conductors.find((u) => u.busId === b.id);
     const pattern = asPattern(b.seatPattern);
     return {
       id: b.id,
@@ -378,7 +377,7 @@ export async function listBuses(database: DbOrTx = appDb): Promise<BusListItem[]
       seatCount: mine.length,
       photos: own.length,
       coverPath: own[0]?.path ?? null,
-      conductor: c ? { id: c.id, name: c.name } : null,
+      conductors: conductors.filter((u) => u.busId === b.id).map((u) => ({ id: u.id, name: u.name })),
     };
   });
 }

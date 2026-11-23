@@ -840,37 +840,12 @@
   margin: 0;
 }
 
-.bp-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--st-5) var(--st-4);
-}
-
 .bp-fieldset .st-seg {
   min-width: 200px;
 }
 
 .bp-fieldset[data-invalid] .st-seg {
   border-color: var(--st-danger);
-}
-
-.bp-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--st-2);
-}
-
-.bp-form__state {
-  margin-inline-end: auto;
-  color: var(--st-ink-3);
-  font-size: var(--st-text-sm);
-}
-
-.bp-form__actions[data-dirty] .bp-form__state {
-  color: var(--st-ink);
-  font-weight: 550;
 }
 
 /* the layout's save bar stays at the foot of the screen while there is something to save */
@@ -1232,5 +1207,65 @@
   .bx-aside-map .sm {
     --sm-cell: 34px;
     --sm-row: 34px;
+  }
+}
+
+/* ---------- Add a bus, guided: the seat map large on the layout stop, the cover on the papers ---------- */
+
+.bx-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  min-width: 0;
+  padding: var(--st-5) var(--st-6) var(--st-6);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface-2);
+}
+
+.bx-stage__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--st-1) var(--st-4);
+}
+
+.bx-stage__title {
+  font-size: var(--st-text-md);
+  font-weight: 650;
+}
+
+.bx-stage__sum {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.bx-stage .sm {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.bx-pat rect {
+  fill: var(--st-surface);
+  stroke-width: 1.25;
+}
+
+.gd-choice__input:checked + .gd-choice__card .bx-pat rect {
+  fill: var(--st-ticket);
+}
+
+.bx-ticket-cover {
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--st-r-md);
+  object-fit: cover;
+}
+
+@container fp-form (max-width: 519.98px) {
+  .bx-stage {
+    padding: var(--st-4);
   }
 }

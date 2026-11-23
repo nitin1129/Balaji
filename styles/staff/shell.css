@@ -434,10 +434,13 @@ a.st-nav__item:focus-visible {
 }
 
 .st-page-head__title {
-  font-size: var(--st-text-2xl);
-  font-weight: 650;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  /* the one display line of a page: the radio's headline face, heavy and a little condensed */
+  font-family: var(--st-display);
+  font-size: 1.875rem;
+  font-weight: 800;
+  font-stretch: 92%;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
   text-wrap: balance;
 }
 
@@ -507,7 +510,7 @@ a.st-nav__item:focus-visible {
 
 @media (max-width: 639.98px) {
   .st-page-head__title {
-    font-size: var(--st-text-xl);
+    font-size: 1.5rem;
   }
 
   .st-crumbs__group,

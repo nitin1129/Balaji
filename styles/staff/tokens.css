@@ -55,8 +55,18 @@
   --st-neutral-bg: oklch(0.95 0.008 80);
   --st-neutral-line: oklch(0.87 0.012 75);
 
+  /* the livery: the radio's cream board and its gold, for the profile band, the route rail and the
+     review ticket (red stays the action colour) */
+  --st-cream: oklch(0.955 0.028 88);
+  --st-cream-2: oklch(0.915 0.04 85);
+  --st-cream-line: oklch(0.86 0.045 82);
+  --st-gold: oklch(0.76 0.13 78);
+  --st-ticket: oklch(0.985 0.014 90);
+
   /* type: one family, a tight 1.125-1.2 scale in fixed rem */
   --st-font: 'Anek Latin', 'Segoe UI', system-ui, sans-serif;
+  /* page titles only: the radio's headline face, heavy */
+  --st-display: 'Anek Devanagari', 'Anek Latin', 'Segoe UI', system-ui, sans-serif;
   --st-text-xs: 0.75rem; /* 12 */
   --st-text-sm: 0.8125rem; /* 13 */
   --st-text-md: 0.9375rem; /* 15, body */

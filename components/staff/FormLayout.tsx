@@ -158,8 +158,52 @@ export function IconTile({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The loading shape of a form page: header, two section cards and the aside. */
+/** The loading shape of a form page: header, two section cards and the aside; a profile's: its
+    livery band, the figure stubs and the two columns of cards. */
 export function FormPageSkeleton({ profile = false }: { profile?: boolean }) {
+  if (profile) {
+    return (
+      <div className="pf-page" aria-busy="true">
+        <p className="sr-only" role="status">
+          Loading
+        </p>
+        <div className="pf-hero" aria-hidden="true">
+          <div className="pf-hero__band">
+            <span className="st-skel" style={{ width: 90, height: 14 }} />
+            <div className="pf-hero__id">
+              <span className="st-skel" style={{ width: 96, height: 96, borderRadius: 10 }} />
+              <div className="pf-hero__name">
+                <span className="st-skel" style={{ width: 'min(260px, 60%)', height: 30 }} />
+                <span className="st-skel" style={{ width: 160, height: 20 }} />
+              </div>
+            </div>
+            <span className="pf-hero__stripe" />
+          </div>
+          <div className="pf-stats">
+            {[0, 1, 2].map((n) => (
+              <span className="st-skel" key={n} style={{ height: 64, borderRadius: 8 }} />
+            ))}
+          </div>
+        </div>
+        <div className="pf-body" aria-hidden="true">
+          <div className="pf-col">
+            {[0, 1].map((n) => (
+              <div className="ic" key={n} style={{ padding: 20, gap: 16 }}>
+                <span className="st-skel" style={{ width: 160, height: 18 }} />
+                <span className="st-skel" style={{ width: '100%', height: 64 }} />
+              </div>
+            ))}
+          </div>
+          <div className="pf-side">
+            <div className="ic" style={{ padding: 20, gap: 16 }}>
+              <span className="st-skel" style={{ width: 140, height: 18 }} />
+              <span className="st-skel" style={{ width: '100%', height: 120 }} />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div aria-busy="true">
       <p className="sr-only" role="status">

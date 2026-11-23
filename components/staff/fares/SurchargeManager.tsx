@@ -142,13 +142,11 @@ export default function SurchargeManager({ initial, routes, buses }: { initial: 
             ) : (
               <li key={s.id} className={`sc-item${s.isActive ? '' : ' is-off'}`}>
                 <div className="sc-item__text">
-                  <p className="sc-item__name">
-                    {s.name}
-                    {s.isActive ? null : <Badge tone="neutral">Off</Badge>}
-                  </p>
+                  <p className="sc-item__name">{s.name}</p>
                   <p className="sc-item__rule">{describeSurcharge(s)}</p>
                 </div>
-                <Button id={`sc-edit-${s.id}`} size="sm" variant="ghost" onClick={() => setOpen(s.id)}>
+                <span className="sc-item__status">{s.isActive ? <Badge tone="success">On</Badge> : <Badge tone="neutral">Off</Badge>}</span>
+                <Button id={`sc-edit-${s.id}`} size="sm" variant="ghost" className="sc-item__edit" onClick={() => setOpen(s.id)}>
                   Edit<span className="sr-only"> {s.name}</span>
                 </Button>
               </li>

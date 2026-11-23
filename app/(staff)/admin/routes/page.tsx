@@ -142,16 +142,16 @@ export default async function RoutesPage({
                   <span className="sf-none">Stops not set</span>
                 ),
             },
-            { key: 'stops', header: 'Stops', align: 'end', className: 'rt-c-stops', cell: (r) => <span className="rt-num">{plural(r.stops, 'stop')}</span> },
+            { key: 'stops', col: 'num', header: 'Stops', align: 'end', className: 'rt-c-stops', cell: (r) => <span className="rt-num">{plural(r.stops, 'stop')}</span> },
             {
-              key: 'duration',
+              key: 'duration', col: 'num',
               header: 'Duration',
               align: 'end',
               className: 'rt-c-duration',
               cell: (r) => <span className="rt-num">{r.durationMin > 0 ? formatDuration(r.durationMin) : '–'}</span>,
             },
             {
-              key: 'buses',
+              key: 'buses', col: 'num',
               header: 'Buses running',
               align: 'end',
               className: 'rt-c-buses',
@@ -166,13 +166,13 @@ export default async function RoutesPage({
                 ),
             },
             {
-              key: 'status',
+              key: 'status', col: 'status',
               header: 'Status',
               className: 'sf-c-status',
               cell: (r) => (r.isActive ? <Badge tone="success">In use</Badge> : <Badge tone="neutral">Not in use</Badge>),
             },
             {
-              key: 'edit',
+              key: 'edit', col: 'action',
               header: 'Actions',
               align: 'end',
               className: 'sf-c-edit',

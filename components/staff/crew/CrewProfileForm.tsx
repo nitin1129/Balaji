@@ -14,6 +14,7 @@ import FormBar, { barState } from '../FormBar';
 import { FormSection } from '../FormLayout';
 import { toast } from '../Toast';
 import { useFormGuard, useSavedFlash } from '../formGuard';
+import { useEditCard } from '../EditCard';
 
 /* A driver's or cleaner's personal details, on their page: date of birth, blood group, date joined,
    address, someone to call in an emergency, the licence class (drivers) and notes. All optional,
@@ -44,6 +45,8 @@ type Values = {
 
 export default function CrewProfileForm({ crewId, role, profile, today }: { crewId: number; role: CrewRole; profile: CrewProfile; today: string }) {
   const router = useRouter();
+  // on the crew page it sits in the Personal card, which closes after a save or on Cancel
+  const card = useEditCard();
   const [initial, setInitial] = useState<Values>(() => ({
     dob: profile.dob ?? '',
     bloodGroup: profile.bloodGroup ?? '',
@@ -105,6 +108,7 @@ export default function CrewProfileForm({ crewId, role, profile, today }: { crew
     markSaved();
     toast('Personal details saved');
     router.refresh();
+    card?.close(true);
   }
 
   const summaryFields = [
@@ -191,8 +195,20 @@ export default function CrewProfileForm({ crewId, role, profile, today }: { crew
         </Field>
       </FormSection>
 
-      <FormBar float="dirty" state={barState({ pending, saved, dirty })} idle="Personal details saved">
-        {dirty && !pending ? (
+      <FormBar float={card ? 'never' : 'dirty'} state={barState({ pending, saved, dirty })} idle={card ? 'Fill in what you have, then save' : 'Personal details saved'}>
+        {card ? (
+          <Button
+            variant="ghost"
+            disabled={pending}
+            onClick={() => {
+              setV(initial);
+              setErrors({});
+              card.close();
+            }}
+          >
+            Cancel
+          </Button>
+        ) : dirty && !pending ? (
           <Button
             variant="ghost"
             onClick={() => {

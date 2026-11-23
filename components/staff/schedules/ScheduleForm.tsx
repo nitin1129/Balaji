@@ -6,7 +6,7 @@ import { AlertIcon, CheckIcon, ScheduleIcon } from '@/components/icons';
 import { addDays, daysBetween } from '@/lib/domain/documents';
 import { formatDuration } from '@/lib/domain/routes';
 import { EVERY_DAY, MAX_SCHEDULE_DAYS, MON_TO_SAT, WEEK_DAYS, describeDays, expandSchedule, formatClock } from '@/lib/domain/schedule';
-import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
+import { formatIstDate, formatIstTime, istDateKey, nameList } from '@/lib/format';
 import {
   checkDriverAction,
   createScheduleAction,
@@ -523,7 +523,7 @@ export default function ScheduleForm({
               }}
               onAdded={(p) => setConductors((list) => [...list, p].sort((a, b) => a.name.localeCompare(b.name)))}
               error={errors.conductorId}
-              hint={bus && !editing ? (bus.conductorName ? `${bus.conductorName} usually works ${bus.code}.` : `${bus.code} has no usual conductor yet.`) : undefined}
+              hint={bus && !editing ? (bus.conductorNames.length > 0 ? `${nameList(bus.conductorNames)} usually ${bus.conductorNames.length > 1 ? 'work' : 'works'} ${bus.code}.` : `${bus.code} has no usual conductor yet.`) : undefined}
               buses={buses}
             />
             <CrewPicker

@@ -643,14 +643,15 @@ export async function getSchedule(id: number, database: DbOrTx = appDb): Promise
 /* ---------- what the form offers ---------- */
 
 export type ScheduleChoices = {
-  buses: { id: number; code: string; name: string; conductorId: number | null; conductorName: string | null }[];
+  /** `conductorId`: the usual conductor picked first (the first by name); `conductorNames`: all of them. */
+  buses: { id: number; code: string; name: string; conductorId: number | null; conductorNames: string[] }[];
   routes: { id: number; name: string; fromCity: string; toCity: string; durationMin: number }[];
   drivers: { id: number; name: string; phone: string; note: string | null }[];
   conductors: { id: number; name: string; phone: string | null; note: string | null }[];
   cleaners: { id: number; name: string; phone: string; note: string | null }[];
 };
 
-/** Buses in service (with their usual conductor), routes in use with stops, and the active crew. */
+/** Buses in service (with their usual conductors), routes in use with stops, and the active crew. */
 export async function scheduleChoices(database: DbOrTx = appDb): Promise<ScheduleChoices> {
   const [busRows, routeRows, crewRows, conductorRows] = await Promise.all([
     database.select({ id: buses.id, code: buses.code, name: buses.name }).from(buses).where(eq(buses.isActive, true)).orderBy(asc(buses.code)),
@@ -669,8 +670,9 @@ export async function scheduleChoices(database: DbOrTx = appDb): Promise<Schedul
   ]);
   return {
     buses: busRows.map((b) => {
-      const c = conductorRows.find((u) => u.busId === b.id);
-      return { ...b, conductorId: c?.id ?? null, conductorName: c?.name ?? null };
+      // already in name order: the first is who is picked first
+      const usual = conductorRows.filter((u) => u.busId === b.id);
+      return { ...b, conductorId: usual[0]?.id ?? null, conductorNames: usual.map((u) => u.name) };
     }),
     routes: routeRows
       .filter((r) => r.isActive && r.stops >= 2)

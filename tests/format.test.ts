@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { busLabel, formatIstDate, formatIstDateTime, formatIstTime, formatPhone, formatRupees, formatTimeAgo, initials, istDateKey } from '@/lib/format';
+import { andMore, busLabel, formatIstDate, formatIstDateTime, formatIstTime, formatPhone, formatRupees, formatTimeAgo, initials, istDateKey, nameList } from '@/lib/format';
 
 describe('formatRupees', () => {
   it('shows paise as rupees with Indian digit grouping', () => {
@@ -70,5 +70,20 @@ describe('staff list helpers', () => {
     expect(formatIstDateTime(new Date('2026-11-21T16:00:00Z'), now)).toBe('21 Nov, 9:30 PM');
     expect(formatIstDateTime(new Date('2025-12-31T19:00:00Z'), now)).toBe('1 Jan, 12:30 AM') // already 2026 in India;
     expect(formatIstDateTime(new Date('2025-03-02T04:00:00Z'), now)).toBe('2 Mar 2025, 9:30 AM');
+  });
+});
+
+describe('names of a bus’s usual conductors', () => {
+  it('andMore: the first name and how many others, for a narrow cell', () => {
+    expect(andMore([])).toBe('');
+    expect(andMore(['Suresh'])).toBe('Suresh');
+    expect(andMore(['Suresh', 'Murugan K'])).toBe('Suresh and 1 more');
+    expect(andMore(['Suresh', 'Murugan K', 'Bala'])).toBe('Suresh and 2 more');
+  });
+  it('nameList: every name, joined the way a sentence would', () => {
+    expect(nameList([])).toBe('');
+    expect(nameList(['Suresh'])).toBe('Suresh');
+    expect(nameList(['Suresh', 'Murugan K'])).toBe('Suresh and Murugan K');
+    expect(nameList(['Suresh', 'Murugan K', 'Bala'])).toBe('Suresh, Murugan K and Bala');
   });
 });

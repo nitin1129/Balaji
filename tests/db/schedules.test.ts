@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, asc, eq } from 'drizzle-orm';
 import { activityLog, buses, crew, crewDocuments, schedules, seatLegs, seats, stops, routes, trips, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
-import { ScheduleError, createSchedule, getSchedule, listSchedules, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
+import { ScheduleError, createSchedule, getSchedule, listSchedules, scheduleChoices, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
 import { busPlan, cancelTrip, createSingleTrip, listTrips, planWarnings, scheduleWarnings, setTripCrew, type SingleTripInput } from '@/lib/server/trips';
 import { continuityProblems } from '@/lib/domain/plan';
 import { recentActivity } from '@/lib/server/overview';
@@ -106,6 +106,22 @@ const fieldsOf = async (p: Promise<unknown>) => {
   }
   throw new Error('expected a ScheduleError');
 };
+
+/* ---------- the choices ---------- */
+
+describe('scheduleChoices', () => {
+  it('gives each bus all its usual conductors; the first by name is picked first', async () => {
+    await db.update(users).set({ busId: bus }).where(eq(users.id, suresh));
+    await db.update(users).set({ busId: bus }).where(eq(users.id, murugan));
+    const other = await addBus('bus_102');
+    const { buses: list } = await scheduleChoices(db);
+    expect(list.map((b) => [b.code, b.conductorId, b.conductorNames])).toEqual([
+      ['bus_101', murugan, ['Murugan K', 'Suresh']],
+      ['bus_102', null, []],
+    ]);
+    expect(list[1].id).toBe(other);
+  });
+});
 
 /* ---------- createSchedule ---------- */
 

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertIcon, BusIcon, PlusIcon } from '@/components/icons';
 import { formatDuration } from '@/lib/domain/routes';
 import { expandSchedule, formatClock } from '@/lib/domain/schedule';
-import { formatIstDate, formatIstTime } from '@/lib/format';
+import { formatIstDate, formatIstTime, nameList } from '@/lib/format';
 import {
   checkDriverAction,
   createSingleTripAction,
@@ -377,7 +377,7 @@ export default function TripForm({
               }}
               onAdded={(p) => setConductors((list) => [...list, p].sort((a, b) => a.name.localeCompare(b.name)))}
               error={errors.conductorId}
-              hint={bus ? (bus.conductorName ? `${bus.conductorName} usually works ${bus.code}.` : `${bus.code} has no usual conductor yet.`) : undefined}
+              hint={bus ? (bus.conductorNames.length > 0 ? `${nameList(bus.conductorNames)} usually ${bus.conductorNames.length > 1 ? 'work' : 'works'} ${bus.code}.` : `${bus.code} has no usual conductor yet.`) : undefined}
               buses={buses}
             />
             <CrewPicker

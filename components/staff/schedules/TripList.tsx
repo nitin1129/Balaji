@@ -99,20 +99,13 @@ function Person({ role, p }: { role: string; p: PickPerson | null }) {
     <div className="tr-person">
       <dt>{role}</dt>
       <dd className={p ? undefined : role === 'Cleaner' ? 'is-blank is-optional' : 'is-blank'}>
-        {p ? (
-          <>
-            <span className="tr-person__name">{p.name}</span>
-            {p.phone ? (
-              <a className="tr-person__phone" href={`tel:${p.phone}`}>
-                {formatPhone(p.phone)}
-              </a>
-            ) : null}
-          </>
-        ) : role === 'Cleaner' ? (
-          'None'
-        ) : (
-          'Not set'
-        )}
+        {/* name and phone each in their own column of the crew grid, so they line up from row to row */}
+        <span className="tr-person__name">{p ? p.name : role === 'Cleaner' ? 'None' : 'Not set'}</span>
+        {p?.phone ? (
+          <a className="tr-person__phone" href={`tel:${p.phone}`}>
+            {formatPhone(p.phone)}
+          </a>
+        ) : null}
       </dd>
     </div>
   );

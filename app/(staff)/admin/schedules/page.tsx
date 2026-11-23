@@ -120,7 +120,7 @@ export default async function SchedulesPage({ searchParams }: { searchParams: Pr
               ),
             },
             {
-              key: 'when',
+              key: 'when', col: 'time',
               header: 'Departs',
               className: 'sch-c-when',
               cell: (s) => (
@@ -130,7 +130,7 @@ export default async function SchedulesPage({ searchParams }: { searchParams: Pr
                 </span>
               ),
             },
-            { key: 'dates', header: 'Dates', className: 'sch-c-dates', cell: (s) => <span className="sch-num">{dates(s.dateFrom, s.dateTo)}</span> },
+            { key: 'dates', col: 'date', header: 'Dates', className: 'sch-c-dates', cell: (s) => <span className="sch-num">{dates(s.dateFrom, s.dateTo)}</span> },
             {
               key: 'crew',
               header: 'Crew',
@@ -143,13 +143,13 @@ export default async function SchedulesPage({ searchParams }: { searchParams: Pr
               ),
             },
             {
-              key: 'ahead',
+              key: 'ahead', col: 'num',
               header: 'Trips ahead',
               align: 'end',
               className: 'sch-c-ahead',
               cell: (s) => <span className="sch-num">{s.tripsAhead > 0 ? plural(s.tripsAhead, 'trip') : 'None'}</span>,
             },
-            { key: 'status', header: 'Status', className: 'sf-c-status', cell: status },
+            { key: 'status', col: 'status', header: 'Status', className: 'sf-c-status', cell: status },
           ]}
         />
       </section>

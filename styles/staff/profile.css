@@ -1,0 +1,870 @@
+/* ======================================================================================
+   View-first profiles (components/staff/Profile.tsx, EditCard.tsx): a staff member, a
+   driver or cleaner, a bus, a route. A livery header (cream band, the radio's red and gold
+   stripe, the photo in a ticket-stub frame, key figures as tear-off stubs), then read-only
+   cards on the left that turn into their own small forms, and what is happening around it on
+   the right. Surfaces step page, card, inset.
+   ====================================================================================== */
+
+.pf-page {
+  container: pf / inline-size;
+  max-width: 1180px;
+}
+
+/* ---------- the hero: the bus's livery ---------- */
+
+.pf-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  margin-bottom: var(--st-6);
+}
+
+.pf-hero__band {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-2);
+  padding: var(--st-5) var(--st-6) calc(var(--st-6) + 10px);
+  overflow: hidden;
+  border: 1px solid var(--st-cream-line);
+  border-radius: 16px;
+  background: var(--st-cream);
+}
+
+.pf-hero__band .st-back {
+  align-self: flex-start;
+}
+
+/* the stripe along the foot: red, then a thin gold line */
+.pf-hero__stripe {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: 10px;
+  background: linear-gradient(to bottom, var(--st-red) 0 6px, var(--st-cream) 6px 7px, var(--st-gold) 7px 10px);
+}
+
+.pf-hero__id {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'stub name actions';
+  align-items: center;
+  gap: var(--st-4) var(--st-6);
+}
+
+.pf-hero__name {
+  grid-area: name;
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-2);
+  min-width: 0;
+}
+
+.pf-hero__title {
+  font-size: 2.25rem;
+  overflow-wrap: anywhere;
+}
+
+.pf-hero__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2);
+}
+
+.pf-hero__meta {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pf-hero__actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--st-2);
+}
+
+/* the photo in a ticket stub: notched corners, a dashed inner line */
+.pf-stub {
+  grid-area: stub;
+  position: relative;
+  flex: none;
+  width: 104px;
+  height: 104px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--st-ticket);
+  mask:
+    radial-gradient(circle 9px at 0 0, #0000 8.5px, #000 9px),
+    radial-gradient(circle 9px at 100% 0, #0000 8.5px, #000 9px),
+    radial-gradient(circle 9px at 0 100%, #0000 8.5px, #000 9px),
+    radial-gradient(circle 9px at 100% 100%, #0000 8.5px, #000 9px);
+  mask-composite: intersect;
+  filter: drop-shadow(0 1px 1px oklch(0.3 0.03 40 / 0.12));
+}
+
+.pf-stub::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1.5px dashed var(--st-cream-line);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.pf-stub > * {
+  width: 92px;
+  height: 92px;
+}
+
+.pf-stub .pf-avatar,
+.pf-stub .pf-tile,
+.pf-stub .cw-avatar {
+  width: 92px;
+  height: 92px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 1.75rem;
+}
+
+.pf-stub .pf-avatar {
+  background: var(--st-cream-2);
+  color: var(--st-ink-2);
+  font-family: var(--st-display);
+  font-weight: 800;
+}
+
+.pf-stub .pf-tile {
+  background: var(--st-cream-2);
+}
+
+.pf-stub .pf-tile .st-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.pf-stub img {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+/* ---------- key figures: tear-off ticket stubs ---------- */
+
+.pf-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: var(--st-3);
+  margin: 0;
+}
+
+.pf-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-1);
+  min-width: 0;
+  padding: var(--st-3) var(--st-4) var(--st-3) var(--st-5);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  box-shadow: inset 0 0 0 1px var(--st-line);
+  /* the perforated edge it was torn along */
+  mask: radial-gradient(circle 3.5px at 0 50%, #0000 3px, #000 3.5px) 0 0 / 100% 11px repeat-y;
+}
+
+.pf-stat dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.pf-stat dt .st-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.pf-stat dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pf-stat[data-tone='warn'] dd {
+  color: var(--st-warning);
+}
+
+.pf-stat[data-tone='bad'] dd {
+  color: var(--st-danger);
+}
+
+/* not wide enough for name and actions side by side: the actions on their own row under the name */
+@container pf (max-width: 979.98px) {
+  .pf-hero__id {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'stub name'
+      'actions actions';
+  }
+
+  .pf-hero__actions {
+    justify-content: flex-start;
+  }
+}
+
+/* narrow: closer padding, a smaller stub and title, the figures two by two */
+@container pf (max-width: 719.98px) {
+  .pf-hero__band {
+    padding: var(--st-4) var(--st-4) calc(var(--st-5) + 10px);
+  }
+
+  .pf-stub {
+    width: 88px;
+    height: 88px;
+    padding: 5px;
+  }
+
+  .pf-stub > *,
+  .pf-stub .pf-avatar,
+  .pf-stub .pf-tile,
+  .pf-stub .cw-avatar {
+    width: 78px;
+    height: 78px;
+  }
+
+  .pf-hero__title {
+    font-size: 1.625rem;
+  }
+
+  .pf-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--st-2);
+  }
+
+  .pf-stat {
+    padding: var(--st-2) var(--st-3) var(--st-2) var(--st-4);
+  }
+
+  .pf-stat dd {
+    font-size: var(--st-text-md);
+  }
+}
+
+/* ---------- the body: cards on the left, what is around it on the right ---------- */
+
+.pf-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-5);
+  align-items: start;
+}
+
+.pf-col,
+.pf-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+@container pf (min-width: 900px) {
+  .pf-body {
+    grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+    gap: var(--st-6);
+  }
+
+}
+
+/* ---------- a card: icon, title, Edit; then rows or its form ---------- */
+
+.ic,
+.pf-col > .fp-sec,
+.pf-col > .st-panel,
+.pf-col > .fp-form > .fp-sec {
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+  scroll-margin-top: calc(var(--st-top-h) + var(--st-4));
+}
+
+.ic {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  transition: box-shadow var(--st-mid) var(--st-ease);
+}
+
+.ic__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-3);
+  padding: var(--st-4) var(--st-5) 0;
+}
+
+.ic__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-2);
+  color: var(--st-ink-2);
+}
+
+.ic__icon .st-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.ic__titles {
+  flex: 1;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.ic__title,
+.pf-col .fp-sec__title {
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.ic__meta {
+  margin-top: 2px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.ic__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--st-2);
+}
+
+.ic__saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--st-success);
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  animation: fp-pop var(--st-mid) var(--st-ease);
+}
+
+.ic__saved .st-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.ic__body {
+  min-width: 0;
+  padding: var(--st-4) var(--st-5) var(--st-5);
+}
+
+.ic__locked {
+  padding: 0 var(--st-5) var(--st-4);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* a card being edited: lifted a little, the inset form surface under the fields */
+.ic[data-editing] {
+  box-shadow:
+    0 0 0 1px var(--st-line-strong),
+    var(--st-shadow-pop);
+}
+
+.ic[data-saved] {
+  animation: fp-saved 900ms var(--st-ease);
+}
+
+/* label and value rows */
+.ic-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: var(--st-4) var(--st-6);
+  margin: 0;
+}
+
+.ic-rows > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ic-rows > .is-wide {
+  grid-column: 1 / -1;
+}
+
+.ic-rows dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.ic-rows dd {
+  margin: 0;
+  color: var(--st-ink);
+  font-size: var(--st-text-md);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.ic-rows dd.is-blank {
+  color: var(--st-ink-3);
+  font-weight: 400;
+}
+
+/* the form inside a card: its groups flat (no card in a card), its bar at rest at the foot */
+.ic .fp-form {
+  gap: var(--st-5);
+}
+
+.ic .fp-sec {
+  gap: var(--st-4);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+
+.ic .fp-sec + .fp-sec {
+  padding-top: var(--st-5);
+  border-top: 1px solid var(--st-line);
+}
+
+.ic .fp-sec__title {
+  font-size: var(--st-text-md);
+  font-weight: 650;
+}
+
+.ic .fp-bar,
+.fp-bar[data-float='never'] {
+  position: relative;
+  inset-block-end: auto;
+  z-index: auto;
+  padding: var(--st-3) 0 0;
+  border: 0;
+  border-top: 1px solid var(--st-line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* a panel in the left column (password, access, documents, photo, status) reads as a card too */
+.pf-col > .fp-sec {
+  padding: var(--st-5);
+}
+
+/* ---------- activity timeline ---------- */
+
+.tl {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tl__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-areas:
+    'dot text'
+    '. when';
+  column-gap: var(--st-3);
+  padding-bottom: var(--st-4);
+}
+
+.tl__item:last-child {
+  padding-bottom: 0;
+}
+
+/* the thread between the dots */
+.tl__item:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-block: 14px 0;
+  inset-inline-start: 7.5px;
+  width: 1px;
+  background: var(--st-line);
+}
+
+.tl__dot {
+  grid-area: dot;
+  width: 9px;
+  height: 9px;
+  margin: 6px 0 0 3.5px;
+  border: 2px solid var(--st-line-strong);
+  border-radius: 50%;
+  background: var(--st-surface);
+}
+
+.tl__item[data-kind='create'] .tl__dot,
+.tl__item[data-kind='add'] .tl__dot {
+  border-color: var(--st-red);
+  background: var(--st-red);
+}
+
+.tl__text {
+  grid-area: text;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+  line-height: 1.45;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.tl__who {
+  color: var(--st-ink);
+  font-weight: 600;
+}
+
+.tl__times {
+  color: var(--st-ink-3);
+  font-weight: 450;
+}
+
+.tl__when {
+  grid-area: when;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- upcoming trips ---------- */
+
+.ut {
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--st-2)) calc(-1 * var(--st-3)) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ut__link {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--st-3);
+  min-height: 48px;
+  padding: var(--st-2) var(--st-3);
+  border-radius: var(--st-r-md);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--st-fast) var(--st-ease);
+}
+
+.ut__item + .ut__item .ut__link {
+  box-shadow: 0 -1px 0 var(--st-line);
+}
+
+.ut__link:hover {
+  background: var(--st-surface-2);
+}
+
+.ut__link:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 0;
+}
+
+.ut__when {
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+
+.ut__day {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+}
+
+.ut__time {
+  font-size: var(--st-text-md);
+  font-weight: 650;
+}
+
+.ut__what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ut__route {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ut__arrow {
+  color: var(--st-ink-3);
+  font-weight: 450;
+}
+
+.ut__sub {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  overflow-wrap: anywhere;
+}
+
+@container pf (max-width: 419.98px) {
+  .ut__link {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .ut__link .st-badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* ---------- papers at a glance (crew) ---------- */
+
+.pp {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-3);
+  min-height: 40px;
+  padding: var(--st-2) 0;
+}
+
+.pp__item + .pp__item {
+  border-top: 1px solid var(--st-line);
+}
+
+.pp__name {
+  min-width: 0;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.pp__when {
+  display: block;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- motion off ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ic,
+  .ut__link {
+    transition: none;
+  }
+
+  .ic[data-saved],
+  .ic__saved {
+    animation: none;
+  }
+}
+
+/* ---------- a route's stops, read only: a line with its stops ---------- */
+
+.rs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rs__stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14px 5.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--st-3);
+  padding-bottom: var(--st-4);
+}
+
+.rs__stop:last-child {
+  padding-bottom: 0;
+}
+
+/* the road between the stops */
+.rs__stop:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-block: 12px 0;
+  inset-inline-start: 5.5px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--st-red);
+}
+
+.rs__dot {
+  align-self: start;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border: 3px solid var(--st-red);
+  border-radius: 50%;
+  background: var(--st-surface);
+}
+
+.rs__stop[data-end] .rs__dot {
+  background: var(--st-red);
+}
+
+.rs__time {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.rs__place {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rs__city {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.rs__point {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.rs__booked {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  white-space: nowrap;
+}
+
+@container pf (max-width: 519.98px) {
+  .rs__stop {
+    grid-template-columns: 14px minmax(0, 1fr);
+    grid-template-areas:
+      'dot place'
+      '. time';
+  }
+
+  .rs__dot {
+    grid-area: dot;
+  }
+
+  .rs__place {
+    grid-area: place;
+  }
+
+  .rs__time {
+    grid-area: time;
+  }
+
+  .rs__booked {
+    grid-column: 2;
+    white-space: normal;
+  }
+}
+
+.ic__note {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+/* the bus page is both a profile and the layout editor's container */
+.bp-page.pf-page {
+  container-name: bp pf;
+  container-type: inline-size;
+}
+
+/* ---------- tabs under a profile's header (the bus page: Details, Seat layout) ---------- */
+
+.pf-tabs {
+  display: flex;
+  gap: var(--st-1);
+  margin: calc(-1 * var(--st-2)) 0 var(--st-5);
+  border-bottom: 1px solid var(--st-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pf-tabs__tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-2);
+  min-height: 44px;
+  padding: 0 var(--st-3);
+  color: var(--st-ink-2);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--st-fast) var(--st-ease);
+}
+
+.pf-tabs__tab::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--st-3);
+  inset-block-end: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.pf-tabs__tab:hover {
+  color: var(--st-ink);
+}
+
+.pf-tabs__tab[aria-current='page'] {
+  color: var(--st-ink);
+}
+
+.pf-tabs__tab[aria-current='page']::after {
+  background: var(--st-red);
+}
+
+.pf-tabs__tab:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: -2px;
+  border-radius: var(--st-r-sm);
+}
+
+.pf-tabs__flag {
+  padding: 1px 6px;
+  border: 1px solid var(--st-warning-line);
+  border-radius: 999px;
+  background: var(--st-warning-bg);
+  color: var(--st-warning);
+  font-size: var(--st-text-xs);
+}
+
+.pf-page .bp-plan .ic__body {
+  padding-top: var(--st-3);
+}

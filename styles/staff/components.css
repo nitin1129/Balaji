@@ -342,6 +342,50 @@
   text-align: end;
 }
 
+/* the shared list grid: fixed widths for the kinds of column every list has, the naming columns
+   sharing the rest. Widths never follow the content, so rows, filters and pages all line up. */
+@media (min-width: 640px) {
+  .st-table--grid {
+    table-layout: fixed;
+  }
+
+  .st-table--grid td {
+    overflow-wrap: anywhere;
+  }
+
+  .st-col--tag {
+    width: 8rem;
+  }
+
+  .st-col--phone {
+    width: 8.5rem;
+  }
+
+  .st-col--status {
+    width: 7.5rem;
+  }
+
+  .st-col--num {
+    width: 6.5rem;
+  }
+
+  .st-col--date {
+    width: 9rem;
+  }
+
+  .st-col--time {
+    width: 6.5rem;
+  }
+
+  .st-col--person {
+    width: 9.5rem;
+  }
+
+  .st-col--action {
+    width: 4.75rem;
+  }
+}
+
 /* phones: each row is a small block, labels beside values, the naming cell as its heading */
 @media (max-width: 639.98px) {
   .st-table thead {

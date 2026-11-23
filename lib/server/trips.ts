@@ -310,6 +310,8 @@ export async function createSingleTrip(input: SingleTripInput, actorId: number, 
 
 export type PlanTrip = PlanLeg & {
   scheduleId: number | null;
+  busId: number;
+  busCode: string;
   routeId: number;
   routeName: string;
   fromPoint: string;
@@ -356,6 +358,8 @@ async function readPlan(where: SQL | undefined, order: 'asc' | 'desc', limit: nu
       scheduleId: trips.scheduleId,
       departAt: trips.departAt,
       status: trips.status,
+      busId: trips.busId,
+      busCode: buses.code,
       routeId: trips.routeId,
       routeName: routes.name,
       driverId: trips.driverId,
@@ -369,6 +373,7 @@ async function readPlan(where: SQL | undefined, order: 'asc' | 'desc', limit: nu
       cleanerPhone: cleaner.phone,
     })
     .from(trips)
+    .innerJoin(buses, eq(buses.id, trips.busId))
     .innerJoin(routes, eq(routes.id, trips.routeId))
     .leftJoin(driver, eq(driver.id, trips.driverId))
     .leftJoin(users, eq(users.id, trips.conductorId))
@@ -388,6 +393,8 @@ async function readPlan(where: SQL | undefined, order: 'asc' | 'desc', limit: nu
         arriveAt: new Date(r.departAt.getTime() + (e?.minutes ?? 0) * 60_000),
         status: r.status,
         isPast: r.status === 'departed' || r.departAt <= now,
+        busId: r.busId,
+        busCode: r.busCode,
         routeId: r.routeId,
         routeName: r.routeName,
         fromCity: e?.from.city ?? '',
@@ -400,6 +407,41 @@ async function readPlan(where: SQL | undefined, order: 'asc' | 'desc', limit: nu
       };
     })
     .sort((a, b) => a.departAt.getTime() - b.departAt.getTime() || a.id - b.id);
+}
+
+/** Whose trips: one bus's, or one driver's, conductor's or cleaner's on any bus. */
+export type TripsOf = { busId: number } | { driverId: number } | { conductorId: number } | { cleanerId: number };
+
+export type UpcomingTrip = PlanTrip & {
+  /** It has left and not yet arrived. */
+  onTheWay: boolean;
+};
+
+/**
+ * The trips still to come for a bus or one of the crew, soonest first: not cancelled, and not yet
+ * arrived (a trip on the road counts, marked `onTheWay`). A profile's "upcoming trips". Read only.
+ */
+export async function upcomingTrips(who: TripsOf, opts: { now?: Date; limit: number }, database: DbOrTx = appDb): Promise<UpcomingTrip[]> {
+  const now = opts.now ?? new Date();
+  const limit = Math.min(Math.max(1, Math.floor(opts.limit) || 1), 50);
+  const [column, id] =
+    'busId' in who
+      ? [trips.busId, who.busId]
+      : 'driverId' in who
+        ? [trips.driverId, who.driverId]
+        : 'conductorId' in who
+          ? [trips.conductorId, who.conductorId]
+          : [trips.cleanerId, who.cleanerId];
+  if (!isId(id)) return [];
+  // a trip that left within the longest journey may still be on the road
+  const where = and(eq(column, id), ne(trips.status, 'cancelled'), gte(trips.departAt, new Date(now.getTime() - LONGEST_MS)));
+  const out: UpcomingTrip[] = [];
+  for (const t of await readPlan(where, 'asc', limit + 20, database)) {
+    if (t.arriveAt <= now) continue;
+    out.push({ ...t, onTheWay: t.departAt <= now });
+    if (out.length === limit) break;
+  }
+  return out;
 }
 
 /** Midnight in India at the start of a YYYY-MM-DD day, as a UTC instant. */

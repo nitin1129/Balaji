@@ -30,7 +30,7 @@ export default async function SchedulePage({ params }: { params: Promise<{ id: s
   const cleaners = keep(choices.cleaners, s.cleanerId, s.cleanerId && s.cleanerName ? { id: s.cleanerId, name: s.cleanerName, phone: '', note: 'disabled' } : null);
   const buses = choices.buses.some((b) => b.id === s.busId)
     ? choices.buses
-    : [...choices.buses, { id: s.busId, code: s.busCode, name: s.busName, conductorId: null, conductorName: null }];
+    : [...choices.buses, { id: s.busId, code: s.busCode, name: s.busName, conductorId: null, conductorNames: [] }];
   const routes = choices.routes.some((r) => r.id === s.routeId)
     ? choices.routes
     : [...choices.routes, { id: s.routeId, name: s.routeName, fromCity: '', toCity: '', durationMin: s.durationMin }];

@@ -179,8 +179,8 @@ export default async function CrewPage({
                 </span>
               ),
             },
-            { key: 'role', header: 'Role', className: 'sf-c-role', cell: (c) => <Badge tone="plain">{crewRoleTitle(c.role)}</Badge> },
-            { key: 'phone', header: 'Mobile', className: 'sf-c-phone', cell: (c) => <span className="sf-nowrap">{formatPhone(c.phone)}</span> },
+            { key: 'role', col: 'tag', header: 'Role', className: 'sf-c-role', cell: (c) => <Badge tone="plain">{crewRoleTitle(c.role)}</Badge> },
+            { key: 'phone', col: 'phone', header: 'Mobile', className: 'sf-c-phone', cell: (c) => <span className="sf-nowrap">{formatPhone(c.phone)}</span> },
             {
               key: 'licence',
               header: 'Licence',
@@ -199,13 +199,13 @@ export default async function CrewPage({
             },
             { key: 'docs', header: 'Documents', className: 'cw-c-docs', cell: (c) => <Papers c={c} /> },
             {
-              key: 'status',
+              key: 'status', col: 'status',
               header: 'Status',
               className: 'sf-c-status',
               cell: (c) => (c.status === 'active' ? <Badge tone="success">Active</Badge> : <Badge tone="neutral">Disabled</Badge>),
             },
             {
-              key: 'edit',
+              key: 'edit', col: 'action',
               header: 'Actions',
               align: 'end',
               className: 'sf-c-edit',

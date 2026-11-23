@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertIcon, CheckIcon, CloseIcon, PlusIcon, SearchIcon } from '@/components/icons';
 import { BAD_PHONE, normalizePhone } from '@/lib/domain/contact';
-import { formatPhone, initials } from '@/lib/format';
+import { andMore, formatPhone, initials } from '@/lib/format';
 import { createCrewAction } from '@/lib/server/crew-actions';
 import { createStaffAction } from '@/lib/server/staff-actions';
 import Button from '../Button';
@@ -20,7 +20,7 @@ import { toast } from '../Toast';
 
 export type CrewRoleKey = 'driver' | 'conductor' | 'cleaner';
 export type PickPerson = { id: number; name: string; phone: string | null; note?: string | null };
-export type BusOption = { id: number; code: string; conductorName: string | null };
+export type BusOption = { id: number; code: string; conductorNames: string[] };
 
 const WORD: Record<CrewRoleKey, string> = { driver: 'driver', conductor: 'conductor', cleaner: 'cleaner' };
 const OFFLINE = 'Not added. Check the connection and try again.';
@@ -401,7 +401,7 @@ function AddPerson({
                   <option value="">No usual bus</option>
                   {buses.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.conductorName ? `${b.code} (usually ${b.conductorName} too)` : b.code}
+                      {b.conductorNames.length > 0 ? `${b.code} (usually ${andMore(b.conductorNames)} too)` : b.code}
                     </option>
                   ))}
                 </select>

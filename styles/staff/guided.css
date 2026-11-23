@@ -1,0 +1,700 @@
+/* ======================================================================================
+   The guided add pages (components/staff/Guided.tsx): the steps as stops on a red route
+   line with a small bus at the current stop, big choices as ticket counters, and the last
+   stop as a printed ticket that gets stamped on Create.
+   ====================================================================================== */
+
+.gd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+.gd-step[hidden] {
+  display: none;
+}
+
+.gd-step:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  animation: gd-in var(--st-mid) var(--st-ease);
+}
+
+@keyframes gd-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* ---------- the rail ---------- */
+
+.gd-rail {
+  --stop: 18px;
+  --lane: 26px;
+  --track: calc(var(--lane) + 6px + var(--stop) / 2);
+  position: relative;
+  padding: var(--st-4) var(--st-3) var(--st-3);
+  border: 1px solid var(--st-cream-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-cream);
+  scroll-margin-top: calc(var(--st-top-h) + var(--st-4));
+}
+
+.gd-rail__count {
+  display: none;
+}
+
+.gd-rail__track {
+  position: relative;
+}
+
+/* the road, from the first stop's middle to the last's */
+.gd-rail__line {
+  position: absolute;
+  inset-inline: calc(100% / var(--n) / 2);
+  inset-block-start: var(--track);
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: var(--st-cream-line);
+  overflow: hidden;
+}
+
+.gd-rail__done {
+  position: absolute;
+  inset: 0;
+  background: var(--st-red);
+  transform: scaleX(calc(var(--at) / (var(--n) - 1)));
+  transform-origin: left center;
+  transition: transform var(--st-mid) var(--st-ease);
+}
+
+/* the bus rides one stop's width at a time */
+.gd-rail__lane {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: calc(100% / var(--n));
+  height: var(--lane);
+  transform: translateX(calc(var(--at) * 100%));
+  transition: transform 200ms var(--st-ease);
+  pointer-events: none;
+}
+
+.gd-bus {
+  width: 40px;
+  height: 24px;
+  overflow: visible;
+}
+
+.gd-bus__body {
+  fill: var(--st-red);
+}
+
+.gd-bus__band {
+  stroke: var(--st-gold);
+  stroke-width: 2;
+}
+
+.gd-bus__win {
+  fill: var(--st-ticket);
+}
+
+.gd-bus__front {
+  fill: oklch(0.88 0.04 230);
+}
+
+.gd-bus__wheel {
+  fill: var(--st-ink);
+  stroke: var(--st-cream);
+  stroke-width: 1.5;
+}
+
+.gd-rail__stops {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gd-stop__btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--st-2);
+  width: 100%;
+  min-height: 40px;
+  padding: calc(var(--lane) + 6px) var(--st-1) var(--st-1);
+  border: 0;
+  border-radius: var(--st-r-md);
+  background: none;
+  color: var(--st-ink-3);
+  font: inherit;
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  transition: color var(--st-fast) var(--st-ease);
+}
+
+.gd-stop__btn:disabled {
+  cursor: default;
+}
+
+.gd-stop__btn:not(:disabled):hover {
+  color: var(--st-ink);
+}
+
+.gd-stop__btn:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.gd-stop__dot {
+  display: grid;
+  place-items: center;
+  width: var(--stop);
+  height: var(--stop);
+  border: 2px solid var(--st-line-strong);
+  border-radius: 50%;
+  background: var(--st-ticket);
+  color: var(--st-on-red);
+  transition:
+    background-color var(--st-mid) var(--st-ease),
+    border-color var(--st-mid) var(--st-ease),
+    box-shadow var(--st-mid) var(--st-ease);
+}
+
+.gd-stop__dot .st-icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.25;
+}
+
+.gd-stop[data-state='done'] .gd-stop__dot {
+  border-color: var(--st-red);
+  background: var(--st-red);
+}
+
+.gd-stop[data-state='here'] .gd-stop__dot {
+  border-color: var(--st-red);
+  box-shadow: 0 0 0 4px oklch(0.52 0.19 27 / 0.16);
+}
+
+.gd-stop[data-state='done'] .gd-stop__btn {
+  color: var(--st-ink-2);
+}
+
+.gd-stop[data-state='here'] .gd-stop__btn {
+  color: var(--st-ink);
+  font-weight: 650;
+}
+
+.gd-stop__label {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* narrow forms: a compact route, "Stop 2 of 5" and the current stop's name above it */
+@container fp-form (max-width: 519.98px) {
+  .gd-rail {
+    --stop: 14px;
+    --lane: 22px;
+    padding: var(--st-3) var(--st-3) var(--st-2);
+  }
+
+  .gd-rail__count {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--st-3);
+    margin-bottom: var(--st-2);
+    color: var(--st-ink-3);
+    font-size: var(--st-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gd-rail__now {
+    color: var(--st-ink);
+    font-weight: 650;
+  }
+
+  .gd-bus {
+    width: 32px;
+    height: 19px;
+  }
+
+  .gd-stop__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .gd-stop__btn {
+    padding-bottom: var(--st-2);
+  }
+}
+
+/* ---------- the bar on a guided page ---------- */
+
+.fp-bar[data-flag='need'] .fp-bar__state {
+  color: var(--st-warning);
+  font-weight: 600;
+}
+
+/* Continue before the step is ready: still pressable (it says why), drawn as waiting */
+.st-btn--primary.gd-continue[aria-disabled='true'] {
+  border-color: transparent;
+  background: var(--st-surface-3);
+  color: var(--st-ink-3);
+  box-shadow: none;
+}
+
+.st-btn--primary.gd-continue[aria-disabled='true']:hover {
+  background: var(--st-surface-3);
+}
+
+/* ---------- ticket counters: big choices ---------- */
+
+.gd-choices-field {
+  min-width: 0;
+}
+
+.gd-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--st-3);
+}
+
+.gd-choices[data-size='lg'] {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.gd-choice {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.gd-choice__input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.gd-choice__card {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--st-3);
+  min-width: 0;
+  padding: var(--st-3) var(--st-3) var(--st-4);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  transition:
+    border-color var(--st-fast) var(--st-ease),
+    box-shadow var(--st-fast) var(--st-ease),
+    background-color var(--st-fast) var(--st-ease);
+}
+
+/* the counter's window: an arched inset where the drawing sits */
+.gd-choice__art {
+  display: grid;
+  place-items: center;
+  height: 88px;
+  border-radius: 44px 44px var(--st-r-sm) var(--st-r-sm);
+  background: var(--st-surface-2);
+  color: var(--st-ink-3);
+  transition:
+    background-color var(--st-fast) var(--st-ease),
+    color var(--st-fast) var(--st-ease);
+}
+
+.gl {
+  width: 52px;
+  height: 52px;
+}
+
+.gl-accent {
+  transition: stroke var(--st-fast) var(--st-ease);
+}
+
+.gd-choice__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-inline: var(--st-1);
+}
+
+.gd-choice__title {
+  font-size: var(--st-text-md);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.gd-choice__desc {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+/* the stamp: put down when chosen */
+.gd-choice__stamp {
+  position: absolute;
+  inset-block-start: var(--st-3);
+  inset-inline-end: var(--st-3);
+  padding: 1px 6px;
+  border: 1.5px solid var(--st-red);
+  border-radius: 4px;
+  background: var(--st-surface);
+  color: var(--st-red);
+  font-size: var(--st-text-xs);
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  transform: rotate(-8deg) scale(1.25);
+  transition:
+    opacity var(--st-fast) var(--st-ease),
+    transform var(--st-mid) var(--st-ease);
+}
+
+.gd-choice:hover .gd-choice__card {
+  border-color: var(--st-ink-4);
+}
+
+.gd-choice__input:checked + .gd-choice__card {
+  border-color: var(--st-red);
+  box-shadow: 0 0 0 1px var(--st-red);
+}
+
+.gd-choice__input:checked + .gd-choice__card .gd-choice__art {
+  background: var(--st-red-soft);
+  color: var(--st-ink);
+}
+
+.gd-choice__input:checked + .gd-choice__card .gl-accent {
+  stroke: var(--st-red);
+}
+
+.gd-choice__input:checked + .gd-choice__card .gd-choice__stamp {
+  opacity: 1;
+  transform: rotate(-8deg) scale(1);
+}
+
+.gd-choice__input:focus-visible + .gd-choice__card {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.gd-choices-field[data-invalid] .gd-choice__card {
+  border-color: var(--st-danger-line);
+}
+
+/* phones: the counters lie down, the drawing beside the words */
+@container fp-form (max-width: 519.98px) {
+  .gd-choices,
+  .gd-choices[data-size='lg'] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--st-2);
+  }
+
+  .gd-choice__card {
+    flex-direction: row;
+    align-items: center;
+    padding: var(--st-2) var(--st-3) var(--st-2) var(--st-2);
+  }
+
+  .gd-choice__art {
+    flex: none;
+    width: 64px;
+    height: 56px;
+    border-radius: 28px 28px var(--st-r-sm) var(--st-r-sm);
+  }
+
+  .gl {
+    width: 40px;
+    height: 40px;
+  }
+
+  .gd-choice__text {
+    padding-inline-end: 72px;
+  }
+
+  .gd-choice__stamp {
+    inset-block-start: 50%;
+    margin-top: -11px;
+  }
+}
+
+/* ---------- the last stop: a printed ticket ---------- */
+
+.gd-ticket-wrap {
+  filter: drop-shadow(0 1px 1px oklch(0.3 0.03 40 / 0.08)) drop-shadow(0 10px 18px oklch(0.3 0.03 40 / 0.1));
+}
+
+.gd-ticket {
+  --stub: 128px;
+  --notch: 11px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--stub);
+  grid-template-areas:
+    'head stub'
+    'body stub';
+  min-width: 0;
+  overflow: clip;
+  border-radius: 14px;
+  background: var(--st-ticket);
+  /* notches top and bottom where the stub tears off, and a perforated left edge */
+  mask:
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 0, #0000 calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle var(--notch) at calc(100% - var(--stub)) 100%, #0000 calc(var(--notch) - 0.5px), #000 var(--notch)),
+    radial-gradient(circle 4px at 0 50%, #0000 3.5px, #000 4px) 0 0 / 100% 14px repeat-y;
+  mask-composite: intersect;
+}
+
+/* the tear line */
+.gd-ticket::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--notch);
+  inset-inline-end: var(--stub);
+  border-inline-start: 2px dashed var(--st-cream-line);
+}
+
+/* the stub: the brand down its length */
+.gd-ticket::after {
+  content: 'Bus Radio';
+  grid-area: stub;
+  display: grid;
+  place-items: center;
+  color: var(--st-cream-line);
+  font-family: var(--st-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  letter-spacing: 0.04em;
+}
+
+.gd-ticket__head {
+  grid-area: head;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--st-5) var(--st-6) var(--st-4);
+  border-bottom: 1px dashed var(--st-cream-line);
+}
+
+.gd-ticket__brand {
+  color: var(--st-red);
+  font-size: var(--st-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.gd-ticket__title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.gd-ticket__title:focus {
+  outline: none;
+}
+
+.gd-ticket__sub {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+.gd-ticket__body {
+  grid-area: body;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gd-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+  padding: var(--st-4) var(--st-6) var(--st-5);
+}
+
+.gd-part + .gd-part {
+  border-top: 1px dashed var(--st-cream-line);
+}
+
+.gd-part__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-3);
+}
+
+.gd-part__title {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-weight: 650;
+}
+
+.gd-part__edit {
+  min-height: 32px;
+  padding: 0 var(--st-2);
+  border: 0;
+  border-radius: var(--st-r-sm);
+  background: none;
+  color: var(--st-red);
+  font: inherit;
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--st-red-line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.gd-part__edit:hover {
+  text-decoration-color: currentColor;
+}
+
+.gd-part__edit:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .gd-part__edit {
+    min-height: 40px;
+  }
+}
+
+.gd-part__rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
+  gap: var(--st-3) var(--st-5);
+  margin: 0;
+}
+
+.gd-part__rows > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gd-part__rows > .is-wide {
+  grid-column: 1 / -1;
+}
+
+.gd-part__rows dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  font-weight: 550;
+}
+
+.gd-part__rows dd {
+  margin: 0;
+  font-size: var(--st-text-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.gd-part__rows dd.is-blank {
+  color: var(--st-ink-3);
+  font-weight: 450;
+}
+
+/* the stamp comes down on Create */
+.gd-ticket__stamp {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: calc(var(--stub) / 2);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin: -48px -48px 0 0;
+  border: 3px double var(--st-red);
+  border-radius: 50%;
+  color: var(--st-red);
+  font-family: var(--st-display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  opacity: 0;
+  transform: rotate(-14deg) scale(1.6);
+  pointer-events: none;
+}
+
+.gd-ticket[data-stamped] .gd-ticket__stamp {
+  opacity: 0.92;
+  transform: rotate(-14deg) scale(1);
+  transition:
+    opacity 120ms var(--st-ease),
+    transform 220ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+/* narrow: the stub becomes a strip along the foot */
+@container fp-form (max-width: 519.98px) {
+  .gd-ticket {
+    --stub: 64px;
+  }
+
+  .gd-ticket::after {
+    font-size: 1.25rem;
+  }
+
+  .gd-ticket__head,
+  .gd-part {
+    padding-inline: var(--st-4);
+  }
+
+  .gd-ticket__stamp {
+    width: 58px;
+    height: 58px;
+    margin: -29px -29px 0 0;
+    font-size: 0.875rem;
+  }
+}
+
+/* ---------- motion off: no travelling bus, no settling, the stamp just appears ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .gd-rail__lane,
+  .gd-rail__done,
+  .gd-stop__dot,
+  .gd-choice__card,
+  .gd-choice__stamp,
+  .gd-choice__art,
+  .gd-ticket[data-stamped] .gd-ticket__stamp {
+    transition: none;
+  }
+
+  .gd-step:not([hidden]) {
+    animation: none;
+  }
+}

@@ -299,14 +299,16 @@ describe('setStaffStatus', () => {
 });
 
 describe('busChoices', () => {
-  it('lists every bus with its active conductor', async () => {
+  it('lists every bus with all its active usual conductors, by name', async () => {
     const owner = await addAdmin();
     const bus1 = await addBus('bus_101');
     const bus2 = await addBus('bus_102');
     const id = await createStaff({ ...SURESH, busId: bus1 }, owner, db);
+    const [res] = await db.insert(users).values({ role: 'conductor', name: 'Bala', phone: '9840099999', busId: bus1, status: 'active' });
+    await db.insert(users).values({ role: 'conductor', name: 'Gone', phone: '9840099998', busId: bus1, status: 'disabled' });
     await expect(busChoices(db)).resolves.toEqual([
-      { id: bus1, code: 'bus_101', name: 'Bus bus_101', conductor: { id, name: 'Suresh' } },
-      { id: bus2, code: 'bus_102', name: 'Bus bus_102', conductor: null },
+      { id: bus1, code: 'bus_101', name: 'Bus bus_101', conductors: [{ id: Number(res.insertId), name: 'Bala' }, { id, name: 'Suresh' }] },
+      { id: bus2, code: 'bus_102', name: 'Bus bus_102', conductors: [] },
     ]);
   });
 });

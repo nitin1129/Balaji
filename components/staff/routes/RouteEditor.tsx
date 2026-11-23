@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CheckIcon, LockIcon, PlusIcon, TrashIcon } from '@/components/icons';
-import { MAX_STOPS, defaultRouteName, joinMinutes, splitMinutes, tidyCity } from '@/lib/domain/routes';
+import { MAX_STOPS, defaultRouteName, formatDuration, joinMinutes, splitMinutes, tidyCity } from '@/lib/domain/routes';
 import { createRouteAction, saveRouteAction, type RouteActionResult } from '@/lib/server/route-actions';
 import type { RouteErrors, RouteStop } from '@/lib/server/routes';
 import Button from '../Button';
@@ -11,15 +11,19 @@ import { ErrorSummary, Field, Switch } from '../Field';
 import FormBar, { barState } from '../FormBar';
 import { FormLayout, FormSection, Tips } from '../FormLayout';
 import { useFormGuard, useSavedFlash } from '../formGuard';
+import { useEditCard } from '../EditCard';
+import { GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, useGuided } from '../Guided';
 import { toast } from '../Toast';
 import RoutePreview, { type PreviewStop } from './RoutePreview';
 
-/* Add a route (/admin/routes/new) or change one (/admin/routes/[id]): its name and its stops in
-   order, each a city (with the cities already used as suggestions), a boarding or drop point and the
-   time from the start. Stops are added at the end, moved up or down with buttons (the pressed
-   button keeps focus) and removed. Stops that booked seats rely on stay where they are: their
-   move and remove buttons are off and a note says why. A preview draws the route as it is typed.
-   Every problem shows by its field and at the top; a failed save keeps everything as typed. */
+/* Add a route (/admin/routes/new) or change one (on /admin/routes/[id], inside its Stops card).
+   Adding is a short journey: the stops in order first (each a city, with the cities already used
+   as suggestions, a boarding or drop point and the time from the start), then its name (blank
+   takes the ends' names), then a ticket to check before adding. Stops are added at the end, moved
+   up or down with buttons (the pressed button keeps focus) and removed. Stops that booked seats
+   rely on stay where they are: their move and remove buttons are off and a note says why. A
+   preview draws the route as it is typed. Every problem shows by its field and at the top (opening
+   the step it is on); a failed save keeps everything as typed. */
 
 const OFFLINE = 'Not saved. Check the connection and try again.';
 
@@ -66,6 +70,7 @@ export type ExistingRoute = {
 
 export default function RouteEditor({ existing, cities }: { existing?: ExistingRoute; cities: string[] }) {
   const router = useRouter();
+  const card = useEditCard();
   const editing = existing !== undefined;
   const [name, setName] = useState(existing?.name ?? '');
   const [isActive, setIsActive] = useState(existing?.isActive ?? true);
@@ -83,7 +88,8 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
   const print = (n: string, active: boolean, list: Row[]) => JSON.stringify([n, active, list.map((r) => [r.id, r.city, r.point, r.hours, r.minutes])]);
   const [lastSaved, setLastSaved] = useState(() => ({ name, isActive, rows }));
   const dirty = print(name, isActive, rows) !== print(lastSaved.name, lastSaved.isActive, lastSaved.rows);
-  useFormGuard({ dirty, root: formRef });
+  // Ctrl+S adds at once from any step when adding (the bar's Add is on the last)
+  useFormGuard({ dirty, root: formRef, submit: editing ? undefined : () => void save() });
 
   /** A stop that booked seats rely on: it keeps its place. Such stops are always the first few. */
   const held = (i: number) => bookedUpTo !== null && i <= bookedUpTo && rows[i]?.id !== undefined;
@@ -159,8 +165,48 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
     focusLater(`[data-row="${row.key}"] input`);
   }
 
-  async function save(event: React.FormEvent<HTMLFormElement>) {
+  // the steps of adding a route: the stops first (they decide the name), then the name, then the ticket
+  const stopsNeed = (() => {
+    if (rows.some((r) => !r.city.trim() || !r.point.trim())) return 'Fill in the city and point of every stop';
+    let prev = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const m = minutesOf(rows[i], i);
+      if (m === null || m <= prev) return `Give ${rows[i].city.trim() || `stop ${i + 1}`} a time later than the stop before`;
+      prev = m;
+    }
+    return null;
+  })();
+  const g = useGuided([
+    { id: 'stops', label: 'Stops', fields: ['stops', ...rows.flatMap((_, i) => [`stop.${i}.city`, `stop.${i}.point`, `stop.${i}.minutes`])], need: stopsNeed },
+    { id: 'name', label: 'Name', fields: ['name'] },
+    { id: 'check', label: 'Check' },
+  ]);
+
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (editing || g.isLast) {
+      void save();
+      return;
+    }
+    if (g.next()) return;
+    // Continue before the stops are ready: point at the first stop missing something
+    const i = rows.findIndex((r) => !r.city.trim() || !r.point.trim());
+    const r = rows[i];
+    if (r) document.getElementById(`rt-${r.key}-${r.city.trim() ? 'point' : 'city'}`)?.focus();
+    else {
+      let prev = 0;
+      for (let j = 1; j < rows.length; j++) {
+        const m = minutesOf(rows[j], j);
+        if (m === null || m <= prev) {
+          document.getElementById(`rt-${rows[j].key}-hours`)?.focus();
+          break;
+        }
+        prev = m;
+      }
+    }
+  }
+
+  async function save() {
     if (pending) return;
     setPending(true);
     setErrors({});
@@ -175,6 +221,7 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
     if (!result.ok) {
       setPending(false);
       setErrors(result.errors);
+      if (!editing) g.showProblems(result.errors);
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
@@ -188,6 +235,7 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
       markSaved();
       toast('Changes saved');
       router.refresh();
+      card?.close(true);
       return;
     }
     toast('Route added');
@@ -230,12 +278,8 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
     </>
   );
 
-  return (
-    <FormLayout aside={aside} asideLabel="Route preview">
-      <form ref={formRef} className="fp-form rt-form" onSubmit={save} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
-        <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
-
-        <FormSection id="rt-h-route" title="Route" description="How it shows in lists and pickers.">
+  const routeSection = (
+        <FormSection id="rt-h-route" title={editing ? 'Name and use' : 'What is it called?'} description="How it shows in lists and pickers.">
           <Field
             id="rt-name"
             span={editing ? 7 : 12}
@@ -274,7 +318,9 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
             </div>
           ) : null}
         </FormSection>
+  );
 
+  const stopsSection = (
         <FormSection
           id="rt-h-stops"
           headingTabIndex={-1}
@@ -478,38 +524,77 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
             {said}
           </p>
         </FormSection>
+  );
 
+  const cityList = (
         <datalist id="rt-cities">
           {cities.map((c) => (
             <option key={c} value={c} />
           ))}
         </datalist>
+  );
 
-        <FormBar float={editing ? 'dirty' : 'always'} state={barState({ pending, saved, dirty })} idle={editing ? 'All changes saved' : 'Name it, or leave the name blank'}>
-          {editing ? (
-            dirty && !pending ? (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setName(lastSaved.name);
-                  setIsActive(lastSaved.isActive);
-                  setRows(lastSaved.rows);
-                  setErrors({});
-                  setSaid('Changes discarded');
-                }}
-              >
-                Discard
-              </Button>
-            ) : null
-          ) : (
-            <Button href="/admin/routes" variant="ghost">
-              Cancel
-            </Button>
-          )}
-          <Button type="submit" variant="primary" icon={editing ? CheckIcon : PlusIcon} loading={pending} disabled={editing && !dirty}>
-            {pending ? (editing ? 'Saving' : 'Adding') : editing ? 'Save changes' : 'Add route'}
+  /* ---------- the Stops card on its page: the whole route as one small form ---------- */
+  if (editing) {
+    return (
+      <form ref={formRef} className="fp-form rt-form ic-form" onSubmit={onSubmit} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
+        <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
+        {routeSection}
+        {stopsSection}
+        {cityList}
+        <FormBar float={card ? 'never' : 'dirty'} state={barState({ pending, saved, dirty })} idle="Change what you need, then save">
+          <Button
+            variant="ghost"
+            disabled={pending}
+            onClick={() => {
+              setName(lastSaved.name);
+              setIsActive(lastSaved.isActive);
+              setRows(lastSaved.rows);
+              setErrors({});
+              setSaid('Changes discarded');
+              card?.close();
+            }}
+          >
+            {card ? 'Cancel' : 'Discard'}
+          </Button>
+          <Button type="submit" variant="primary" icon={CheckIcon} loading={pending} disabled={!dirty}>
+            {pending ? 'Saving' : 'Save changes'}
           </Button>
         </FormBar>
+      </form>
+    );
+  }
+
+  /* ---------- adding a route: the journey ---------- */
+  const shownName = name.trim() || autoName;
+  const journey = preview.length >= 2 ? preview[preview.length - 1].minutes : null;
+  return (
+    <FormLayout aside={aside} asideLabel="Route preview">
+      <form ref={formRef} className="fp-form rt-form" onSubmit={onSubmit} noValidate aria-busy={pending || undefined}>
+        <GuidedFrame g={g}>
+          <Rail g={g} label="Adding a route" />
+          <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
+          <Step g={g} id="stops">{stopsSection}</Step>
+          <Step g={g} id="name">{routeSection}</Step>
+          <Step g={g} id="check">
+            <Ticket kind="Route ticket" title={shownName || 'New route'} sub="Fares are set per part of the route on the Fares page, once it is added." stamped={pending} stamp="Added">
+              <TicketPart
+                g={g}
+                step="stops"
+                title={`${plural(rows.length, 'stop')}${journey !== null && journey > 0 ? `, ${formatDuration(journey)} end to end` : ''}`}
+                rows={preview.map((p, i) => ({
+                  label: i === 0 ? 'Start' : i === preview.length - 1 ? 'End' : `Stop ${i + 1}`,
+                  value: `${p.city || 'No city'}, ${p.point || 'no point'}${i === 0 ? '' : p.minutes !== null ? `, ${formatDuration(p.minutes)} from the start` : ''}`,
+                  blank: !p.city,
+                  wide: true,
+                }))}
+              />
+              <TicketPart g={g} step="name" title="Name" rows={[{ label: 'Route name', value: shownName || 'Not given', blank: !shownName, wide: true }]} />
+            </Ticket>
+          </Step>
+          {cityList}
+          <GuidedBar g={g} pending={pending} pendingLabel="Adding" createLabel="Add route" createIcon={PlusIcon} cancelHref="/admin/routes" ready="Check the ticket, then add the route" />
+        </GuidedFrame>
       </form>
     </FormLayout>
   );

@@ -6,6 +6,7 @@ import DataTable from '@/components/staff/DataTable';
 import EmptyState from '@/components/staff/EmptyState';
 import PageHeader from '@/components/staff/PageHeader';
 import { BusIcon, ImageIcon, PlusIcon } from '@/components/icons';
+import { andMore, nameList } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
 import { listBuses, type BusListItem } from '@/lib/server/buses';
 
@@ -84,21 +85,21 @@ export default async function BusesPage() {
             { key: 'type', header: 'Type', className: 'bx-c-type', cell: (b) => b.typeLine },
             { key: 'seats', header: 'Seats', className: 'bx-c-seats', cell: (b) => b.summary },
             {
-              key: 'photos',
+              key: 'photos', col: 'num',
               header: 'Photos',
               align: 'end',
               className: 'bx-c-photos',
               cell: (b) => (b.photos > 0 ? plural(b.photos, 'photo') : <span className="bx-muted">No photos</span>),
             },
             {
-              key: 'conductor',
+              key: 'conductor', col: 'person',
               header: 'Conductor',
               className: 'bx-c-conductor',
-              cell: (b) => (b.conductor ? b.conductor.name : <span className="bx-muted">No conductor</span>),
+              cell: (b) => (b.conductors.length > 0 ? <span title={nameList(b.conductors.map((c) => c.name))}>{andMore(b.conductors.map((c) => c.name))}</span> : <span className="bx-muted">No conductor</span>),
             },
-            { key: 'status', header: 'Status', className: 'bx-c-status', cell: status },
+            { key: 'status', col: 'status', header: 'Status', className: 'bx-c-status', cell: status },
             {
-              key: 'open',
+              key: 'open', col: 'action',
               header: 'Actions',
               align: 'end',
               className: 'bx-c-open',

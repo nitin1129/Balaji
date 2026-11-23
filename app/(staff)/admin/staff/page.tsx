@@ -134,9 +134,9 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                 </span>
               ),
             },
-            { key: 'role', header: 'Role', className: 'sf-c-role', cell: (s) => <Badge tone="plain">{roleTitle(s.role)}</Badge> },
+            { key: 'role', col: 'tag', header: 'Role', className: 'sf-c-role', cell: (s) => <Badge tone="plain">{roleTitle(s.role)}</Badge> },
             {
-              key: 'phone',
+              key: 'phone', col: 'phone',
               header: 'Phone',
               className: 'sf-c-phone',
               cell: (s) => (s.phone ? <span className="sf-nowrap">{formatPhone(s.phone)}</span> : none('No phone')),
@@ -155,19 +155,19 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                 ),
             },
             {
-              key: 'bus',
+              key: 'bus', col: 'tag',
               header: 'Usual bus',
               className: 'sf-c-bus',
               cell: (s) => (s.role === 'conductor' ? (s.busCode ?? none('No usual bus')) : none('')),
             },
             {
-              key: 'status',
+              key: 'status', col: 'status',
               header: 'Status',
               className: 'sf-c-status',
               cell: (s) => (s.status === 'active' ? <Badge tone="success">Active</Badge> : <Badge tone="neutral">Disabled</Badge>),
             },
             {
-              key: 'seen',
+              key: 'seen', col: 'date',
               header: 'Last sign-in',
               className: 'sf-c-seen',
               cell: (s) =>
@@ -180,7 +180,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
                 ),
             },
             {
-              key: 'edit',
+              key: 'edit', col: 'action',
               header: 'Actions',
               align: 'end',
               className: 'sf-c-edit',

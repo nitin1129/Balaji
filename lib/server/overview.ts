@@ -1,4 +1,4 @@
-import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { activityLog, buses, busPhotos, crew, fares, routes, schedules, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
 import { parseActivityData } from '@/lib/server/activity';
@@ -381,6 +381,30 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
 
 /** The latest entries in the activity log, newest first, in plain words with the person's name. */
 export async function recentActivity(limit: number, database: DbOrTx = appDb): Promise<ActivityEntry[]> {
+  // looking at a crew document is kept in the log, but is not news on the overview
+  return readActivity(ne(activityLog.action, 'view_document'), limit, database);
+}
+
+export type ThingActivity = ActivityEntry & { action: string };
+
+/**
+ * What happened to one person, bus or route (`entity` as the log names it: `user`, `crew`, `bus`,
+ * `route`), newest first, in the overview's words. A profile's timeline. Read only.
+ */
+export async function activityFor(
+  entity: string,
+  entityId: number,
+  limit: number,
+  database: DbOrTx = appDb,
+  opts: { exclude?: string[] } = {},
+): Promise<ThingActivity[]> {
+  if (!Number.isSafeInteger(entityId) || entityId <= 0) return [];
+  const where = [eq(activityLog.entity, entity), eq(activityLog.entityId, entityId)];
+  if (opts.exclude && opts.exclude.length > 0) where.push(notInArray(activityLog.action, opts.exclude));
+  return readActivity(and(...where), limit, database);
+}
+
+async function readActivity(where: SQL | undefined, limit: number, database: DbOrTx): Promise<ThingActivity[]> {
   const rows = await database
     .select({
       at: activityLog.createdAt,
@@ -393,8 +417,7 @@ export async function recentActivity(limit: number, database: DbOrTx = appDb): P
     })
     .from(activityLog)
     .leftJoin(users, eq(users.id, activityLog.userId))
-    // looking at a crew document is kept in the log, but is not news on the overview
-    .where(ne(activityLog.action, 'view_document'))
+    .where(where)
     .orderBy(desc(activityLog.createdAt), desc(activityLog.id))
     .limit(limit);
 
@@ -409,6 +432,6 @@ export async function recentActivity(limit: number, database: DbOrTx = appDb): P
     const detail = asDetail(parseActivityData(r.data));
     const thing = subject(r.entity, r.entityId, r.userId, detail, busCodes);
     const self = r.entity === 'user' && r.entityId !== null && r.entityId === r.userId;
-    return { at: r.at, who: r.who ?? 'Someone', text: sentence(r.action, r.entity, thing, detail, self) };
+    return { at: r.at, who: r.who ?? 'Someone', action: r.action, text: sentence(r.action, r.entity, thing, detail, self) };
   });
 }

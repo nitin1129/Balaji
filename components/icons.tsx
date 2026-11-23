@@ -279,3 +279,51 @@ export const FileIcon: Icon = (p) => (
     <path d="M11.25 2.75v4.5h4.5M7.5 11h5M7.5 14h3.5" />
   </Svg>
 );
+
+export const PencilIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M12.5 4.5 15.5 7.5" />
+    <path d="M4 16l.75-3.5 8.5-8.5a1.77 1.77 0 0 1 2.5 2.5l-8.5 8.5L4 16Z" />
+  </Svg>
+);
+
+export const PhoneIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M6.5 3.5h-2a1 1 0 0 0-1 1.05A12.5 12.5 0 0 0 15.45 16.5a1 1 0 0 0 1.05-1v-2l-3-1.25-1.5 1.5a8.5 8.5 0 0 1-4.75-4.75L8.75 7.5 7.5 4.5Z" />
+  </Svg>
+);
+
+export const PersonIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="10" cy="7" r="3" />
+    <path d="M4 16.5a6 6 0 0 1 12 0" />
+  </Svg>
+);
+
+export const ClockIcon: Icon = (p) => (
+  <Svg {...p}>
+    <circle cx="10" cy="10" r="7" />
+    <path d="M10 6v4l2.5 1.5" />
+  </Svg>
+);
+
+export const ShieldIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M10 2.75 4 5v4.5c0 3.75 2.5 6.25 6 7.75 3.5-1.5 6-4 6-7.75V5Z" />
+    <path d="m7.5 10 1.75 1.75L12.75 8" />
+  </Svg>
+);
+
+export const PinIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M10 17.25s5.25-4.75 5.25-9a5.25 5.25 0 0 0-10.5 0c0 4.25 5.25 9 5.25 9Z" />
+    <circle cx="10" cy="8.25" r="1.75" />
+  </Svg>
+);
+
+export const SeatIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M6 3.5h6a1.5 1.5 0 0 1 1.5 1.5v6.5h-9V5A1.5 1.5 0 0 1 6 3.5Z" />
+    <path d="M3.5 9v4.5h13V9M6 13.5v3M14 13.5v3" />
+  </Svg>
+);

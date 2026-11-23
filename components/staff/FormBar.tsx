@@ -14,18 +14,21 @@ export default function FormBar({
   state,
   idle,
   float = 'always',
+  flag,
   children,
 }: {
   state: BarState;
+  /** 'need': the idle line says what is missing after a Continue pressed too early (amber). */
+  flag?: 'need';
   /** 'dirty' (edit forms): it rests at the form's foot and only follows the screen while there is something to save. */
-  float?: 'always' | 'dirty';
+  float?: 'always' | 'dirty' | 'never';
   /** What it says when nothing has changed yet, like "All changes saved" or "Fill in the details". */
   idle: string;
   children: React.ReactNode;
 }) {
   const keys = useSaveKeyLabel();
   return (
-    <div className="fp-bar" data-state={state} data-float={float}>
+    <div className="fp-bar" data-state={state} data-float={float} data-flag={flag}>
       <p className="fp-bar__state" role="status">
         {state === 'saving' ? (
           <>

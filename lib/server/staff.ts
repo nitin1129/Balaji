@@ -169,9 +169,9 @@ export async function activeAdminCount(database: DbOrTx = appDb): Promise<number
   return Number(row?.n ?? 0);
 }
 
-export type BusChoice = { id: number; code: string; name: string; conductor: { id: number; name: string } | null };
+export type BusChoice = { id: number; code: string; name: string; conductors: { id: number; name: string }[] };
 
-/** Every bus, by code, with its active conductor if it has one: what the bus picker offers. */
+/** Every bus, by code, with all its active usual conductors (by name): what the bus picker offers. */
 export async function busChoices(database: DbOrTx = appDb): Promise<BusChoice[]> {
   const [list, conductors] = await Promise.all([
     database.select({ id: buses.id, code: buses.code, name: buses.name }).from(buses).orderBy(asc(buses.code)),
@@ -179,12 +179,12 @@ export async function busChoices(database: DbOrTx = appDb): Promise<BusChoice[]>
       .select({ id: users.id, name: users.name, busId: users.busId })
       .from(users)
       .where(and(eq(users.role, 'conductor'), eq(users.status, 'active')))
-      .orderBy(asc(users.id)),
+      .orderBy(asc(users.name), asc(users.id)),
   ]);
-  return list.map((bus) => {
-    const c = conductors.find((u) => u.busId === bus.id);
-    return { ...bus, conductor: c ? { id: c.id, name: c.name } : null };
-  });
+  return list.map((bus) => ({
+    ...bus,
+    conductors: conductors.filter((u) => u.busId === bus.id).map((u) => ({ id: u.id, name: u.name })),
+  }));
 }
 
 /* ---------- checking what was typed ---------- */

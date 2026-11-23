@@ -169,7 +169,7 @@ describe('createBusWithLayout', () => {
 });
 
 describe('listBuses', () => {
-  it('gives each bus its type line, seat summary, photos, cover and conductor', async () => {
+  it('gives each bus its type line, seat summary, photos, cover and usual conductors', async () => {
     const owner = await addAdmin();
     const mixed = await createBusWithLayout({ ...BASE, code: 'bus_101', name: 'Bus 101', busType: 'seater_sleeper', pattern: '2+1', rows: 6 }, owner, db);
     const day = await createBusWithLayout({ ...BASE, code: 'bus_103', name: 'Vaigai Day Liner', isAc: false, busType: 'seater', pattern: '2+2', rows: 10 }, owner, db);
@@ -181,6 +181,7 @@ describe('listBuses', () => {
     await db.insert(users).values([
       { role: 'conductor', name: 'Suresh', phone: '9840012345', busId: mixed, status: 'active' },
       { role: 'conductor', name: 'Old Hand', phone: '9840012346', busId: day, status: 'disabled' },
+      { role: 'conductor', name: 'Murugan K', phone: '9840012347', busId: mixed, status: 'active' },
     ]);
 
     const list = await listBuses(db);
@@ -193,7 +194,6 @@ describe('listBuses', () => {
       seatCount: 48,
       photos: 2,
       coverPath: 'bus-photos/cover.jpg',
-      conductor: { name: 'Suresh' },
       isActive: true,
     });
     expect(list[1]).toMatchObject({
@@ -201,9 +201,11 @@ describe('listBuses', () => {
       summary: '41 seats',
       photos: 0,
       coverPath: null,
-      conductor: null,
+      conductors: [],
       isActive: false,
     });
+    // several conductors may share a bus: all of them, by name
+    expect(list[0].conductors.map((c) => c.name)).toEqual(['Murugan K', 'Suresh']);
   });
 
   it('is empty with no buses', async () => {

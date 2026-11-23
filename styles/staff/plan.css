@@ -53,8 +53,11 @@
 }
 
 .pl-week__today {
+  display: inline-flex;
   align-self: center;
+  align-items: center;
   flex: none;
+  min-height: 40px;
   padding-inline: var(--st-1);
   font-size: var(--st-text-sm);
   white-space: nowrap;
@@ -717,25 +720,10 @@
   gap: var(--st-3);
 }
 
-/* ---------- a bus page's Plan card ---------- */
+/* ---------- a bus page's Plan card (a profile card: components/staff/Profile.tsx) ---------- */
 
 .bp-plan {
-  margin-bottom: var(--st-5);
-  scroll-margin-top: calc(var(--st-top-h) + 64px);
-}
-
-.bp-plan .st-panel__head {
-  flex-wrap: wrap;
-}
-
-.bp-plan__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--st-2);
-}
-
-.bp-plan .st-panel__body {
-  padding: var(--st-4);
+  scroll-margin-top: calc(var(--st-top-h) + var(--st-4));
 }
 
 /* ---------- one trip: where the bus is, the route picker, the warnings ---------- */
@@ -876,9 +864,6 @@
 
   .pl-week__today {
     order: 1;
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
     margin-inline-start: auto;
     padding-inline: var(--st-2);
   }
@@ -949,9 +934,28 @@
   }
 }
 
-/* the bus page's Plan card lives in the bus page's container */
+/* the bus page's Plan card lives in the bus page's container: the same phone rule as the plan page,
+   the days on their own row and, when the strip has them, the arrows and "This week" at 40 x 40 above */
 @container bp (max-width: 700px) {
+  .bp-plan .pl-week {
+    flex-wrap: wrap;
+    row-gap: var(--st-2);
+  }
+
+  .bp-plan .pl-week__step {
+    width: 40px;
+    height: 40px;
+  }
+
+  .bp-plan .pl-week__today {
+    order: 1;
+    margin-inline-start: auto;
+    padding-inline: var(--st-2);
+  }
+
   .bp-plan .pl-week__days {
+    flex-basis: 100%;
+    order: 2;
     gap: 4px;
   }
 
@@ -976,10 +980,6 @@
   .bp-plan .pl-day__word {
     display: none;
   }
-
-  .bp-plan .st-panel__body {
-    padding: var(--st-3);
-  }
 }
 
 /* the next trip's button names a city: on a narrow card it wraps instead of running out */
@@ -995,10 +995,4 @@
   line-height: 1.3;
   white-space: normal;
   text-align: start;
-}
-
-.pl-week__today {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
 }
