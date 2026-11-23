@@ -10,6 +10,8 @@ const PNG = Buffer.from(
 );
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x1a, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(16)]);
+// the smallest file that is a PDF by its first bytes
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
 
 let root: string;
 let uploadDir: string;
@@ -98,6 +100,53 @@ describe('saveImage', () => {
   });
 });
 
+describe('saveCrewFile', () => {
+  it('saves a PDF document under private/crew with a random name', async () => {
+    const { saveCrewFile } = await import('@/lib/server/uploads');
+    const saved = await saveCrewFile(file(PDF, 'licence.pdf', 'application/pdf'), 'document');
+    expect(saved.path).toMatch(/^private\/crew\/[0-9a-f]{32}\.pdf$/);
+    expect(saved.mime).toBe('application/pdf');
+    expect(fs.readFileSync(path.join(uploadDir, saved.path)).equals(PDF)).toBe(true);
+  });
+
+  it('saves images as documents and as photos, typed by their bytes', async () => {
+    const { saveCrewFile } = await import('@/lib/server/uploads');
+    await expect(saveCrewFile(file(PNG, 'front.pdf'), 'document')).resolves.toMatchObject({ mime: 'image/png' });
+    const photo = await saveCrewFile(file(JPEG, 'me.png'), 'photo');
+    expect(photo).toMatchObject({ mime: 'image/jpeg' });
+    expect(photo.path).toMatch(/^private\/crew\/[0-9a-f]{32}\.jpg$/);
+  });
+
+  it('refuses a text file named .pdf, and a PDF as a photo', async () => {
+    const { saveCrewFile, UploadError } = await import('@/lib/server/uploads');
+    const p = saveCrewFile(file('just some words', 'licence.pdf', 'application/pdf'), 'document');
+    await expect(p).rejects.toBeInstanceOf(UploadError);
+    await expect(p).rejects.toThrow('Only JPEG, PNG, WebP or PDF files');
+    await expect(saveCrewFile(file(PDF, 'me.pdf'), 'photo')).rejects.toThrow('Only JPEG, PNG or WebP images');
+    expect(fs.existsSync(path.join(uploadDir, 'private'))).toBe(false);
+  });
+
+  it('refuses a document of 10 MB or more before reading it', async () => {
+    const { saveCrewFile } = await import('@/lib/server/uploads');
+    const big = file(PDF, 'big.pdf');
+    Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 });
+    const read = vi.spyOn(big, 'arrayBuffer');
+    await expect(saveCrewFile(big, 'document')).rejects.toThrow('Files must be under 10 MB');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('deletes a saved file, and never anything outside UPLOAD_DIR', async () => {
+    const { saveCrewFile, deleteUpload } = await import('@/lib/server/uploads');
+    const saved = await saveCrewFile(file(PDF, 'a.pdf'), 'document');
+    await deleteUpload(saved.path);
+    expect(fs.existsSync(path.join(uploadDir, saved.path))).toBe(false);
+    fs.writeFileSync(path.join(root, 'keep.txt'), 'keep');
+    await deleteUpload('../keep.txt');
+    await deleteUpload('private/crew/not-there.pdf');
+    expect(fs.existsSync(path.join(root, 'keep.txt'))).toBe(true);
+  });
+});
+
 describe('GET /uploads/[...path]', () => {
   const call = async (segments: string[]) => {
     const { GET } = await import('@/app/uploads/[...path]/route');
@@ -169,6 +218,17 @@ describe('GET /uploads/[...path]', () => {
     fs.writeFileSync(path.join(uploadDir, 'page.html'), '<script>1</script>');
     expect((await call(['notes.txt'])).status).toBe(404);
     expect((await call(['page.html'])).status).toBe(404);
+  });
+
+  it('never serves the private folder, however it is written', async () => {
+    const { saveCrewFile } = await import('@/lib/server/uploads');
+    const photo = await saveCrewFile(file(PNG, 'me.png'), 'photo');
+    const [, crewDir, name] = photo.path.split('/');
+    for (const top of ['private', 'PRIVATE', 'Private']) {
+      const res = await call([top, crewDir, name]);
+      expect(res.status, top).toBe(404);
+      expect(res.headers.get('content-type')).not.toBe('image/png');
+    }
   });
 
   it('does not serve a directory', async () => {

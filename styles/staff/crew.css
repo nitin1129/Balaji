@@ -7,13 +7,36 @@
   white-space: nowrap;
 }
 
-/* narrow: name and status on top, role and licence under the name, then the phone and Edit */
+/* the Documents column: the paper that most needs attention */
+.cw-docs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--st-2);
+}
+
+.cw-docs__what {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  white-space: nowrap;
+}
+
+.cw-docs__none {
+  color: var(--st-ink-3);
+}
+
+/* narrow: name and status on top, role and licence under the name, then the papers, the phone and Edit */
 @container sf-list (max-width: 759.98px) {
   .sf-table.cw-table tr {
     grid-template-areas:
       'name name name status'
       '. role licence licence'
+      '. docs docs docs'
       '. phone phone edit';
+  }
+
+  .sf-table.cw-table .cw-c-docs {
+    grid-area: docs;
   }
 
   .sf-table.cw-table .cw-c-licence {
@@ -24,5 +47,385 @@
   .sf-table.cw-table td.cw-c-licence::before {
     content: 'Licence ';
     color: var(--st-ink-3);
+  }
+}
+
+/* ---------- a crew member's page: photo ---------- */
+
+.cw-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--st-surface-3);
+  color: var(--st-ink-2);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.cw-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+  border-radius: inherit;
+}
+
+.cw-avatar--md {
+  width: 56px;
+  height: 56px;
+  font-size: var(--st-text-lg);
+}
+
+.cw-avatar--lg {
+  width: 112px;
+  height: 112px;
+  border-radius: var(--st-r-lg);
+  font-size: var(--st-text-2xl);
+}
+
+.cw-photo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-4) var(--st-5);
+}
+
+.cw-photo__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2);
+}
+
+.cw-photo__actions .st-field__hint {
+  flex-basis: 100%;
+}
+
+.cw-pick {
+  cursor: pointer;
+}
+
+/* the real file input is hidden; its label is the button, and shows the input's focus */
+.sr-only:focus-visible + .cw-pick {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.cw-pick.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* date of birth and blood group side by side when there is room */
+.cp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--st-4);
+  max-width: 460px;
+}
+
+@container sf-form (max-width: 379.98px) {
+  .cp-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- documents: a checklist of papers ---------- */
+
+.cw-docs-panel {
+  container: cw-docs / inline-size;
+}
+
+.cw-docs-panel__lede {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.cw-docs-panel__lede .st-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.cw-docs-panel__foot {
+  padding: var(--st-4) var(--st-5);
+  border-top: 1px solid var(--st-line);
+}
+
+.cw-doc {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-4) var(--st-5);
+}
+
+.cw-doc + .cw-doc {
+  border-top: 1px solid var(--st-line);
+}
+
+/* a paper that needs action gets a quiet tint, the colour of its badge */
+.cw-doc.is-expired {
+  background: var(--st-danger-bg);
+}
+
+.cw-doc.is-soon {
+  background: var(--st-warning-bg);
+}
+
+.cw-doc--form,
+.cw-doc--form.is-expired,
+.cw-doc--form.is-soon {
+  background: var(--st-surface-2);
+}
+
+.cw-doc__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--st-2) var(--st-4);
+}
+
+.cw-doc__main {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cw-doc__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2);
+  font-size: var(--st-text-md);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.cw-doc__title:focus {
+  outline: none;
+}
+
+.cw-doc.is-missing .cw-doc__title {
+  color: var(--st-ink-2);
+  font-weight: 550;
+}
+
+.cw-doc__none {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.cw-doc__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--st-5);
+  font-size: var(--st-text-sm);
+}
+
+.cw-doc__facts > div {
+  display: flex;
+  gap: 6px;
+}
+
+.cw-doc__facts dt {
+  color: var(--st-ink-3);
+}
+
+.cw-doc__facts dd {
+  margin: 0;
+  color: var(--st-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cw-doc__facts dd.is-bad {
+  color: var(--st-danger);
+  font-weight: 600;
+}
+
+.cw-doc__facts dd.is-soon {
+  color: var(--st-warning);
+  font-weight: 600;
+}
+
+.cw-doc__notes {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.cw-doc__actions {
+  display: flex;
+  gap: var(--st-1);
+  margin-inline-end: calc(-1 * var(--st-2));
+}
+
+.cw-doc__confirm {
+  margin: 0;
+}
+
+.cw-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.cw-aadhaar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--st-2);
+}
+
+.cw-aadhaar__btn {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--st-text-sm);
+  cursor: pointer;
+}
+
+/* ---------- a document's copies ---------- */
+
+.cw-files {
+  display: grid;
+  gap: var(--st-2);
+}
+
+.cw-files__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-3);
+}
+
+.cw-file {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cw-file__open {
+  display: grid;
+  text-decoration: none;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-3);
+  transition-property: scale;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.cw-file__open:active {
+  scale: 0.96;
+}
+
+.cw-file__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+  border-radius: inherit;
+}
+
+.cw-file__pdf {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  border: 1px solid var(--st-line-strong);
+  border-radius: inherit;
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.cw-file__pdf .st-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.cw-file__confirm {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cw-file__x .st-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.cw-files__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-1) var(--st-3);
+}
+
+.cw-files__hint {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.cw-files__failed {
+  display: grid;
+  gap: var(--st-1);
+}
+
+/* ---------- add or change a document, in place ---------- */
+
+.cw-docform {
+  display: grid;
+  gap: var(--st-4);
+}
+
+.cw-docform__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-4);
+}
+
+@container cw-docs (min-width: 600px) {
+  .cw-docform__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cw-num-input {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.st-input.cw-fileinput {
+  padding: 7px var(--st-2);
+  font-size: var(--st-text-sm);
+}
+
+.cw-docform__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--st-2);
+}
+
+@container cw-docs (max-width: 419.98px) {
+  .cw-docform__actions {
+    flex-direction: column-reverse;
+  }
+
+  .cw-docform__actions .st-btn {
+    width: 100%;
   }
 }

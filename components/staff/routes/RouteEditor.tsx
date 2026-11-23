@@ -467,9 +467,11 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
       </datalist>
 
       <div className="sf-actions rt-actions">
-        <Button href="/admin/routes" variant="ghost">
-          {editing ? 'Back to routes' : 'Cancel'}
-        </Button>
+        {editing ? null : (
+          <Button href="/admin/routes" variant="ghost">
+            Cancel
+          </Button>
+        )}
         <Button type="submit" variant="primary" icon={editing ? CheckIcon : PlusIcon} loading={pending}>
           {pending ? (editing ? 'Saving' : 'Adding') : editing ? 'Save changes' : 'Add route'}
         </Button>

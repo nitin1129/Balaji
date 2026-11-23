@@ -29,6 +29,13 @@
       "when": 1795408438739,
       "tag": "0003_medical_husk",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1795426078509,
+      "tag": "0004_goofy_chronomancer",
+      "breakpoints": true
     }
   ]
 }

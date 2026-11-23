@@ -1,7 +1,8 @@
-import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { activityLog, buses, busPhotos, fares, routes, schedules, seatLegs, seats, stops, trips, users } from '@/lib/db/schema';
 import { parseActivityData } from '@/lib/server/activity';
+import { documentTitle, isDocumentType } from '@/lib/domain/documents';
 
 /* What the admin overview shows: real figures only, straight from the database. Every function
    takes the database last, defaulting to the app's own, so the tests can pass the test database. */
@@ -242,6 +243,11 @@ function joinedAs(role: unknown): string {
 /** "driver " or "cleaner " before a crew member's name, as in "disabled driver Ravi". */
 const crewWord = (role: unknown): string => (role === 'driver' || role === 'cleaner' ? `${role} ` : '');
 
+/** "the driving licence", "the Aadhaar": a crew document by its kind (its number is never logged). */
+function docWord(detail: Detail): string {
+  return isDocumentType(detail.type) ? `the ${documentTitle(detail.type).replace(/^(Driving|Police|Medical|Address|Other)/, (w) => w.toLowerCase())}` : 'a document';
+}
+
 /** One log entry as a sentence without its subject: "saved the seat layout of bus_101". */
 function sentence(action: string, entity: string, thing: string, detail: Detail, self: boolean): string {
   // whose: "Suresh’s" or, for a change someone made to their own account, "their own"
@@ -284,6 +290,24 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
       return `disabled ${crewWord(detail.role)}${thing}`;
     case 'enable_crew':
       return `enabled ${crewWord(detail.role)}${thing} again`;
+    case 'update_crew_profile':
+      return `updated ${crewWord(detail.role)}${thing}’s personal details`;
+    case 'set_crew_photo':
+      return `${detail.replaced ? 'changed' : 'added'} the photo of ${crewWord(detail.role)}${thing}`;
+    case 'remove_crew_photo':
+      return `removed the photo of ${crewWord(detail.role)}${thing}`;
+    case 'add_document':
+      return `added ${docWord(detail)} to ${crewWord(detail.role)}${thing}’s file`;
+    case 'update_document':
+      return `updated ${docWord(detail)} in ${crewWord(detail.role)}${thing}’s file`;
+    case 'delete_document':
+      return `deleted ${docWord(detail)} from ${crewWord(detail.role)}${thing}’s file`;
+    case 'add_document_file':
+      return `added a copy of ${docWord(detail)} to ${crewWord(detail.role)}${thing}’s file`;
+    case 'remove_document_file':
+      return `removed a copy of ${docWord(detail)} from ${crewWord(detail.role)}${thing}’s file`;
+    case 'view_document':
+      return `looked at ${docWord(detail)} in ${crewWord(detail.role)}${thing}’s file`;
     case 'create_route':
       return `added the route ${thing}`;
     case 'update_route': {
@@ -319,6 +343,8 @@ export async function recentActivity(limit: number, database: DbOrTx = appDb): P
     })
     .from(activityLog)
     .leftJoin(users, eq(users.id, activityLog.userId))
+    // looking at a crew document is kept in the log, but is not news on the overview
+    .where(ne(activityLog.action, 'view_document'))
     .orderBy(desc(activityLog.createdAt), desc(activityLog.id))
     .limit(limit);
 

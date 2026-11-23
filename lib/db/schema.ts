@@ -82,9 +82,59 @@ export const crew = mysqlTable(
     phone: varchar('phone', { length: 32 }).notNull(),
     licenceNo: varchar('licence_no', { length: 32 }), // drivers only, optional
     status: mysqlEnum('status', ['active', 'disabled']).notNull().default('active'),
+    // their file: all optional. The photo is under UPLOAD_DIR/private/crew/, served to admins only.
+    photoPath: varchar('photo_path', { length: 255 }),
+    dob: date('dob', { mode: 'string' }),
+    bloodGroup: varchar('blood_group', { length: 3 }), // A+ ... O-
+    joinedOn: date('joined_on', { mode: 'string' }),
+    address: varchar('address', { length: 500 }),
+    emergencyName: varchar('emergency_name', { length: 191 }),
+    emergencyPhone: varchar('emergency_phone', { length: 32 }), // as normalizePhone keeps it
+    licenceClass: varchar('licence_class', { length: 64 }), // drivers only, e.g. TRANSPORT
+    notes: varchar('notes', { length: 1000 }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('crew_role_phone_unique').on(t.role, t.phone)],
+);
+
+/**
+ * A crew member's paperwork: one row per document (a licence, an Aadhaar card...), with up to four
+ * files (front and back, or scanned pages). One of each type per person except `other`, which the
+ * admin names in `label`; that rule is kept in code. An Aadhaar number is kept as its 12 digits and
+ * only ever shown masked.
+ */
+export const crewDocuments = mysqlTable(
+  'crew_documents',
+  {
+    id: id(),
+    crewId: idRef('crew_id')
+      .notNull()
+      .references(() => crew.id, { onDelete: 'restrict' }),
+    type: mysqlEnum('type', ['licence', 'badge', 'aadhaar', 'police', 'medical', 'address', 'other']).notNull(),
+    label: varchar('label', { length: 64 }), // `other` only
+    number: varchar('number', { length: 64 }),
+    issuedOn: date('issued_on', { mode: 'string' }),
+    expiresOn: date('expires_on', { mode: 'string' }),
+    notes: varchar('notes', { length: 500 }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('crew_documents_crew_idx').on(t.crewId), index('crew_documents_expires_idx').on(t.expiresOn)],
+);
+
+/** The copies of a document: images or PDFs under UPLOAD_DIR/private/crew/, served to admins only. */
+export const crewDocumentFiles = mysqlTable(
+  'crew_document_files',
+  {
+    id: id(),
+    documentId: idRef('document_id')
+      .notNull()
+      .references(() => crewDocuments.id, { onDelete: 'restrict' }),
+    path: varchar('path', { length: 255 }).notNull(),
+    mime: varchar('mime', { length: 64 }).notNull(),
+    sort: int('sort').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index('crew_document_files_document_idx').on(t.documentId), uniqueIndex('crew_document_files_path_unique').on(t.path)],
 );
 
 export const busPhotos = mysqlTable('bus_photos', {

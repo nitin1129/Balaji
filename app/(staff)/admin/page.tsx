@@ -6,8 +6,12 @@ import DataTable from '@/components/staff/DataTable';
 import EmptyState from '@/components/staff/EmptyState';
 import PageHeader from '@/components/staff/PageHeader';
 import { navHref, type NavKey } from '@/components/staff/nav';
-import { ActivityIcon, BusIcon, CheckIcon, ImageIcon, ScheduleIcon } from '@/components/icons';
-import { formatIstDate, formatIstTime, formatTimeAgo, initials } from '@/lib/format';
+import ExpiryBadge from '@/components/staff/crew/ExpiryBadge';
+import { ActivityIcon, BusIcon, CheckIcon, CrewIcon, ImageIcon, ScheduleIcon } from '@/components/icons';
+import { documentTitle, formatDateKey } from '@/lib/domain/documents';
+import { formatIstDate, formatIstTime, formatTimeAgo, initials, istDateKey } from '@/lib/format';
+import { listCrew } from '@/lib/server/crew';
+import { documentsNeedingRenewal, type RenewalEntry } from '@/lib/server/crew-documents';
 import { requireRole } from '@/lib/server/guard';
 import {
   fleetList,
@@ -269,6 +273,46 @@ function Departures({ trips }: { trips: Departure[] }) {
   );
 }
 
+/* ---------- crew documents running out ---------- */
+
+function Renewals({ rows, hasCrew }: { rows: RenewalEntry[]; hasCrew: boolean }) {
+  const crewHref = navHref('admin', 'crew') ?? '/admin/crew';
+  return (
+    <section className="st-panel" aria-labelledby="ov-renew-title">
+      <div className="st-panel__head">
+        <h2 className="st-panel__title" id="ov-renew-title">
+          Documents need renewal
+        </h2>
+        {rows.length > 0 ? <p className="st-panel__meta">{plural(rows.length, 'document')}</p> : null}
+      </div>
+      {rows.length === 0 ? (
+        <EmptyState icon={CrewIcon} title={hasCrew ? 'All in date' : 'No crew yet'} compact>
+          {hasCrew
+            ? 'Licences, badges and other crew papers that expire within 30 days, or already have, show here.'
+            : 'Add drivers and cleaners with their papers, and any that are about to run out show here.'}
+        </EmptyState>
+      ) : (
+        <ul className="ov-renew">
+          {rows.map((r) => (
+            <li className="ov-renew__item" key={`${r.crewId}-${r.type}-${r.label ?? ''}-${r.expiresOn}`}>
+              <span className="ov-renew__who">
+                <a className="ov-renew__name" href={`${crewHref}/${r.crewId}`}>
+                  {r.name}
+                </a>
+                <span className="ov-renew__doc">{documentTitle(r.type, r.label)}</span>
+              </span>
+              <span className="ov-renew__when">
+                <ExpiryBadge status={{ status: r.status, days: r.days }} />
+                <span className="ov-renew__date">{formatDateKey(r.expiresOn)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /* ---------- recent activity ---------- */
 
 function Activity({ entries, now }: { entries: ActivityEntry[]; now: Date }) {
@@ -309,11 +353,13 @@ function Activity({ entries, now }: { entries: ActivityEntry[]; now: Date }) {
 export default async function AdminOverviewPage() {
   await requireRole('admin');
   const now = new Date();
-  const [overview, fleet, trips, activity] = await Promise.all([
+  const [overview, fleet, trips, activity, renewals, crewCount] = await Promise.all([
     getOverview(now),
     fleetList(),
     upcomingDepartures(now, 6),
     recentActivity(10),
+    documentsNeedingRenewal(istDateKey(now)),
+    listCrew({ status: 'active' }).then((c) => c.length),
   ]);
   const setupDone = Object.values(overview.setup).every(Boolean);
 
@@ -334,7 +380,10 @@ export default async function AdminOverviewPage() {
           <Fleet fleet={fleet} />
           <Departures trips={trips} />
         </div>
-        <Activity entries={activity} now={now} />
+        <div className="ov-grid__side">
+          <Renewals rows={renewals} hasCrew={crewCount > 0} />
+          <Activity entries={activity} now={now} />
+        </div>
       </div>
     </div>
   );

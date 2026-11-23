@@ -121,3 +121,19 @@ export function currentNav(section: StaffSection, pathname: string): { group: Na
   }
   return best;
 }
+
+/**
+ * Where the back arrow at the top of a page leads: from a page inside a section (Buses > bus_101,
+ * Staff > Add staff) to that section's list; from a section's list (or a page no section owns) to
+ * the area's home (Overview); and nowhere from the home itself.
+ */
+export function backLink(section: StaffSection, pathname: string): { href: string; label: string } | null {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  const home = NAV[section][0]?.items.find((i) => i.href);
+  if (!home?.href || path === home.href) return null;
+  const current = currentNav(section, path);
+  if (current && current.item.href !== home.href && path !== current.item.href) {
+    return { href: current.item.href!, label: current.item.label };
+  }
+  return { href: home.href, label: home.label };
+}

@@ -1,13 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Badge from '@/components/staff/Badge';
-import Button from '@/components/staff/Button';
 import PageHeader from '@/components/staff/PageHeader';
 import BusDetailsForm from '@/components/staff/buses/BusDetailsForm';
 import DeleteBus from '@/components/staff/buses/DeleteBus';
 import LayoutEditor from '@/components/staff/buses/LayoutEditor';
 import PhotoManager from '@/components/staff/buses/PhotoManager';
-import { ArrowLeftIcon } from '@/components/icons';
 import { currentUser, requireRole } from '@/lib/server/guard';
 import { getBus } from '@/lib/server/buses';
 
@@ -45,11 +43,6 @@ export default async function BusPage({ params }: Params) {
             {bus.isActive ? <Badge tone="success">In service</Badge> : <Badge tone="neutral">Out of service</Badge>}
             {facts ? <span className="bx-facts__more"> {facts}</span> : null}
           </span>
-        }
-        actions={
-          <Button href="/admin/buses" variant="ghost" icon={ArrowLeftIcon}>
-            All buses
-          </Button>
         }
       />
 

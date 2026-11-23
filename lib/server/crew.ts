@@ -46,6 +46,20 @@ export type CrewMember = {
   licenceNo: string | null;
   status: CrewStatus;
   createdAt: Date;
+} & CrewProfile;
+
+/** The rest of their file, all optional (lib/server/crew-documents.ts keeps it). Dates are "YYYY-MM-DD". */
+export type CrewProfile = {
+  /** Relative to UPLOAD_DIR, under private/crew/: shown through /admin/files only. */
+  photoPath: string | null;
+  dob: string | null;
+  bloodGroup: string | null;
+  joinedOn: string | null;
+  address: string | null;
+  emergencyName: string | null;
+  emergencyPhone: string | null;
+  licenceClass: string | null;
+  notes: string | null;
 };
 
 const NO_CREW = 'No crew member with that id';
@@ -58,6 +72,15 @@ const columns = {
   licenceNo: crew.licenceNo,
   status: crew.status,
   createdAt: crew.createdAt,
+  photoPath: crew.photoPath,
+  dob: crew.dob,
+  bloodGroup: crew.bloodGroup,
+  joinedOn: crew.joinedOn,
+  address: crew.address,
+  emergencyName: crew.emergencyName,
+  emergencyPhone: crew.emergencyPhone,
+  licenceClass: crew.licenceClass,
+  notes: crew.notes,
 };
 
 /* ---------- reading ---------- */

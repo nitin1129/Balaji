@@ -7,8 +7,11 @@ import EmptyState from '@/components/staff/EmptyState';
 import PageHeader from '@/components/staff/PageHeader';
 import StaffSearch from '@/components/staff/StaffSearch';
 import { CrewIcon, PlusIcon, SearchIcon } from '@/components/icons';
-import { formatPhone, initials } from '@/lib/format';
-import { crewRoleTitle, isCrewRole, listCrew, type CrewMember, type CrewRole } from '@/lib/server/crew';
+import ExpiryBadge from '@/components/staff/crew/ExpiryBadge';
+import { documentTitle } from '@/lib/domain/documents';
+import { formatPhone, initials, istDateKey } from '@/lib/format';
+import { crewRoleTitle, isCrewRole, type CrewRole } from '@/lib/server/crew';
+import { listCrewWithDocuments, type CrewListEntry } from '@/lib/server/crew-documents';
 import { requireRole } from '@/lib/server/guard';
 
 export const metadata: Metadata = { title: 'Crew · Bus Radio admin' };
@@ -47,6 +50,23 @@ const href = (f: { role?: string; disabled?: boolean; q?: string }) => {
 
 const none = (text: string) => <span className="sf-none">{text}</span>;
 
+/** The Documents column: the paper that most needs attention, or how the file stands. */
+function Papers({ c }: { c: CrewListEntry }) {
+  const w = c.worst;
+  if (w.status === 'expired' || w.status === 'soon') {
+    return (
+      <span className="cw-docs">
+        <ExpiryBadge status={w} />
+        <span className="cw-docs__what">{w.type ? documentTitle(w.type, w.label) : ''}</span>
+      </span>
+    );
+  }
+  if (c.noLicence) return <Badge tone="warning">No licence copy</Badge>;
+  if (c.documents === 0) return <span className="cw-docs__none">None yet</span>;
+  if (w.status === 'ok') return <Badge tone="success">In date</Badge>;
+  return <span className="cw-docs__none">{c.documents === 1 ? '1 on file' : `${c.documents} on file`}</span>;
+}
+
 export default async function CrewPage({
   searchParams,
 }: {
@@ -58,9 +78,10 @@ export default async function CrewPage({
   const disabled = !role && sp.status === 'disabled';
   const q = (typeof sp.q === 'string' ? sp.q : '').trim().slice(0, 100);
 
+  const today = istDateKey(new Date());
   const [everyone, rows] = await Promise.all([
-    listCrew({}),
-    role || disabled || q ? listCrew({ role, q, status: disabled ? 'disabled' : undefined }) : null,
+    listCrewWithDocuments({}, today),
+    role || disabled || q ? listCrewWithDocuments({ role, q, status: disabled ? 'disabled' : undefined }, today) : null,
   ]);
   const shown = rows ?? everyone;
   const count = (f: Filter) =>
@@ -134,7 +155,7 @@ export default async function CrewPage({
         <p className="sr-only" role="status">
           {`${shown.length} ${shown.length === 1 ? 'person' : 'people'} shown`}
         </p>
-        <DataTable<CrewMember>
+        <DataTable<CrewListEntry>
           caption="Drivers and cleaners"
           className="sf-table cw-table"
           rows={shown}
@@ -166,6 +187,7 @@ export default async function CrewPage({
               cell: (c) =>
                 c.role !== 'driver' ? none('') : c.licenceNo ? <span className="cw-licence">{c.licenceNo}</span> : none('Not added'),
             },
+            { key: 'docs', header: 'Documents', className: 'cw-c-docs', cell: (c) => <Papers c={c} /> },
             {
               key: 'status',
               header: 'Status',

@@ -394,6 +394,45 @@ a.st-nav__item:focus-visible {
   max-width: 70ch;
 }
 
+.st-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  /* the arrow lines up with the title's left edge; the padding is the target, not the look */
+  margin: calc(-1 * var(--st-2)) 0 var(--st-1) calc(-1 * var(--st-2));
+  padding: 0 var(--st-3) 0 var(--st-2);
+  border-radius: var(--st-r-md);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+  font-weight: 550;
+  text-decoration: none;
+  transition-property: background-color, color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.st-back .st-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.st-back:hover {
+  background: var(--st-surface-3);
+  color: var(--st-ink);
+}
+
+.st-page-head__id {
+  display: flex;
+  align-items: center;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+.st-page-head__name {
+  min-width: 0;
+}
+
 .st-page-head__title {
   font-size: var(--st-text-2xl);
   font-weight: 650;

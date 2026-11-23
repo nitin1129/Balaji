@@ -272,3 +272,10 @@ export const LockIcon: Icon = (p) => (
     <path d="M6.75 8.75V6.5a3.25 3.25 0 0 1 6.5 0v2.25" />
   </Svg>
 );
+
+export const FileIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M11.25 2.75H6a1.75 1.75 0 0 0-1.75 1.75v11A1.75 1.75 0 0 0 6 17.25h8a1.75 1.75 0 0 0 1.75-1.75V7.25Z" />
+    <path d="M11.25 2.75v4.5h4.5M7.5 11h5M7.5 14h3.5" />
+  </Svg>
+);
