@@ -76,7 +76,7 @@ export default function CrewForm({
 }) {
   const router = useRouter();
   const editing = existing !== undefined;
-  const [initial] = useState<Values>(() => ({
+  const [initial, setInitial] = useState<Values>(() => ({
     role: existing?.role ?? defaultRole,
     name: existing?.name ?? '',
     phone: existing ? formatPhone(existing.phone) : '',
@@ -126,6 +126,19 @@ export default function CrewForm({
       return;
     }
     if (existing) {
+      // what was saved is the new starting point, tidied as the server stores it
+      const stored = normalizePhone(phone);
+      const next: Values = {
+        role,
+        name: name.trim().replace(/\s+/g, ' '),
+        phone: stored ? formatPhone(stored) : phone.trim(),
+        licenceNo: role === 'driver' ? licenceNo.trim().replace(/\s+/g, ' ').toUpperCase() : '',
+      };
+      setInitial(next);
+      setName(next.name);
+      setPhone(next.phone);
+      setLicenceNo(next.licenceNo);
+      setPhoneLeft(false);
       setPending(false);
       markSaved();
       toast('Changes saved');

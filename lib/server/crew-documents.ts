@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { and, asc, eq, inArray, isNotNull, lte, sql } from 'drizzle-orm';
 import { db as appDb, type Db, type DbOrTx } from '@/lib/db/client';
 import { crew, crewDocumentFiles, crewDocuments } from '@/lib/db/schema';
@@ -640,12 +641,41 @@ export function isThumbRequest(url: string): boolean {
   }
 }
 
+/** How wide a thumbnail is: twice the 72px it is shown at, for sharp screens. */
+export const THUMB_WIDTH = 160;
+
+/** The placeholder thumbnail of a PDF copy: a page with "PDF" on it, in the staff colours. Nothing is rendered from the PDF. */
+const PDF_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="${THUMB_WIDTH}" height="${THUMB_WIDTH}" viewBox="0 0 160 160">
+<rect width="160" height="160" fill="#f3efe8"/>
+<path d="M52 28h40l24 24v80a6 6 0 0 1-6 6H52a6 6 0 0 1-6-6V34a6 6 0 0 1 6-6z" fill="#fdfbf7" stroke="#b9ab98" stroke-width="3"/>
+<path d="M92 28v24h24" fill="none" stroke="#b9ab98" stroke-width="3"/>
+<text x="81" y="104" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#6b5a4c">PDF</text>
+</svg>`;
+
+/**
+ * The small picture of a copy for the crew page: a WebP at most THUMB_WIDTH wide made from the
+ * private original (turned upright from its camera data), or the PDF placeholder. Never the
+ * original's bytes. Null when the image can't be read.
+ */
+async function thumbnailOf(body: Buffer, type: string): Promise<Buffer | null> {
+  try {
+    if (type === MIME.pdf) return await sharp(Buffer.from(PDF_THUMB_SVG)).webp({ quality: 80 }).toBuffer();
+    return await sharp(body, { limitInputPixels: 80_000_000 })
+      .rotate()
+      .resize({ width: THUMB_WIDTH, height: THUMB_WIDTH * 2, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 72 })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The body of /admin/files/<path>, once requireRole('admin') has passed: a crew photo or document
  * file, and only one the database knows about, under private/. Never cached anywhere (`private,
- * no-store`), sniffing off, shown inline. Opening a document's file logs `view_document`; the small
- * image thumbnails on the crew page (`thumb`) are not looks, so they are not logged (a PDF has no
- * thumbnail, so it is logged however it is asked for).
+ * no-store`), sniffing off, shown inline. Opening a document's file logs `view_document`. A
+ * thumbnail (`thumb`, the small copies on the crew page) is a downscaled WebP made here, or a
+ * placeholder for a PDF, never the original; it is not a look, so it is not logged.
  */
 export async function serveCrewFile(
   segments: string[],
@@ -669,8 +699,21 @@ export async function serveCrewFile(
   } catch {
     return notFound();
   }
-  const thumbnail = options.thumb === true && type !== MIME.pdf;
-  if (record.kind === 'document' && !thumbnail) {
+  if (options.thumb === true) {
+    const small = await thumbnailOf(body, type);
+    if (!small) return notFound();
+    return new Response(new Uint8Array(small), {
+      headers: {
+        'Content-Type': 'image/webp',
+        'Content-Length': String(small.length),
+        'Content-Disposition': 'inline; filename="thumbnail.webp"',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
+  }
+  if (record.kind === 'document') {
     await logActivity(actorId, 'view_document', 'crew', record.crewId, {
       name: record.name,
       role: record.role,

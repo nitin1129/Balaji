@@ -14,6 +14,14 @@ describe('parseFaresInput', () => {
     expect(tooMany).toEqual({ ok: false, errors: { form: expect.stringMatching(/too many fares/i) } });
   });
 
+  it('more stop ids than a route can have is refused, not cut short', () => {
+    expect(parseFaresInput({ rows: [], stopIds: Array.from({ length: 40 }, (_, i) => i + 1) }).ok).toBe(true);
+    expect(parseFaresInput({ rows: [], stopIds: Array.from({ length: 41 }, (_, i) => i + 1) })).toEqual({
+      ok: false,
+      errors: { form: expect.stringMatching(/reload/i) },
+    });
+  });
+
   it('a route of 40 stops in every class fits', () => {
     expect(MAX_FARE_ROWS).toBe(((40 * 39) / 2) * 3);
   });

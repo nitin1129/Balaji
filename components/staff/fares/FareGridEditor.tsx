@@ -171,7 +171,8 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
   }
 
   async function save() {
-    if (pending) return;
+    // nothing changed: nothing is sent, so nothing is rewritten or logged
+    if (pending || !dirty) return;
     const local: Record<string, string> = {};
     for (const k of Object.keys(grid.cells)) {
       const problem = problemOf(values[k] ?? '');
@@ -394,7 +395,7 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
 function FareSummary({ from, to, classes, set, cells }: { from: string | null; to: string | null; classes: { label: string; text: string }[]; set: number; cells: number }) {
   if (!from || !to) return null;
   return (
-    <div className="fr-sum" aria-live="polite">
+    <div className="fr-sum">
       <p className="fr-sum__ends">
         {from}
         <span aria-hidden="true"> → </span>
@@ -417,6 +418,7 @@ function FareSummary({ from, to, classes, set, cells }: { from: string | null; t
           <dd>{`${set} of ${cells}`}</dd>
         </div>
       </dl>
+      <p className="sr-only" aria-live="polite">{`${set} of ${cells} fares filled`}</p>
     </div>
   );
 }

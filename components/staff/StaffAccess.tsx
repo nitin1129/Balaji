@@ -9,6 +9,7 @@ import Button from './Button';
 import PasswordField, { CopyButton } from './PasswordField';
 import { callAction } from './StaffForm';
 import { toast } from './Toast';
+import { useFormGuard } from './formGuard';
 
 /* The two account panels under a staff member's details: set a new password, and disable or
    enable the account. Disabling asks once, in place, and says what happens. */
@@ -28,6 +29,9 @@ export function PasswordPanel({ member, isSelf = false }: { member: Member; isSe
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  // a typed new password not yet set is an unsaved change like any other
+  useFormGuard({ dirty: done === null && password !== '', root: formRef });
 
   useEffect(() => {
     if (done) doneRef.current?.focus();
@@ -86,7 +90,7 @@ export function PasswordPanel({ member, isSelf = false }: { member: Member; isSe
             </div>
           </div>
         ) : (
-          <form onSubmit={save} noValidate className="sf-inline-form">
+          <form ref={formRef} onSubmit={save} noValidate className="sf-inline-form">
             <PasswordField
               id="sf-newpass"
               label="New password"

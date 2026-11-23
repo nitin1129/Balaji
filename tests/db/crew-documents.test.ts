@@ -29,6 +29,7 @@ import {
 } from '@/lib/server/crew-documents';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
 import { drizzle } from 'drizzle-orm/mysql2';
+import sharp from 'sharp';
 import { createPool } from 'mysql2/promise';
 import * as schema from '@/lib/db/schema';
 
@@ -351,26 +352,57 @@ describe('private files', () => {
     expect((await serveCrewFile(['bus-photos', 'a.png'], owner, db)).status).toBe(404);
   });
 
-  it('a thumbnail on the crew page is served the same way but not logged as a view; a PDF always is', async () => {
+  it('a thumbnail is a small WebP made from the original, never the original bytes, and is not logged', async () => {
     const owner = await addAdmin();
     const id = await addDriver(owner);
     const doc = await addCrewDocument(id, { type: 'licence' }, owner, db);
-    const image = await addCrewDocumentFile(doc, file(PNG, 'l.png'), owner, db);
-    const pdf = await addCrewDocumentFile(doc, file(PDF, 'l.pdf'), owner, db);
+    // a full-size photo of a licence: 1600 x 1000
+    const big = await sharp({ create: { width: 1600, height: 1000, channels: 3, background: '#c8b49a' } }).jpeg({ quality: 92 }).toBuffer();
+    const image = await addCrewDocumentFile(doc, file(big, 'l.jpg'), owner, db);
     const views = async () => (await db.select().from(activityLog).where(eq(activityLog.action, 'view_document'))).length;
 
     const thumb = await serveCrewFile(image.path.split('/'), owner, db, { thumb: true });
     expect(thumb.status).toBe(200);
+    expect(thumb.headers.get('content-type')).toBe('image/webp');
     expect(thumb.headers.get('cache-control')).toBe('private, no-store');
+    expect(thumb.headers.get('x-content-type-options')).toBe('nosniff');
+    const bytes = Buffer.from(await thumb.arrayBuffer());
+    expect(bytes.equals(big)).toBe(false);
+    const meta = await sharp(bytes).metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.width).toBeLessThanOrEqual(160);
+    expect(bytes.length).toBeLessThan(20_000);
     expect(await views()).toBe(0);
 
-    // opening it full size (the new-tab link) is logged
-    expect((await serveCrewFile(image.path.split('/'), owner, db)).status).toBe(200);
+    // opening it full size (the new-tab link) gives the original and is logged
+    const full = await serveCrewFile(image.path.split('/'), owner, db);
+    expect(Buffer.from(await full.arrayBuffer()).equals(big)).toBe(true);
     expect(await views()).toBe(1);
+  });
 
-    // a PDF has no thumbnail: asking for one still logs the look
-    expect((await serveCrewFile(pdf.path.split('/'), owner, db, { thumb: true })).status).toBe(200);
-    expect(await views()).toBe(2);
+  it('a PDF thumbnail is a placeholder image, never the PDF, and is not logged; the PDF itself is', async () => {
+    const owner = await addAdmin();
+    const id = await addDriver(owner);
+    const doc = await addCrewDocument(id, { type: 'licence' }, owner, db);
+    const pdf = await addCrewDocumentFile(doc, file(PDF, 'l.pdf'), owner, db);
+    const views = async () => (await db.select().from(activityLog).where(eq(activityLog.action, 'view_document'))).length;
+
+    const thumb = await serveCrewFile(pdf.path.split('/'), owner, db, { thumb: true });
+    expect(thumb.status).toBe(200);
+    expect(thumb.headers.get('content-type')).toBe('image/webp');
+    expect(thumb.headers.get('cache-control')).toBe('private, no-store');
+    const bytes = Buffer.from(await thumb.arrayBuffer());
+    expect(bytes.includes(Buffer.from('%PDF'))).toBe(false);
+    expect((await sharp(bytes).metadata()).width).toBeLessThanOrEqual(160);
+    expect(await views()).toBe(0);
+
+    expect((await serveCrewFile(pdf.path.split('/'), owner, db)).headers.get('content-type')).toBe('application/pdf');
+    expect(await views()).toBe(1);
+  });
+
+  it('a thumbnail of a file not on record is still refused', async () => {
+    const owner = await addAdmin();
+    expect((await serveCrewFile(['private', 'crew', 'stray.png'], owner, db, { thumb: true })).status).toBe(404);
   });
 
   it('only ?thumb=1 asks for a thumbnail', () => {

@@ -381,7 +381,7 @@
 }
 
 .rt-line__city.is-blank {
-  color: var(--st-ink-4);
+  color: var(--st-ink-3);
   font-weight: 500;
 }
 

@@ -785,21 +785,36 @@
   }
 }
 
+/* phones: one row. The state keeps its dot or tick and says its words to screen readers only;
+   the buttons share the rest of the row */
 @container fp-form (max-width: 419.98px) {
   .fp-bar {
+    flex-wrap: nowrap;
     padding-inline-start: var(--st-4);
   }
 
   .fp-bar__state {
-    flex-basis: 100%;
+    flex: none;
+  }
+
+  .fp-bar__words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .fp-bar__actions {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
   }
 
   .fp-bar__actions .st-btn {
     flex: 1 1 auto;
+    min-width: 0;
   }
 }
 
@@ -928,7 +943,7 @@
 }
 
 .pv-id__name.is-blank {
-  color: var(--st-ink-4);
+  color: var(--st-ink-3);
   font-weight: 550;
 }
 
@@ -968,7 +983,7 @@
 }
 
 .pv-rows dd.is-blank {
-  color: var(--st-ink-4);
+  color: var(--st-ink-3);
 }
 
 /* small status pills: a dot and a word, never colour alone */
@@ -1206,11 +1221,11 @@
 }
 
 .pf-nav a:hover,
-.pf-nav a[aria-current='true'] {
+.pf-nav a[aria-current='location'] {
   color: var(--st-ink);
 }
 
-.pf-nav a[aria-current='true']::after {
+.pf-nav a[aria-current='location']::after {
   opacity: 1;
   scale: 1 1;
 }
@@ -1282,13 +1297,9 @@
   outline-offset: -1px;
 }
 
-/* phones: the bar keeps to one row. Its idle words go; an edit form with nothing to save shows no
-   bar at all (its Save would only be greyed out), and it comes back with the first change */
+/* phones: an edit form with nothing to save shows no bar at all (its Save would only be greyed
+   out); it comes back with the first change */
 @container fp-form (max-width: 419.98px) {
-  .fp-bar[data-state='idle'] .fp-bar__state {
-    display: none;
-  }
-
   .fp-bar[data-float='dirty'][data-state='idle'] {
     display: none;
   }
@@ -1299,4 +1310,19 @@
   .pf-head ~ .fp .fp__aside {
     display: none;
   }
+}
+
+/* a field that takes focus is never hidden: under the top bar (and a view page's section links)
+   or behind a form's action bar at the foot of the screen (WCAG 2.4.11) */
+html:has(.st-top) {
+  scroll-padding-block-start: calc(var(--st-top-h) + var(--st-3));
+}
+
+html:has(.pf-nav) {
+  scroll-padding-block-start: calc(var(--st-top-h) + 56px);
+}
+
+html:has(.fp-bar),
+html:has(.bp-savebar) {
+  scroll-padding-block-end: 104px;
 }

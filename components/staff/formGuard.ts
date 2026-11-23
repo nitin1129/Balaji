@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from 'react';
      an in-app link (the sidebar, the back arrow, the breadcrumbs, the tabs, Cancel) asks first, and
      closing or reloading the tab gets the browser's own warning. Code that moves on its own (the
      fares route picker) asks through confirmLeave().
-   - Ctrl+S (Cmd+S on a Mac) saves the form the cursor is in, or the only form with changes.
+   - Ctrl+S (Cmd+S on a Mac) saves the form the cursor is in when it has changes, or the only form
+     with changes; with nothing to save the key is left to the browser.
    - "Saved" stays on a form for a moment after it saves, even when the page reloads its data and
      the form starts afresh. */
 
@@ -70,17 +71,22 @@ function onBeforeUnload(event: BeforeUnloadEvent) {
 }
 
 function onKeyDown(event: KeyboardEvent) {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's') return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
+  if (event.isComposing) return;
   const active = document.activeElement;
   const here = [...entries].find((e) => {
     const root = e.root();
     return root !== null && active !== null && root.contains(active);
   });
   const dirty = [...entries].filter((e) => e.dirty);
-  const target = here ?? (dirty.length === 1 ? dirty[0] : undefined);
-  // never the browser's "save page as" while a staff form is open
+  // the form the cursor is in, if it has changes; else the only form with changes
+  const target = here ? (here.dirty ? here : undefined) : dirty.length === 1 ? dirty[0] : undefined;
+  // nothing to save: the key is the browser's again
+  if (!target) return;
   event.preventDefault();
-  target?.submit();
+  // holding the keys down saves once
+  if (event.repeat) return;
+  target.submit();
 }
 
 function listen(on: boolean) {

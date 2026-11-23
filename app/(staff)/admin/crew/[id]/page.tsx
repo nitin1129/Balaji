@@ -76,8 +76,9 @@ export default async function CrewMemberPage({ params }: { params: Promise<{ id:
         }
       />
       <SectionNav items={NAV} />
+      {/* keyed by the person only, not their values: saving one form must not rebuild the others and lose what is typed there */}
       <CrewForm
-        key={`${member.id}-${member.name}-${member.phone}-${member.licenceNo}`}
+        key={member.id}
         existing={{ id: member.id, role: member.role, name: member.name, phone: member.phone, licenceNo: member.licenceNo }}
         file={{
           photoPath: member.photoPath,
@@ -89,7 +90,7 @@ export default async function CrewMemberPage({ params }: { params: Promise<{ id:
           <>
             <CrewDocuments crewId={member.id} role={member.role} name={member.name} documents={documents} today={today} />
             <CrewProfileForm
-              key={`p-${[member.dob, member.bloodGroup, member.joinedOn, member.address, member.emergencyName, member.emergencyPhone, member.licenceClass, member.notes].join('|')}`}
+              key={member.id}
               crewId={member.id}
               role={member.role}
               profile={member}

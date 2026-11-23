@@ -31,7 +31,10 @@ export function parseFaresInput(input: unknown): ParsedFares {
     const r = fields(item);
     return { fromSeq: num(r.fromSeq), toSeq: num(r.toSeq), seatClass: r.seatClass as FareRow['seatClass'], amountPaise: num(r.amountPaise) };
   });
-  const stopIds = Array.isArray(f.stopIds) ? f.stopIds.slice(0, 200).map(num) : undefined;
+  if (Array.isArray(f.stopIds) && f.stopIds.length > MAX_STOPS) {
+    return { ok: false, errors: { form: 'Not saved: the route’s stops have changed. Reload the page and try again.' } };
+  }
+  const stopIds = Array.isArray(f.stopIds) ? f.stopIds.map(num) : undefined;
   return { ok: true, rows, stopIds };
 }
 

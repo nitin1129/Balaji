@@ -34,7 +34,7 @@ export default function SectionNav({ items, label = 'On this page' }: { items: {
       <ul>
         {items.map((i) => (
           <li key={i.id}>
-            <a href={`#${i.id}`} aria-current={current === i.id ? 'true' : undefined} onClick={() => {
+            <a href={`#${i.id}`} aria-current={current === i.id ? 'location' : undefined} onClick={() => {
                 heldUntil.current = Date.now() + 1200;
                 setCurrent(i.id);
               }}>

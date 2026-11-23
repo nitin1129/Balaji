@@ -30,20 +30,20 @@ export default function FormBar({
         {state === 'saving' ? (
           <>
             <span className="st-btn__spinner" aria-hidden="true" />
-            Saving
+            <span className="fp-bar__words">Saving</span>
           </>
         ) : state === 'saved' ? (
           <>
             <CheckIcon />
-            Saved
+            <span className="fp-bar__words">Saved</span>
           </>
         ) : state === 'dirty' ? (
           <>
             <span className="fp-bar__dot" aria-hidden="true" />
-            Unsaved changes
+            <span className="fp-bar__words">Unsaved changes</span>
           </>
         ) : (
-          idle
+          <span className="fp-bar__words">{idle}</span>
         )}
       </p>
       {keys && state === 'dirty' ? (

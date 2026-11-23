@@ -72,6 +72,20 @@ type Created = { name: string; phone: string; email: string; password: string };
 type Values = { role: StaffRole; name: string; phone: string; email: string; busId: string; canEditUpi: boolean; password: string };
 type Checked = 'name' | 'phone' | 'email';
 
+/** The values as the server keeps them: one-space names, a phone as 98400 12345, a lower-case email. */
+function tidied(v: Values): Values {
+  const stored = normalizePhone(v.phone);
+  return {
+    ...v,
+    name: v.name.trim().replace(/\s+/g, ' '),
+    phone: v.phone.trim() ? (stored ? formatPhone(stored) : v.phone.trim()) : '',
+    email: v.email.trim().toLowerCase(),
+    busId: v.role === 'conductor' ? v.busId : '',
+    canEditUpi: v.role === 'team' && v.canEditUpi,
+    password: '',
+  };
+}
+
 /** A problem the browser can see as soon as a field is left; the server checks everything again. */
 function blurProblem(key: Checked, v: Values): string | undefined {
   if (key === 'phone') return v.phone.trim() && !normalizePhone(v.phone) ? BAD_PHONE : undefined;
@@ -94,7 +108,7 @@ export default function StaffForm({
 }) {
   const router = useRouter();
   const editing = existing !== undefined;
-  const [initial] = useState<Values>(() => ({
+  const [initial, setInitial] = useState<Values>(() => ({
     role: existing?.role ?? defaultRole,
     name: existing?.name ?? '',
     phone: existing?.phone ? formatPhone(existing.phone) : '',
@@ -162,6 +176,15 @@ export default function StaffForm({
       return;
     }
     if (existing) {
+      // what was saved is the new starting point, tidied as the server stores it, so nothing reads as unsaved
+      const next = tidied(values);
+      setInitial(next);
+      setName(next.name);
+      setPhone(next.phone);
+      setEmail(next.email);
+      setBusId(next.busId);
+      setCanEditUpi(next.canEditUpi);
+      setLeft(new Set());
       markSaved();
       toast('Changes saved');
       router.refresh();

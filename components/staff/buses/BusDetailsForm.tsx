@@ -39,13 +39,22 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
   const summaryRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [saved, markSaved] = useSavedFlash(`bus-details-${bus.id}`);
+  // what the form is compared with: the bus as loaded, then what was last saved
+  const [base, setBase] = useState(() => ({
+    name: bus.name,
+    registration: bus.registration ?? '',
+    makeModel: bus.makeModel ?? '',
+    isAc: bus.isAc,
+    isActive: bus.isActive,
+    amenities: bus.amenities,
+  }));
   const dirty =
-    name !== bus.name ||
-    registration !== (bus.registration ?? '') ||
-    makeModel !== (bus.makeModel ?? '') ||
-    isAc !== bus.isAc ||
-    isActive !== bus.isActive ||
-    [...amenities].sort().join('|') !== [...bus.amenities].sort().join('|');
+    name !== base.name ||
+    registration !== base.registration ||
+    makeModel !== base.makeModel ||
+    isAc !== base.isAc ||
+    isActive !== base.isActive ||
+    [...amenities].sort().join('|') !== [...base.amenities].sort().join('|');
   useFormGuard({ dirty, root: formRef });
 
   const clear = (key: keyof BusErrors) => setErrors((e) => (e[key] || e.form ? { ...e, [key]: undefined, form: undefined } : e));
@@ -75,6 +84,7 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
+    setBase({ name, registration, makeModel, isAc, isActive, amenities });
     markSaved();
     toast('Details saved');
     router.refresh();
@@ -219,12 +229,12 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
             <Button
               variant="ghost"
               onClick={() => {
-                setName(bus.name);
-                setRegistration(bus.registration ?? '');
-                setMakeModel(bus.makeModel ?? '');
-                setIsAc(bus.isAc);
-                setAmenities(bus.amenities);
-                setIsActive(bus.isActive);
+                setName(base.name);
+                setRegistration(base.registration);
+                setMakeModel(base.makeModel);
+                setIsAc(base.isAc);
+                setAmenities(base.amenities);
+                setIsActive(base.isActive);
                 setErrors({});
               }}
             >

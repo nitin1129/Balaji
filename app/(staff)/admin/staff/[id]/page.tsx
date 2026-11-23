@@ -61,8 +61,9 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
         }
       />
       <SectionNav items={NAV} />
+      {/* keyed by the person only, not their values: a save must not rebuild the panels under it and lose what is typed there */}
       <StaffForm
-        key={`${member.id}-${member.name}-${member.phone}-${member.email}-${member.busId}-${member.canEditUpi}`}
+        key={member.id}
         buses={buses}
         existing={{
           id: member.id,

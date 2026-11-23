@@ -44,7 +44,7 @@ type Values = {
 
 export default function CrewProfileForm({ crewId, role, profile, today }: { crewId: number; role: CrewRole; profile: CrewProfile; today: string }) {
   const router = useRouter();
-  const [initial] = useState<Values>(() => ({
+  const [initial, setInitial] = useState<Values>(() => ({
     dob: profile.dob ?? '',
     bloodGroup: profile.bloodGroup ?? '',
     joinedOn: profile.joinedOn ?? '',
@@ -83,6 +83,25 @@ export default function CrewProfileForm({ crewId, role, profile, today }: { crew
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
+    // what was saved is the new starting point, tidied as the server stores it
+    const line = (t: string) => t.trim().replace(/\s+/g, ' ');
+    const stored = normalizePhone(v.emergencyPhone);
+    const next: Values = {
+      dob: v.dob,
+      bloodGroup: v.bloodGroup.replace(/\s+/g, '').toUpperCase(),
+      joinedOn: v.joinedOn,
+      address: v.address
+        .split(/\r?\n/)
+        .map(line)
+        .filter(Boolean)
+        .join('\n'),
+      emergencyName: line(v.emergencyName),
+      emergencyPhone: v.emergencyPhone.trim() ? (stored ? formatPhone(stored) : v.emergencyPhone.trim()) : '',
+      licenceClass: role === 'driver' ? line(v.licenceClass).toUpperCase() : '',
+      notes: v.notes.trim(),
+    };
+    setInitial(next);
+    setV(next);
     markSaved();
     toast('Personal details saved');
     router.refresh();
