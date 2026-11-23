@@ -1,10 +1,6 @@
 /* Buses (/admin/buses, /new, /[id]): the fleet table, the guided Add-a-bus form and the bus page.
    The seat map itself is in seatmap.css. */
 
-.bx-page--form > * {
-  max-width: 1040px;
-}
-
 .bx-muted {
   color: var(--st-ink-3);
 }
@@ -241,13 +237,6 @@
 }
 
 /* ---------- Add a bus ---------- */
-
-.bx-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--st-5) var(--st-4);
-  max-width: 460px;
-}
 
 .bx-ac,
 .bx-types-field {
@@ -537,9 +526,6 @@
 }
 
 /* the preview runs the whole width of the form, under its heading */
-.bx-preview.sf-section {
-  grid-template-columns: minmax(0, 1fr);
-}
 
 .bx-summary {
   color: var(--st-ink);
@@ -547,30 +533,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.bx-next {
-  padding: var(--st-5) var(--st-6);
-  border-top: 1px solid var(--st-line);
-  color: var(--st-ink-3);
-  font-size: var(--st-text-sm);
-}
-
 /* ---------- the bus page ---------- */
-
-.bx-facts {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--st-2) var(--st-3);
-}
-
-.bx-facts__name {
-  color: var(--st-ink);
-  font-weight: 550;
-}
-
-.bx-facts__more {
-  color: var(--st-ink-2);
-}
 
 /* two columns when there is room: the layout editor, and beside it the seat inspector, the details,
    the photos and the danger zone. One column below that, the inspector following the map. */
@@ -893,7 +856,36 @@
 
 .bp-form__actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--st-2);
+}
+
+.bp-form__state {
+  margin-inline-end: auto;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.bp-form__actions[data-dirty] .bp-form__state {
+  color: var(--st-ink);
+  font-weight: 550;
+}
+
+/* the layout's save bar stays at the foot of the screen while there is something to save */
+.bp-savebar[data-dirty] {
+  position: sticky;
+  inset-block-end: max(var(--st-3), env(safe-area-inset-bottom));
+  z-index: 3;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-pop);
+}
+
+.st-panel[id] {
+  scroll-margin-top: calc(var(--st-top-h) + 64px);
 }
 
 /* ---------- photos ---------- */
@@ -1171,4 +1163,74 @@
   margin: var(--st-1) 0 0;
   padding-inline-start: 1.1em;
   overflow-wrap: anywhere;
+}
+
+/* ---------- Add a bus: the bus card and the seat map beside the form ---------- */
+
+.bx-card__cover {
+  overflow: hidden;
+  aspect-ratio: 12 / 5;
+  margin: calc(-1 * var(--st-5)) calc(-1 * var(--st-5)) var(--st-4);
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+}
+
+.bx-card__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bx-card__cover:has(.bx-card__nocover) {
+  aspect-ratio: 4 / 1;
+}
+
+.bx-card__nocover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--st-2);
+  height: 100%;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.bx-card__nocover .st-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--st-ink-4);
+}
+
+.bx-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bx-summary--inline {
+  grid-column: 1 / -1;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+/* the seat map in the aside: smaller seats, so the whole bus stays in view beside the form */
+.bx-aside-map .sm {
+  --sm-cell: 30px;
+  --sm-row: 30px;
+  --sm-gap: 4px;
+}
+
+/* stacked above the form on a narrow screen, the cover is a strip, not a poster */
+@container fp (max-width: 859.98px) {
+  .bx-card__cover {
+    aspect-ratio: 32 / 9;
+    margin: calc(-1 * var(--st-4)) calc(-1 * var(--st-4)) var(--st-3);
+  }
+
+  .bx-aside-map .sm {
+    --sm-cell: 34px;
+    --sm-row: 34px;
+  }
 }

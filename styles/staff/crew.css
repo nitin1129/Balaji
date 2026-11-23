@@ -7,6 +7,21 @@
   white-space: nowrap;
 }
 
+/* the licence number with its class beside it (TRANSPORT, HGV...) */
+.cw-licence-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--st-2);
+  min-width: 0;
+}
+
+.cw-licence__class {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  overflow-wrap: anywhere;
+}
+
 /* the Documents column: the paper that most needs attention */
 .cw-docs {
   display: inline-flex;
@@ -119,20 +134,6 @@
   cursor: not-allowed;
 }
 
-/* date of birth and blood group side by side when there is room */
-.cp-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--st-4);
-  max-width: 460px;
-}
-
-@container sf-form (max-width: 379.98px) {
-  .cp-pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* ---------- documents: a checklist of papers ---------- */
 
 .cw-docs-panel {
@@ -232,6 +233,7 @@
 .cw-doc__facts > div {
   display: flex;
   gap: 6px;
+  min-width: 0;
 }
 
 .cw-doc__facts dt {
@@ -239,7 +241,10 @@
 }
 
 .cw-doc__facts dd {
+  min-width: 0;
   margin: 0;
+  /* a long number or name wraps on a phone instead of pushing the page sideways */
+  overflow-wrap: anywhere;
   color: var(--st-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -283,7 +288,8 @@
 }
 
 .cw-aadhaar__btn {
-  min-height: 32px;
+  /* 40px to hit with a thumb; the words stay small */
+  min-height: 40px;
   padding: 0 4px;
   border: 0;
   background: none;
@@ -428,4 +434,12 @@
   .cw-docform__actions .st-btn {
     width: 100%;
   }
+}
+
+/* long document names wrap on phones */
+.cw-doc__title,
+.cw-doc__notes,
+.cw-num {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

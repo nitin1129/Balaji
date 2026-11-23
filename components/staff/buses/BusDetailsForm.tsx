@@ -8,6 +8,7 @@ import { updateBusAction, type BusActionResult, type BusErrors } from '@/lib/ser
 import Button from '../Button';
 import { ErrorSummary, Field, Switch } from '../Field';
 import { toast } from '../Toast';
+import { useFormGuard, useSavedFlash } from '../formGuard';
 
 /* The bus's details on its page: name, registration, make and model, AC, amenities and whether it
    is in service. The number, type and pattern are fixed once the bus exists (the layout is edited
@@ -36,6 +37,16 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
   const [errors, setErrors] = useState<BusErrors>({});
   const [pending, setPending] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [saved, markSaved] = useSavedFlash(`bus-details-${bus.id}`);
+  const dirty =
+    name !== bus.name ||
+    registration !== (bus.registration ?? '') ||
+    makeModel !== (bus.makeModel ?? '') ||
+    isAc !== bus.isAc ||
+    isActive !== bus.isActive ||
+    [...amenities].sort().join('|') !== [...bus.amenities].sort().join('|');
+  useFormGuard({ dirty, root: formRef });
 
   const clear = (key: keyof BusErrors) => setErrors((e) => (e[key] || e.form ? { ...e, [key]: undefined, form: undefined } : e));
   // the usual amenities, plus any other short name this bus already has
@@ -64,18 +75,19 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
+    markSaved();
     toast('Details saved');
     router.refresh();
   }
 
   return (
-    <section className="st-panel" aria-labelledby="bp-h-details">
+    <section className="st-panel" aria-labelledby="bp-h-details" id="bp-details">
       <div className="st-panel__head">
         <h2 className="st-panel__title" id="bp-h-details">
           Details
         </h2>
       </div>
-      <form className="st-panel__body bp-form" onSubmit={save} noValidate aria-busy={pending || undefined}>
+      <form ref={formRef} className="st-panel__body bp-form" onSubmit={save} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
         <ErrorSummary
           ref={summaryRef}
           errors={errors}
@@ -199,8 +211,27 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
           hint={isActive ? 'Passengers can book it on its trips.' : 'Kept here, but not offered to passengers.'}
         />
 
-        <div className="bp-form__actions">
-          <Button type="submit" variant="secondary" loading={pending}>
+        <div className="bp-form__actions" data-dirty={dirty || undefined}>
+          <p className="bp-form__state" role="status">
+            {pending ? '' : dirty ? 'Unsaved changes' : saved ? 'Saved' : ''}
+          </p>
+          {dirty && !pending ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setName(bus.name);
+                setRegistration(bus.registration ?? '');
+                setMakeModel(bus.makeModel ?? '');
+                setIsAc(bus.isAc);
+                setAmenities(bus.amenities);
+                setIsActive(bus.isActive);
+                setErrors({});
+              }}
+            >
+              Discard
+            </Button>
+          ) : null}
+          <Button type="submit" variant={dirty ? 'primary' : 'secondary'} icon={saved && !dirty ? CheckIcon : undefined} loading={pending} disabled={!dirty}>
             {pending ? 'Saving' : 'Save details'}
           </Button>
         </div>

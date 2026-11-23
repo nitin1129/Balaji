@@ -92,24 +92,6 @@
   container: rt-page / inline-size;
 }
 
-.rt-page > * {
-  max-width: 1180px;
-}
-
-.rt-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.rt-form__main {
-  min-width: 0;
-}
-
-/* the stops need the width: their heading sits above them, not beside */
-.rt-form .rt-stops-section {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--st-4);
-}
 
 .rt-callout {
   align-items: flex-start;
@@ -303,17 +285,7 @@
 
 /* ---------- editor: the preview ---------- */
 
-.rt-preview {
-  min-width: 0;
-  border-top: 1px solid var(--st-line);
-  background: var(--st-surface-2);
-}
 
-.rt-preview__inner {
-  display: grid;
-  gap: var(--st-4);
-  padding: var(--st-6) var(--st-5);
-}
 
 .rt-preview__empty {
   color: var(--st-ink-3);
@@ -433,49 +405,22 @@
   font-size: var(--st-text-sm);
 }
 
-/* wide: the preview stands beside the form and stays in view while the stops scroll */
-@container rt-page (min-width: 1000px) {
-  .rt-form {
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
+/* the preview card in the aside */
+.rt-preview__inner {
+  display: grid;
+  gap: var(--st-4);
+}
 
-  .rt-preview {
-    grid-column: 2;
-    grid-row: 1;
-    border-top: 0;
-    border-left: 1px solid var(--st-line);
-    border-top-right-radius: var(--st-r-lg);
-  }
-
-  .rt-preview__inner {
-    position: sticky;
-    top: calc(var(--st-top-h) + var(--st-4));
-    padding: var(--st-6);
-  }
-
-  .rt-form__main {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .rt-actions {
-    grid-column: 1 / -1;
+/* the In use switch sits level with the name's input, beside it */
+@container fp-form (min-width: 520px) {
+  .rt-active {
+    padding-top: 22px;
   }
 }
 
-@container rt-page (max-width: 999.98px) {
-  .rt-actions {
-    border-top: 1px solid var(--st-line);
-  }
-}
-
-/* phones: Save on top and full width, as on the other staff forms */
-@container rt-page (max-width: 479.98px) {
-  .rt-actions {
-    flex-direction: column-reverse;
-  }
-
-  .rt-actions .st-btn {
-    width: 100%;
+/* stacked above the form on a narrow screen: the total and the ends, not the whole line */
+@container fp (max-width: 859.98px) {
+  .fp__aside .rt-line {
+    display: none;
   }
 }

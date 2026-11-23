@@ -160,6 +160,7 @@ export default async function CrewPage({
           className="sf-table cw-table"
           rows={shown}
           rowKey={(c) => c.id}
+          rowHref={(c) => `/admin/crew/${c.id}`}
           empty={empty}
           columns={[
             {
@@ -185,7 +186,16 @@ export default async function CrewPage({
               header: 'Licence',
               className: 'cw-c-licence',
               cell: (c) =>
-                c.role !== 'driver' ? none('') : c.licenceNo ? <span className="cw-licence">{c.licenceNo}</span> : none('Not added'),
+                c.role !== 'driver' ? (
+                  none('')
+                ) : c.licenceNo ? (
+                  <span className="cw-licence-cell">
+                    <span className="cw-licence">{c.licenceNo}</span>
+                    {c.licenceClass ? <span className="cw-licence__class">{c.licenceClass}</span> : null}
+                  </span>
+                ) : (
+                  none('Not added')
+                ),
             },
             { key: 'docs', header: 'Documents', className: 'cw-c-docs', cell: (c) => <Papers c={c} /> },
             {

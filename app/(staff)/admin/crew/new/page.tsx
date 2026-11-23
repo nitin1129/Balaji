@@ -12,7 +12,7 @@ export default async function NewCrewPage({ searchParams }: { searchParams: Prom
   const { role } = await searchParams;
 
   return (
-    <div className="sf-page sf-page--narrow">
+    <div className="sf-page">
       <PageHeader title="Add crew" description="A driver or cleaner. They don’t sign in; you pick them when you allocate a bus to a route." />
       <CrewForm defaultRole={isCrewRole(role) ? role : 'driver'} />
     </div>

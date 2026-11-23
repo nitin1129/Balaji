@@ -8,6 +8,9 @@ import { createRouteAction, saveRouteAction, type RouteActionResult } from '@/li
 import type { RouteErrors, RouteStop } from '@/lib/server/routes';
 import Button from '../Button';
 import { ErrorSummary, Field, Switch } from '../Field';
+import FormBar, { barState } from '../FormBar';
+import { FormLayout, FormSection, Tips } from '../FormLayout';
+import { useFormGuard, useSavedFlash } from '../formGuard';
 import { toast } from '../Toast';
 import RoutePreview, { type PreviewStop } from './RoutePreview';
 
@@ -74,6 +77,13 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
   const [said, setSaid] = useState('');
   const summaryRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [saved, markSaved] = useSavedFlash(`route-${existing?.id ?? 'new'}`);
+  /** What the form held when it opened or last saved: anything else is unsaved. */
+  const print = (n: string, active: boolean, list: Row[]) => JSON.stringify([n, active, list.map((r) => [r.id, r.city, r.point, r.hours, r.minutes])]);
+  const [lastSaved, setLastSaved] = useState(() => ({ name, isActive, rows }));
+  const dirty = print(name, isActive, rows) !== print(lastSaved.name, lastSaved.isActive, lastSaved.rows);
+  useFormGuard({ dirty, root: formRef });
 
   /** A stop that booked seats rely on: it keeps its place. Such stops are always the first few. */
   const held = (i: number) => bookedUpTo !== null && i <= bookedUpTo && rows[i]?.id !== undefined;
@@ -158,7 +168,10 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
     const result = await call(() =>
       existing ? saveRouteAction(existing.id, { name, isActive, stops }) : createRouteAction({ name, stops }),
     );
-    if (!result) return;
+    if (!result) {
+      setPending(false);
+      return;
+    }
     if (!result.ok) {
       setPending(false);
       setErrors(result.errors);
@@ -167,9 +180,12 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
     }
     if (existing) {
       // carry on from the stops as saved: new stops now have ids
-      setRows(result.stops.map(rowFrom));
+      const next = result.stops.map(rowFrom);
+      setRows(next);
+      setLastSaved({ name, isActive, rows: next });
       setBookedUpTo(result.bookedUpTo);
       setPending(false);
+      markSaved();
       toast('Changes saved');
       router.refresh();
       return;
@@ -201,42 +217,50 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
     minutes: minutesOf(r, i),
   }));
 
+  const aside = (
+    <>
+      <RoutePreview stops={preview} />
+      <Tips
+        items={[
+          'The time to each stop is counted from where the bus starts, not from the stop before.',
+          'A city the bus calls at twice is fine: give each stop its own boarding or drop point.',
+          'Fares are set per part of the route on the Fares page, once the stops are saved.',
+        ]}
+      />
+    </>
+  );
+
   return (
-    <form className="st-panel rt-form" onSubmit={save} noValidate aria-busy={pending || undefined}>
-      <div className="sf-form rt-form__main">
+    <FormLayout aside={aside} asideLabel="Route preview">
+      <form ref={formRef} className="fp-form rt-form" onSubmit={save} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
         <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
 
-        <section className="sf-section" aria-labelledby="rt-h-route">
-          <div className="sf-section__head">
-            <h2 className="sf-section__title" id="rt-h-route">
-              Route
-            </h2>
-            <p className="sf-section__desc">How it shows in lists and pickers.</p>
-          </div>
-          <div className="sf-section__body">
-            <Field
-              id="rt-name"
-              label="Route name"
-              optional
-              error={errors.name}
-              hint={autoName ? `Leave it blank to call it ${autoName}.` : 'Like Chennai to Madurai via Trichy.'}
-            >
-              {(c) => (
-                <input
-                  {...c}
-                  className="st-input"
-                  value={name}
-                  placeholder={autoName || undefined}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    clear('name');
-                  }}
-                  autoComplete="off"
-                  maxLength={191}
-                />
-              )}
-            </Field>
-            {editing ? (
+        <FormSection id="rt-h-route" title="Route" description="How it shows in lists and pickers.">
+          <Field
+            id="rt-name"
+            span={editing ? 7 : 12}
+            label="Route name"
+            optional
+            error={errors.name}
+            hint={autoName ? `Leave it blank to call it ${autoName}.` : 'Like Chennai to Madurai via Trichy.'}
+          >
+            {(c) => (
+              <input
+                {...c}
+                className="st-input"
+                value={name}
+                placeholder={autoName || undefined}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clear('name');
+                }}
+                autoComplete="off"
+                maxLength={191}
+              />
+            )}
+          </Field>
+          {editing ? (
+            <div data-span="5" className="rt-active">
               <Switch
                 id="rt-active"
                 label="In use"
@@ -247,235 +271,246 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
                 }}
                 hint={isActive ? 'Offered when you schedule trips.' : 'Not offered for new schedules. Trips already scheduled still run.'}
               />
-            ) : null}
-          </div>
-        </section>
-
-        <section className="sf-section rt-stops-section" aria-labelledby="rt-h-stops">
-          <div className="sf-section__head">
-            <h2 className="sf-section__title" id="rt-h-stops" tabIndex={-1}>
-              Stops
-            </h2>
-            <p className="sf-section__desc">In the order the bus calls at them, with the time from the start to each.</p>
-          </div>
-          <div className="sf-section__body">
-            {errors.stops ? (
-              <p className="st-callout st-callout--danger rt-callout" role="alert">
-                <AlertIcon />
-                <span>{errors.stops}</span>
-              </p>
-            ) : null}
-            {bookedUpTo !== null && lastHeld ? (
-              <p className="st-callout st-callout--info rt-callout">
-                <LockIcon />
-                <span>
-                  {`Bookings on ${plural(bookedTripsAll, 'trip')} use the stops up to ${lastHeld.city || `stop ${bookedUpTo + 1}`}, so those stay in place. You can still change their names and times. New stops go after ${lastHeld.city || 'them'}.`}
-                </span>
-              </p>
-            ) : null}
-
-            <ol className="rt-stops" ref={listRef}>
-              {rows.map((r, i) => {
-                const locked = held(i);
-                const isFirst = i === 0;
-                const isLast = i === rows.length - 1;
-                const label = isFirst ? 'Start' : isLast ? 'End' : `Stop ${i + 1}`;
-                const upOk = i > 0 && !locked && !held(i - 1);
-                const downOk = !isLast && !locked;
-                const removeOk = rows.length > 2 && !locked;
-                const err = (part: 'city' | 'point' | 'minutes') => errors[`stop.${i}.${part}`];
-                const timeErr = err('minutes');
-                const where = r.city.trim() || `stop ${i + 1}`;
-                return (
-                  <li key={r.key} className={`rt-stop${locked ? ' is-held' : ''}`} data-row={r.key}>
-                    <span className="rt-stop__mark" aria-hidden="true">
-                      {i + 1}
-                    </span>
-                    <p className="rt-stop__label">
-                      <span>{label}</span>
-                      {locked ? (
-                        <span className="rt-stop__held">
-                          <LockIcon />
-                          {`Booked on ${plural(r.bookedTrips, 'trip')}`}
-                        </span>
-                      ) : null}
-                    </p>
-                    <div className="rt-stop__fields">
-                      <Field id={`rt-${r.key}-city`} label="City" error={err('city')}>
-                        {(c) => (
-                          <input
-                            {...c}
-                            className="st-input"
-                            value={r.city}
-                            list="rt-cities"
-                            onChange={(e) => {
-                              update(r.key, { city: e.target.value });
-                              clear(`stop.${i}.city`);
-                            }}
-                            onBlur={(e) => {
-                              const tidy = tidyCity(e.target.value);
-                              if (tidy !== r.city) update(r.key, { city: tidy });
-                            }}
-                            autoComplete="off"
-                            autoCapitalize="words"
-                            maxLength={128}
-                          />
-                        )}
-                      </Field>
-                      <Field
-                        id={`rt-${r.key}-point`}
-                        label={isFirst ? 'Boarding point' : isLast ? 'Drop point' : 'Boarding or drop point'}
-                        error={err('point')}
-                      >
-                        {(c) => (
-                          <input
-                            {...c}
-                            className="st-input"
-                            value={r.point}
-                            onChange={(e) => {
-                              update(r.key, { point: e.target.value });
-                              clear(`stop.${i}.point`);
-                            }}
-                            autoComplete="off"
-                            maxLength={191}
-                          />
-                        )}
-                      </Field>
-                      {isFirst ? (
-                        <div className="st-field rt-time">
-                          <p className="st-field__label">Time from start</p>
-                          <p className="rt-time__start">Starts here, at 0 h</p>
-                          {timeErr ? (
-                            <p className="st-field__error" id={`rt-${r.key}-hours`} tabIndex={-1}>
-                              <AlertIcon />
-                              {timeErr}
-                            </p>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <fieldset
-                          className="st-field rt-time"
-                          data-invalid={timeErr ? true : undefined}
-                          aria-describedby={timeErr ? `rt-${r.key}-time-error` : undefined}
-                        >
-                          <legend className="st-field__label">Time from start</legend>
-                          <div className="rt-time__boxes">
-                            <label className="rt-time__box">
-                              <input
-                                id={`rt-${r.key}-hours`}
-                                className="st-input"
-                                inputMode="numeric"
-                                value={r.hours}
-                                aria-label={`Hours from the start to ${where}`}
-                                aria-invalid={timeErr ? true : undefined}
-                                onChange={(e) => {
-                                  update(r.key, { hours: e.target.value.replace(/\D/g, '').slice(0, 2) });
-                                  clear(`stop.${i}.minutes`);
-                                }}
-                                autoComplete="off"
-                                maxLength={2}
-                              />
-                              <span aria-hidden="true">h</span>
-                            </label>
-                            <label className="rt-time__box">
-                              <input
-                                id={`rt-${r.key}-minutes`}
-                                className="st-input"
-                                inputMode="numeric"
-                                value={r.minutes}
-                                aria-label={`Minutes past the hour, 0 to 59`}
-                                aria-invalid={timeErr ? true : undefined}
-                                onChange={(e) => {
-                                  update(r.key, { minutes: e.target.value.replace(/\D/g, '').slice(0, 2) });
-                                  clear(`stop.${i}.minutes`);
-                                }}
-                                autoComplete="off"
-                                maxLength={2}
-                              />
-                              <span aria-hidden="true">min</span>
-                            </label>
-                          </div>
-                          {timeErr ? (
-                            <p className="st-field__error" id={`rt-${r.key}-time-error`}>
-                              <AlertIcon />
-                              {timeErr}
-                            </p>
-                          ) : null}
-                        </fieldset>
-                      )}
-                    </div>
-                    <div className="rt-stop__tools">
-                      <button
-                        type="button"
-                        className="st-iconbtn"
-                        data-move="up"
-                        disabled={!upOk || pending}
-                        onClick={() => move(i, -1)}
-                        aria-label={`Move ${where} up`}
-                        title={locked ? 'Booked seats use this stop' : undefined}
-                      >
-                        <ArrowUpIcon />
-                      </button>
-                      <button
-                        type="button"
-                        className="st-iconbtn"
-                        data-move="down"
-                        disabled={!downOk || pending}
-                        onClick={() => move(i, 1)}
-                        aria-label={`Move ${where} down`}
-                        title={locked ? 'Booked seats use this stop' : undefined}
-                      >
-                        <ArrowDownIcon />
-                      </button>
-                      <button
-                        type="button"
-                        className="st-iconbtn rt-stop__remove"
-                        disabled={!removeOk || pending}
-                        onClick={() => remove(i)}
-                        aria-label={`Remove ${where}`}
-                        title={locked ? 'Booked seats use this stop' : rows.length <= 2 ? 'A route needs two stops' : undefined}
-                      >
-                        <TrashIcon />
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-
-            <div className="rt-add">
-              <Button id="rt-add" icon={PlusIcon} onClick={add} disabled={rows.length >= MAX_STOPS || pending}>
-                Add a stop
-              </Button>
-              <p className="st-field__hint">
-                {rows.length >= MAX_STOPS ? `${MAX_STOPS} stops is the most.` : 'It goes at the end. Move it up with the arrows.'}
-              </p>
             </div>
-            <p className="sr-only" role="status">
-              {said}
+          ) : null}
+        </FormSection>
+
+        <FormSection
+          id="rt-h-stops"
+          headingTabIndex={-1}
+          className="rt-stops-section"
+          title="Stops"
+          description="In the order the bus calls at them, with the time from the start to each."
+        >
+          {errors.stops ? (
+            <p className="st-callout st-callout--danger rt-callout" role="alert">
+              <AlertIcon />
+              <span>{errors.stops}</span>
+            </p>
+          ) : null}
+          {bookedUpTo !== null && lastHeld ? (
+            <p className="st-callout st-callout--info rt-callout">
+              <LockIcon />
+              <span>
+                {`Bookings on ${plural(bookedTripsAll, 'trip')} use the stops up to ${lastHeld.city || `stop ${bookedUpTo + 1}`}, so those stay in place. You can still change their names and times. New stops go after ${lastHeld.city || 'them'}.`}
+              </span>
+            </p>
+          ) : null}
+
+          <ol className="rt-stops" ref={listRef}>
+            {rows.map((r, i) => {
+              const locked = held(i);
+              const isFirst = i === 0;
+              const isLast = i === rows.length - 1;
+              const label = isFirst ? 'Start' : isLast ? 'End' : `Stop ${i + 1}`;
+              const upOk = i > 0 && !locked && !held(i - 1);
+              const downOk = !isLast && !locked;
+              const removeOk = rows.length > 2 && !locked;
+              const err = (part: 'city' | 'point' | 'minutes') => errors[`stop.${i}.${part}`];
+              const timeErr = err('minutes');
+              const where = r.city.trim() || `stop ${i + 1}`;
+              return (
+                <li key={r.key} className={`rt-stop${locked ? ' is-held' : ''}`} data-row={r.key}>
+                  <span className="rt-stop__mark" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <p className="rt-stop__label">
+                    <span>{label}</span>
+                    {locked ? (
+                      <span className="rt-stop__held">
+                        <LockIcon />
+                        {`Booked on ${plural(r.bookedTrips, 'trip')}`}
+                      </span>
+                    ) : null}
+                  </p>
+                  <div className="rt-stop__fields">
+                    <Field id={`rt-${r.key}-city`} label="City" error={err('city')}>
+                      {(c) => (
+                        <input
+                          {...c}
+                          className="st-input"
+                          value={r.city}
+                          list="rt-cities"
+                          onChange={(e) => {
+                            update(r.key, { city: e.target.value });
+                            clear(`stop.${i}.city`);
+                          }}
+                          onBlur={(e) => {
+                            const tidy = tidyCity(e.target.value);
+                            if (tidy !== r.city) update(r.key, { city: tidy });
+                          }}
+                          autoComplete="off"
+                          autoCapitalize="words"
+                          maxLength={128}
+                        />
+                      )}
+                    </Field>
+                    <Field
+                      id={`rt-${r.key}-point`}
+                      label={isFirst ? 'Boarding point' : isLast ? 'Drop point' : 'Boarding or drop point'}
+                      error={err('point')}
+                    >
+                      {(c) => (
+                        <input
+                          {...c}
+                          className="st-input"
+                          value={r.point}
+                          onChange={(e) => {
+                            update(r.key, { point: e.target.value });
+                            clear(`stop.${i}.point`);
+                          }}
+                          autoComplete="off"
+                          maxLength={191}
+                        />
+                      )}
+                    </Field>
+                    {isFirst ? (
+                      <div className="st-field rt-time">
+                        <p className="st-field__label">Time from start</p>
+                        <p className="rt-time__start">Starts here, at 0 h</p>
+                        {timeErr ? (
+                          <p className="st-field__error" id={`rt-${r.key}-hours`} tabIndex={-1}>
+                            <AlertIcon />
+                            {timeErr}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <fieldset
+                        className="st-field rt-time"
+                        data-invalid={timeErr ? true : undefined}
+                        aria-describedby={timeErr ? `rt-${r.key}-time-error` : undefined}
+                      >
+                        <legend className="st-field__label">Time from start</legend>
+                        <div className="rt-time__boxes">
+                          <label className="rt-time__box">
+                            <input
+                              id={`rt-${r.key}-hours`}
+                              className="st-input"
+                              inputMode="numeric"
+                              value={r.hours}
+                              aria-label={`Hours from the start to ${where}`}
+                              aria-invalid={timeErr ? true : undefined}
+                              onChange={(e) => {
+                                update(r.key, { hours: e.target.value.replace(/\D/g, '').slice(0, 2) });
+                                clear(`stop.${i}.minutes`);
+                              }}
+                              autoComplete="off"
+                              maxLength={2}
+                            />
+                            <span aria-hidden="true">h</span>
+                          </label>
+                          <label className="rt-time__box">
+                            <input
+                              id={`rt-${r.key}-minutes`}
+                              className="st-input"
+                              inputMode="numeric"
+                              value={r.minutes}
+                              aria-label={`Minutes past the hour, 0 to 59`}
+                              aria-invalid={timeErr ? true : undefined}
+                              onChange={(e) => {
+                                update(r.key, { minutes: e.target.value.replace(/\D/g, '').slice(0, 2) });
+                                clear(`stop.${i}.minutes`);
+                              }}
+                              autoComplete="off"
+                              maxLength={2}
+                            />
+                            <span aria-hidden="true">min</span>
+                          </label>
+                        </div>
+                        {timeErr ? (
+                          <p className="st-field__error" id={`rt-${r.key}-time-error`}>
+                            <AlertIcon />
+                            {timeErr}
+                          </p>
+                        ) : null}
+                      </fieldset>
+                    )}
+                  </div>
+                  <div className="rt-stop__tools">
+                    <button
+                      type="button"
+                      className="st-iconbtn"
+                      data-move="up"
+                      disabled={!upOk || pending}
+                      onClick={() => move(i, -1)}
+                      aria-label={`Move ${where} up`}
+                      title={locked ? 'Booked seats use this stop' : undefined}
+                    >
+                      <ArrowUpIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="st-iconbtn"
+                      data-move="down"
+                      disabled={!downOk || pending}
+                      onClick={() => move(i, 1)}
+                      aria-label={`Move ${where} down`}
+                      title={locked ? 'Booked seats use this stop' : undefined}
+                    >
+                      <ArrowDownIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="st-iconbtn rt-stop__remove"
+                      disabled={!removeOk || pending}
+                      onClick={() => remove(i)}
+                      aria-label={`Remove ${where}`}
+                      title={locked ? 'Booked seats use this stop' : rows.length <= 2 ? 'A route needs two stops' : undefined}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="rt-add">
+            <Button id="rt-add" icon={PlusIcon} onClick={add} disabled={rows.length >= MAX_STOPS || pending}>
+              Add a stop
+            </Button>
+            <p className="st-field__hint">
+              {rows.length >= MAX_STOPS ? `${MAX_STOPS} stops is the most.` : 'It goes at the end. Move it up with the arrows.'}
             </p>
           </div>
-        </section>
-      </div>
+          <p className="sr-only" role="status">
+            {said}
+          </p>
+        </FormSection>
 
-      <RoutePreview stops={preview} />
+        <datalist id="rt-cities">
+          {cities.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
 
-      <datalist id="rt-cities">
-        {cities.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
-
-      <div className="sf-actions rt-actions">
-        {editing ? null : (
-          <Button href="/admin/routes" variant="ghost">
-            Cancel
+        <FormBar float={editing ? 'dirty' : 'always'} state={barState({ pending, saved, dirty })} idle={editing ? 'All changes saved' : 'Name it, or leave the name blank'}>
+          {editing ? (
+            dirty && !pending ? (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setName(lastSaved.name);
+                  setIsActive(lastSaved.isActive);
+                  setRows(lastSaved.rows);
+                  setErrors({});
+                  setSaid('Changes discarded');
+                }}
+              >
+                Discard
+              </Button>
+            ) : null
+          ) : (
+            <Button href="/admin/routes" variant="ghost">
+              Cancel
+            </Button>
+          )}
+          <Button type="submit" variant="primary" icon={editing ? CheckIcon : PlusIcon} loading={pending} disabled={editing && !dirty}>
+            {pending ? (editing ? 'Saving' : 'Adding') : editing ? 'Save changes' : 'Add route'}
           </Button>
-        )}
-        <Button type="submit" variant="primary" icon={editing ? CheckIcon : PlusIcon} loading={pending}>
-          {pending ? (editing ? 'Saving' : 'Adding') : editing ? 'Save changes' : 'Add route'}
-        </Button>
-      </div>
-    </form>
+        </FormBar>
+      </form>
+    </FormLayout>
   );
 }

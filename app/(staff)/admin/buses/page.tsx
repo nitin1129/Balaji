@@ -41,6 +41,7 @@ export default async function BusesPage() {
           className="bx-table"
           rows={fleet}
           rowKey={(b) => b.id}
+          rowHref={(b) => `/admin/buses/${b.id}`}
           empty={
             <EmptyState
               icon={BusIcon}

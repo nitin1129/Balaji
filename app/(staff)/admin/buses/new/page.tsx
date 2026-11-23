@@ -17,7 +17,7 @@ export default async function NewBusPage() {
   const fleet = await listBuses();
 
   return (
-    <div className="bx-page bx-page--form">
+    <div className="bx-page">
       <PageHeader
         title="Add a bus"
         description="Answer a few questions and the seat layout is drawn for you. Everything stays editable on the bus page."

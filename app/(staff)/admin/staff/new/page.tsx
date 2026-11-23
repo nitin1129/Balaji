@@ -14,7 +14,7 @@ export default async function NewStaffPage({ searchParams }: { searchParams: Pro
   const buses = await busChoices();
 
   return (
-    <div className="sf-page sf-page--narrow">
+    <div className="sf-page">
       <PageHeader title="Add staff" description="They can sign in as soon as you add them. Nobody else can create staff accounts." />
       <StaffForm buses={buses} defaultRole={typeof role === 'string' && isStaffRole(role) ? role : 'conductor'} />
     </div>

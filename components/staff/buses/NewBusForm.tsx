@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
-import { CheckIcon, PlusIcon } from '@/components/icons';
+import { BusIcon, CheckIcon, PlusIcon } from '@/components/icons';
 import SeatMap from '@/components/seatmap/SeatMap';
 import { AMENITY_CHOICES } from '@/lib/domain/amenities';
 import { allowedPatterns, defaultRows, generateLayout } from '@/lib/domain/generateLayout';
@@ -10,13 +10,17 @@ import { describeLayout, seatSummary, type BusType, type SeatPattern } from '@/l
 import { addBusPhotoAction, createBusAction, type BusActionResult, type BusErrors } from '@/lib/server/bus-actions';
 import Button from '../Button';
 import { ErrorSummary, Field, Segmented, Switch } from '../Field';
+import FormBar from '../FormBar';
+import { AsideCard, FormLayout, FormSection, Tips } from '../FormLayout';
+import { useFormGuard } from '../formGuard';
 import { toast } from '../Toast';
 import NewBusPhotos, { type PickedPhoto } from './NewBusPhotos';
 import { handOverPhotos, type FailedPhoto } from './photoHandover';
 
 /* Add a bus (/admin/buses/new): one page of short sections. The basics, then AC and the type; once
-   a type is chosen the rest appears: pattern and length, amenities, and a live preview drawn with
-   the real seat map from the same generator the server uses, and photos. Create makes the bus and its
+   a type is chosen the rest appears: pattern and length, and amenities, then photos. Beside the form
+   a bus card (cover, name, type, seats) and the live seat map, drawn from the same generator the
+   server uses, follow every choice. Create makes the bus and its
    seats together, then sends the photos one request each (one photo per request keeps every request
    under the upload limit, however many are picked), and opens the bus page, where everything stays
    editable. A photo that fails never loses the bus: the bus page shows it with the reason, to try
@@ -111,6 +115,12 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
   /** While the photos go up after the bus is made: "Saving photo 2 of 3". */
   const [progress, setProgress] = useState<string | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [codeLeft, setCodeLeft] = useState(false);
+
+  const dirty =
+    code !== suggestedCode || Boolean(name || registration || makeModel) || isAc !== null || busType !== null || amenities.length > 0 || photos.length > 0;
+  useFormGuard({ dirty: dirty && !progress, root: formRef });
 
   const clear = (key: keyof BusErrors) => setErrors((e) => (e[key] || e.form ? { ...e, [key]: undefined, form: undefined } : e));
 
@@ -217,27 +227,90 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
   const seatWord = busType === 'seater' ? 'seat rows' : 'berth rows';
   const total = layout?.seats.length ?? 0;
 
-  return (
-    <form className="st-panel sf-form bx-form" onSubmit={save} noValidate aria-busy={pending || undefined}>
-      <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
-
-      <section className="sf-section" aria-labelledby="bx-h-basics">
-        <div className="sf-section__head">
-          <h2 className="sf-section__title" id="bx-h-basics">
-            Basics
-          </h2>
-          <p className="sf-section__desc">How staff and passengers tell this bus apart.</p>
+  const coverUrl = photos[0]?.url ?? null;
+  const typeTitle = busType ? TYPES.find((t) => t.value === busType)!.title : null;
+  const aside = (
+    <>
+      <AsideCard title="Bus card" meta="Follows what you choose">
+        <div className="bx-card">
+          <div className="bx-card__cover">
+            {coverUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a local preview of a picked file
+              <img src={coverUrl} alt="" />
+            ) : (
+              <span className="bx-card__nocover">
+                <BusIcon />
+                <span>{photos.length === 0 ? 'The first photo is the cover' : ''}</span>
+              </span>
+            )}
+          </div>
+          <div className="bx-card__text">
+            <p className={`pv-id__name${name.trim() ? '' : ' is-blank'}`}>{name.trim() || 'Bus name'}</p>
+            <p className="pv-id__sub">{code.trim().toLowerCase() || 'bus number'}</p>
+          </div>
+          <dl className="pv-rows">
+            <div>
+              <dt>Type</dt>
+              <dd className={busType ? undefined : 'is-blank'}>
+                {busType ? `${isAc === null ? '' : isAc ? 'AC ' : 'Non-AC '}${typeTitle} ${pattern}` : 'Not chosen yet'}
+              </dd>
+            </div>
+            <div>
+              <dt>Seats</dt>
+              <dd className={layout ? 'bx-summary' : 'is-blank'} aria-live="polite">
+                {layout ? seatSummary(layout.seats) : 'Choose a type'}
+              </dd>
+            </div>
+            <div>
+              <dt>Amenities</dt>
+              <dd className={amenities.length ? undefined : 'is-blank'}>{amenities.length ? amenities.join(', ') : 'None picked'}</dd>
+            </div>
+          </dl>
         </div>
-        <div className="sf-section__body">
-          <Field id="bx-code" label="Bus number" error={errors.code} hint="Short and unique, like bus_105. Shown on tickets and reports.">
+      </AsideCard>
+      {layout ? (
+        <AsideCard title="Seat layout" meta={`${total} ${busType === 'seater' ? 'seats' : 'places'}`} className="bx-aside-map">
+          <SeatMap seats={layout.seats} decks={layout.decks} mode="view" />
+          <p className="pv-note">The layout it starts with. Move, add or remove seats on the bus page after.</p>
+        </AsideCard>
+      ) : (
+        <Tips
+          items={[
+            'Pick the type and the seat map is drawn here, from the same rules the bus is made with.',
+            'Everything except the bus number and the type stays editable on the bus page.',
+          ]}
+        />
+      )}
+    </>
+  );
+
+  return (
+    <FormLayout aside={aside}>
+      <form ref={formRef} className="fp-form bx-form" onSubmit={save} noValidate aria-busy={pending || undefined}>
+        <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
+
+        <FormSection id="bx-h-basics" title="Basics" description="How staff and passengers tell this bus apart.">
+          <Field
+            id="bx-code"
+            label="Bus number"
+            span={5}
+            error={errors.code}
+            valid={codeLeft && !errors.code && CODE.test(code.trim().toLowerCase())}
+            hint="Short and unique, like bus_105. On tickets and reports."
+          >
             {(c) => (
               <input
                 {...c}
-                className="st-input st-input--short"
+                className="st-input"
                 value={code}
                 onChange={(e) => {
                   setCode(e.target.value);
                   clear('code');
+                }}
+                onBlur={() => {
+                  setCodeLeft(true);
+                  const c2 = code.trim().toLowerCase();
+                  if (c2 && !CODE.test(c2)) setErrors((e) => ({ ...e, code: 'Use 2 to 64 letters, digits, _ or -, with no spaces, like bus_105' }));
                 }}
                 autoComplete="off"
                 autoCapitalize="off"
@@ -246,7 +319,7 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
               />
             )}
           </Field>
-          <Field id="bx-name" label="Name" error={errors.name} hint="What passengers see when they book, like Kaveri Express.">
+          <Field id="bx-name" label="Name" span={7} error={errors.name} hint="What passengers see when they book, like Kaveri Express.">
             {(c) => (
               <input
                 {...c}
@@ -261,52 +334,47 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
               />
             )}
           </Field>
-          <div className="bx-pair">
-            <Field id="bx-reg" label="Registration number" optional error={errors.registration} hint="Like TN 01 AB 1234">
-              {(c) => (
-                <input
-                  {...c}
-                  className="st-input"
-                  value={registration}
-                  onChange={(e) => {
-                    setRegistration(e.target.value);
-                    clear('registration');
-                  }}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  maxLength={20}
-                />
-              )}
-            </Field>
-            <Field id="bx-make" label="Make and model" optional error={errors.makeModel} hint="Like Volvo 9600">
-              {(c) => (
-                <input
-                  {...c}
-                  className="st-input"
-                  value={makeModel}
-                  onChange={(e) => {
-                    setMakeModel(e.target.value);
-                    clear('makeModel');
-                  }}
-                  autoComplete="off"
-                  maxLength={80}
-                />
-              )}
-            </Field>
-          </div>
-        </div>
-      </section>
+          <Field id="bx-reg" label="Registration number" span={6} optional error={errors.registration} hint="Like TN 01 AB 1234">
+            {(c) => (
+              <input
+                {...c}
+                className="st-input"
+                value={registration}
+                onChange={(e) => {
+                  setRegistration(e.target.value);
+                  clear('registration');
+                }}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={20}
+              />
+            )}
+          </Field>
+          <Field id="bx-make" label="Make and model" span={6} optional error={errors.makeModel} hint="Like Volvo 9600">
+            {(c) => (
+              <input
+                {...c}
+                className="st-input"
+                value={makeModel}
+                onChange={(e) => {
+                  setMakeModel(e.target.value);
+                  clear('makeModel');
+                }}
+                autoComplete="off"
+                maxLength={80}
+              />
+            )}
+          </Field>
+        </FormSection>
 
-      <section className="sf-section" aria-labelledby="bx-h-type">
-        <div className="sf-section__head">
-          <h2 className="sf-section__title" id="bx-h-type">
-            Type
-          </h2>
-          <p className="sf-section__desc">Decides the decks and how the seats are laid out.</p>
-        </div>
-        <div className="sf-section__body">
-          <fieldset className="st-field bx-ac" data-invalid={errors.isAc ? true : undefined} aria-describedby={errors.isAc ? 'bx-ac-error' : undefined}>
+        <FormSection id="bx-h-type" title="Type" description="Decides the decks and how the seats are laid out.">
+          <fieldset
+            className="st-field bx-ac"
+            data-span="6"
+            data-invalid={errors.isAc ? true : undefined}
+            aria-describedby={errors.isAc ? 'bx-ac-error' : undefined}
+          >
             <legend className="st-field__label">Air conditioning</legend>
             <div className="st-seg">
               {[
@@ -337,7 +405,11 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
             ) : null}
           </fieldset>
 
-          <fieldset className="st-field bx-types-field" data-invalid={errors.busType ? true : undefined} aria-describedby={errors.busType ? 'bx-type-error' : undefined}>
+          <fieldset
+            className="st-field bx-types-field"
+            data-invalid={errors.busType ? true : undefined}
+            aria-describedby={errors.busType ? 'bx-type-error' : undefined}
+          >
             <legend className="st-field__label">Seats or berths</legend>
             <div className="bx-types">
               {TYPES.map((t, i) => (
@@ -370,21 +442,19 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
               </p>
             ) : null}
           </fieldset>
-        </div>
-      </section>
+          {busType ? null : <p className="st-field__hint">Choose a type to set its pattern and length and see the seat map.</p>}
+        </FormSection>
 
-      {busType ? (
-        <>
-          <section className="sf-section" aria-labelledby="bx-h-size">
-            <div className="sf-section__head">
-              <h2 className="sf-section__title" id="bx-h-size">
-                Pattern and length
-              </h2>
-              <p className="sf-section__desc">Seats across, either side of the aisle, and how many rows from front to back.</p>
-            </div>
-            <div className="sf-section__body">
+        {busType ? (
+          <>
+            <FormSection
+              id="bx-h-size"
+              title="Pattern and length"
+              description="Seats across, either side of the aisle, and how many rows from front to back."
+              reveal
+            >
               {patterns.length > 1 ? (
-                <div id="bx-pattern-first">
+                <div id="bx-pattern-first" data-span="6">
                   <Segmented
                     name="bx-pattern"
                     legend="Pattern"
@@ -395,7 +465,7 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
                   />
                 </div>
               ) : (
-                <div className="st-field" id="bx-pattern-first">
+                <div className="st-field" id="bx-pattern-first" data-span="6">
                   <p className="st-field__label">Pattern</p>
                   <p className="bx-fixed">{pattern}</p>
                   <p className="st-field__hint">{PATTERN_HINT[busType][pattern]}</p>
@@ -404,6 +474,7 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
               <Field
                 id="bx-rows"
                 label={busType === 'seater' ? 'Seat rows' : 'Berth rows on each deck'}
+                span={6}
                 error={errors.rows}
                 hint={
                   rowsOk
@@ -457,17 +528,23 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
                   hint="Five seats across the back, filling the aisle."
                 />
               ) : null}
-            </div>
-          </section>
+              {layout ? (
+                <p className="bx-summary bx-summary--inline" aria-hidden="true">
+                  {isAc === null ? `${typeTitle} ${pattern}: ${seatSummary(layout.seats)}` : describeLayout({ isAc, busType, pattern }, layout.seats)}
+                </p>
+              ) : (
+                <p className="bx-muted">
+                  Choose {MIN_ROWS} to {MAX_ROWS} rows to see the layout.
+                </p>
+              )}
+            </FormSection>
 
-          <section className="sf-section" aria-labelledby="bx-h-amenities">
-            <div className="sf-section__head">
-              <h2 className="sf-section__title" id="bx-h-amenities">
-                Amenities
-              </h2>
-              <p className="sf-section__desc">Shown to passengers when they choose a bus. Pick all that apply.</p>
-            </div>
-            <div className="sf-section__body">
+            <FormSection
+              id="bx-h-amenities"
+              title="Amenities"
+              description="Shown to passengers when they choose a bus. Pick all that apply."
+              reveal
+            >
               <fieldset className="st-field" id="bx-amenities">
                 <legend className="sr-only">Amenities</legend>
                 <div className="bx-chips">
@@ -492,59 +569,30 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
                 </div>
                 {errors.amenities ? <p className="st-field__error">{errors.amenities}</p> : null}
               </fieldset>
-            </div>
-          </section>
+            </FormSection>
+          </>
+        ) : null}
 
-          <section className="sf-section bx-preview" aria-labelledby="bx-h-preview">
-            <div className="sf-section__head">
-              <h2 className="sf-section__title" id="bx-h-preview">
-                Preview
-              </h2>
-              <p className="sf-section__desc">The layout this bus starts with. Move, add or remove seats on the bus page after.</p>
-            </div>
-            <div className="sf-section__body">
-              {layout ? (
-                <>
-                  <p className="bx-summary" aria-live="polite">
-                    {isAc === null
-                      ? `${TYPES.find((t) => t.value === busType)?.title} ${pattern}: ${seatSummary(layout.seats)}`
-                      : describeLayout({ isAc, busType, pattern }, layout.seats)}
-                  </p>
-                  <SeatMap seats={layout.seats} decks={layout.decks} mode="view" />
-                </>
-              ) : (
-                <p className="bx-muted">Choose {MIN_ROWS} to {MAX_ROWS} rows to see the layout.</p>
-              )}
-            </div>
-          </section>
-        </>
-      ) : (
-        <p className="bx-next">Choose a type to set its pattern and length and see the layout.</p>
-      )}
-
-      <section className="sf-section" aria-labelledby="bx-h-photos">
-        <div className="sf-section__head">
-          <h2 className="sf-section__title" id="bx-h-photos">
-            Photos
-          </h2>
-          <p className="sf-section__desc">Optional. Saved right after the bus. The first is the cover; use the arrows to change the order.</p>
-        </div>
-        <div className="sf-section__body">
+        <FormSection
+          id="bx-h-photos"
+          title="Photos"
+          description="Optional. Saved right after the bus. The first is the cover; use the arrows to change the order."
+        >
           <NewBusPhotos photos={photos} onChange={setPhotos} disabled={pending} />
-        </div>
-      </section>
+        </FormSection>
 
-      <div className="sf-actions">
-        <p className="sr-only" role="status">
-          {progress ?? ''}
-        </p>
-        <Button href="/admin/buses" variant="ghost">
-          Cancel
-        </Button>
-        <Button type="submit" variant="primary" icon={PlusIcon} loading={pending}>
-          {pending ? (progress ?? 'Creating') : 'Create bus'}
-        </Button>
-      </div>
-    </form>
+        <FormBar state={pending ? 'saving' : dirty ? 'dirty' : 'idle'} idle="Everything stays editable on the bus page">
+          <p className="sr-only" role="status">
+            {progress ?? ''}
+          </p>
+          <Button href="/admin/buses" variant="ghost">
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" icon={PlusIcon} loading={pending}>
+            {pending ? (progress ?? 'Creating') : 'Create bus'}
+          </Button>
+        </FormBar>
+      </form>
+    </FormLayout>
   );
 }

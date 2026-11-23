@@ -1,14 +1,16 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AlertIcon, CheckIcon, InfoIcon } from '@/components/icons';
 import { MIN_FARE_PAISE, SEAT_CLASSES, SEAT_CLASS_LABEL, fareKey, fillRest, type FareRow, type SeatClass } from '@/lib/domain/fares';
 import { formatDuration } from '@/lib/domain/routes';
+import { formatRupees } from '@/lib/format';
 import { saveFaresAction, type FaresActionResult } from '@/lib/server/fare-actions';
 import type { FareGrid, FarePair } from '@/lib/server/fares';
 import Button from '../Button';
 import { toast } from '../Toast';
+import { useFormGuard, useSavedFlash } from '../formGuard';
 
 /* The fares grid of one route (/admin/fares): a row per pair of stops, a column per seat class, each
    cell a price in whole rupees (blank = that part is not sold in that class). The full-route row
@@ -91,12 +93,10 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
   });
   const dirty = changedKeys.length > 0;
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  // leaving with unsaved fares asks first (in-app links too); Ctrl+S in the grid saves
+  const rootRef = useRef<HTMLElement>(null);
+  const [justSaved, markSaved] = useSavedFlash(`fares-${grid.routeId}`);
+  useFormGuard({ dirty, root: rootRef, submit: () => void save() });
 
   function edit(key: string, text: string) {
     const clean = text.replace(/[,\s₹]/g, '').slice(0, 6);
@@ -141,8 +141,17 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
     );
     // a cell with something unreadable in it is the admin's to fix, never overwritten
     const fresh = added.filter((r) => (values[fareKey(r.fromSeq, r.toSeq, r.seatClass)] ?? '').trim() === '');
+    // blank cells fill can't reach: two stops with no travel time between them
+    const freshKeys = new Set(fresh.map((r) => fareKey(r.fromSeq, r.toSeq, r.seatClass)));
+    const leftBlank = grid.pairs.some((p) =>
+      usable.some((c) => {
+        const key = fareKey(p.fromSeq, p.toSeq, c);
+        return (values[key] ?? '').trim() === '' && !freshKeys.has(key);
+      }),
+    );
+    const noTime = 'Some parts have no travel time between their stops, so they were left blank.';
     if (fresh.length === 0) {
-      setSaid('Every cell already has a fare. Clear a cell to have it filled.');
+      setSaid(leftBlank ? noTime : 'Every cell already has a fare. Clear a cell to have it filled.');
       return;
     }
     setValues((v) => {
@@ -151,7 +160,7 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
       return next;
     });
     setFilled((f) => new Set([...f, ...fresh.map((r) => fareKey(r.fromSeq, r.toSeq, r.seatClass))]));
-    setSaid(`Filled ${plural(fresh.length, 'fare')} by travel time, rounded to ₹10. Check them, then save.`);
+    setSaid(`Filled ${plural(fresh.length, 'fare')} by travel time, rounded to ₹10. Check them, then save.${leftBlank ? ` ${noTime}` : ''}`);
   }
 
   function discard() {
@@ -176,8 +185,8 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
     setPending(true);
     setErrors({});
     const result = await call(() => saveFaresAction(grid.routeId, { rows: typedRows(), stopIds: grid.stopIds }));
-    if (!result) return;
     setPending(false);
+    if (!result) return;
     if (!result.ok) {
       setErrors(result.errors);
       requestAnimationFrame(() => noticeRef.current?.focus());
@@ -187,6 +196,7 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
     setValues(Object.fromEntries(Object.entries(result.cells).map(([k, v]) => [k, toText(v)])));
     setFilled(new Set());
     setSaid('');
+    markSaved();
     toast('Fares saved');
     router.refresh();
   }
@@ -218,7 +228,7 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
   const formError = errors.form;
 
   return (
-    <section className="st-panel fr-grid" aria-labelledby="fr-h-grid" data-fares-dirty={dirty || undefined}>
+    <section ref={rootRef} className="st-panel fr-grid" aria-labelledby="fr-h-grid" data-fares-dirty={dirty || undefined}>
       <div className="fr-grid__head">
         <div>
           <h2 className="st-panel__title" id="fr-h-grid">
@@ -242,6 +252,14 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
           </Button>
         </div>
       </div>
+
+      <FareSummary
+        from={fullPair ? place(fullPair.fromCity, fullPair.fromPoint) : null}
+        to={fullPair ? place(fullPair.toCity, fullPair.toPoint) : null}
+        classes={columns.map((c) => ({ label: SEAT_CLASS_LABEL[c], text: fullPair ? (values[fareKey(fullPair.fromSeq, fullPair.toSeq, c)] ?? '') : '' }))}
+        set={Object.keys(grid.cells).filter((k) => columns.some((c) => k.endsWith(`-${c}`)) && paiseOf(values[k] ?? '') !== null).length}
+        cells={rows.length * columns.length}
+      />
 
       {formError || cellErrors.length > 0 ? (
         <div className="st-callout st-callout--danger fr-notice" ref={noticeRef} tabIndex={-1} role="alert">
@@ -355,9 +373,9 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
         </p>
       ) : null}
 
-      <div className="bp-savebar fr-savebar">
-        <p className="bp-savebar__state" data-dirty={dirty || undefined}>
-          {pending ? 'Saving' : dirty ? `Unsaved changes to ${plural(changedKeys.length, 'fare')}` : 'All fares saved'}
+      <div className="bp-savebar fr-savebar" data-dirty={dirty || pending || undefined}>
+        <p className="bp-savebar__state" data-dirty={dirty || undefined} role="status">
+          {pending ? 'Saving' : dirty ? `Unsaved changes to ${plural(changedKeys.length, 'fare')}` : justSaved ? 'Saved' : 'All fares saved'}
         </p>
         {dirty && !pending ? (
           <Button variant="ghost" onClick={discard}>
@@ -369,5 +387,36 @@ export default function FareGridEditor({ grid }: { grid: FareGrid }) {
         </Button>
       </div>
     </section>
+  );
+}
+
+/** The route's fares in one line, as they stand in the grid: the full-route price per class, and how much is filled. */
+function FareSummary({ from, to, classes, set, cells }: { from: string | null; to: string | null; classes: { label: string; text: string }[]; set: number; cells: number }) {
+  if (!from || !to) return null;
+  return (
+    <div className="fr-sum" aria-live="polite">
+      <p className="fr-sum__ends">
+        {from}
+        <span aria-hidden="true"> → </span>
+        <span className="sr-only"> to </span>
+        {to}
+      </p>
+      <dl className="fr-sum__list">
+        {classes.map((c) => {
+          const p = paiseOf(c.text);
+          const ok = p !== null && !Number.isNaN(p);
+          return (
+            <div key={c.label}>
+              <dt>{c.label}</dt>
+              <dd className={ok ? undefined : 'is-blank'}>{ok ? formatRupees(p!) : 'Not sold'}</dd>
+            </div>
+          );
+        })}
+        <div>
+          <dt>Filled</dt>
+          <dd>{`${set} of ${cells}`}</dd>
+        </div>
+      </dl>
+    </div>
   );
 }

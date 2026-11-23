@@ -27,6 +27,7 @@ import Badge from '../Badge';
 import Button, { buttonClass } from '../Button';
 import { Field } from '../Field';
 import { toast } from '../Toast';
+import { useFormGuard } from '../formGuard';
 import { callFileAction } from './CrewProfileForm';
 import { expiryLabel } from './ExpiryBadge';
 
@@ -109,7 +110,7 @@ export default function CrewDocuments({ crewId, role, name, documents, today }: 
   const missing = kinds.filter((t) => !documents.some((d) => d.type === t)).length;
 
   return (
-    <section className="st-panel cw-docs-panel" aria-labelledby="cw-h-docs">
+    <section className="st-panel cw-docs-panel" aria-labelledby="cw-h-docs" id="cw-h-docs-sec">
       <div className="st-panel__head">
         <div>
           <h2 className="st-panel__title" id="cw-h-docs">
@@ -422,7 +423,7 @@ function DocumentFiles({ documentId, title, files }: { documentId: number; title
                     </span>
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element -- private file, admin-only route
-                    <img className="cw-file__img" src={href} alt="" loading="lazy" width={72} height={72} />
+                    <img className="cw-file__img" src={`${href}?thumb=1`} alt="" loading="lazy" width={72} height={72} />
                   )}
                   <span className="sr-only">Open {what} in a new tab</span>
                 </a>
@@ -509,6 +510,15 @@ function DocumentForm({ crewId, type, doc, onDone }: { crewId: number; type: Doc
   const [pending, setPending] = useState(false);
   const firstRef = useRef<HTMLInputElement>(null);
   const headRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty =
+    label !== (doc?.label ?? '') ||
+    number !== (type === 'aadhaar' ? '' : (doc?.number ?? '')) ||
+    issuedOn !== (doc?.issuedOn ?? '') ||
+    expiresOn !== (doc?.expiresOn ?? '') ||
+    notes !== (doc?.notes ?? '') ||
+    files.length > 0;
+  useFormGuard({ dirty, root: formRef });
 
   useEffect(() => {
     (firstRef.current ?? headRef.current)?.focus();
@@ -526,7 +536,10 @@ function DocumentForm({ crewId, type, doc, onDone }: { crewId: number; type: Doc
     const result = await callFileAction(() =>
       editing ? updateCrewDocumentAction(doc.id, details) : addCrewDocumentAction(crewId, { ...details, type }),
     );
-    if (!result) return;
+    if (!result) {
+      setPending(false);
+      return;
+    }
     if (!result.ok) {
       setPending(false);
       setErrors(result.errors);
@@ -547,7 +560,7 @@ function DocumentForm({ crewId, type, doc, onDone }: { crewId: number; type: Doc
   const errorList = Object.entries(errors).filter(([, m]) => m);
 
   return (
-    <form className="cw-docform" onSubmit={save} noValidate aria-busy={pending || undefined} aria-labelledby={id('h')}>
+    <form ref={formRef} className="cw-docform" onSubmit={save} noValidate aria-busy={pending || undefined} aria-labelledby={id('h')}>
       <h3 className="cw-doc__title" id={id('h')} ref={headRef} tabIndex={-1}>
         {editing ? title : `Add ${inSentence(title)}`}
       </h3>

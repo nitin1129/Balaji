@@ -11,6 +11,7 @@ import Button from '../Button';
 import EmptyState from '../EmptyState';
 import { ErrorSummary, Field, Switch } from '../Field';
 import { toast } from '../Toast';
+import { useFormGuard } from '../formGuard';
 
 /* Surcharges (/admin/surcharges): the list, each rule said as one sentence, and an inline form to
    add one or change one in place (name, percent, dates, weekdays, route and bus, in use). The
@@ -181,7 +182,10 @@ function SurchargeForm({
   const [confirming, setConfirming] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const ids = existing ? `sc${existing.id}` : 'scn';
+  // an open form with changes asks before the page is left; Ctrl+S saves it
+  useFormGuard({ dirty: JSON.stringify(d) !== JSON.stringify(existing ? draftOf(existing) : blank), root: formRef });
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -226,8 +230,8 @@ function SurchargeForm({
         isActive: d.isActive,
       }),
     );
-    if (!result) return;
     setPending(false);
+    if (!result) return;
     if (!result.ok) {
       setErrors(result.errors);
       requestAnimationFrame(() => summaryRef.current?.focus());
@@ -240,8 +244,8 @@ function SurchargeForm({
     if (!existing || pending) return;
     setPending(true);
     const result = await call(() => deleteSurchargeAction(existing.id));
-    if (!result) return;
     setPending(false);
+    if (!result) return;
     if (!result.ok) {
       setConfirming(false);
       setErrors(result.errors);
@@ -255,7 +259,7 @@ function SurchargeForm({
   const allDays = d.weekdays === 0 || d.weekdays === EVERY_DAY;
 
   return (
-    <form className="sc-form" onSubmit={save} noValidate aria-busy={pending || undefined} aria-label={existing ? `Change ${existing.name}` : 'Add a surcharge'}>
+    <form ref={formRef} className="sc-form" onSubmit={save} noValidate aria-busy={pending || undefined} aria-label={existing ? `Change ${existing.name}` : 'Add a surcharge'}>
       <ErrorSummary
         ref={summaryRef}
         errors={errors}

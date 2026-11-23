@@ -114,6 +114,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
           className="sf-table"
           rows={shown}
           rowKey={(s) => s.id}
+          rowHref={(s) => `/admin/staff/${s.id}`}
           empty={empty}
           columns={[
             {

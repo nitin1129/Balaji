@@ -1,9 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { confirmLeave } from '../formGuard';
 
 /* Which route's fares the grid shows. Picking one opens it (?route=id); without script the
-   Show button does the same. Unsaved changes on the grid are guarded by its own leave warning. */
+   Show button does the same. Unsaved changes on the grid ask first, like every staff form. */
 
 export default function RoutePicker({ routes, current }: { routes: { id: number; label: string }[]; current: number }) {
   const router = useRouter();
@@ -20,8 +21,8 @@ export default function RoutePicker({ routes, current }: { routes: { id: number;
           defaultValue={String(current)}
           onChange={(e) => {
             const go = `/admin/fares?route=${e.target.value}`;
-            // the grid warns about unsaved changes with the browser's own prompt
-            if (document.querySelector('[data-fares-dirty]') && !window.confirm('Leave without saving these fares?')) {
+            // unsaved fares on the grid: ask first, as every in-app link does
+            if (!confirmLeave()) {
               e.target.value = String(current);
               return;
             }

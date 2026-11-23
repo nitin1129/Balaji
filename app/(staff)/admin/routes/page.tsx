@@ -112,6 +112,7 @@ export default async function RoutesPage({
           className="sf-table rt-table"
           rows={shown}
           rowKey={(r) => r.id}
+          rowHref={(r) => `/admin/routes/${r.id}`}
           empty={empty}
           columns={[
             {

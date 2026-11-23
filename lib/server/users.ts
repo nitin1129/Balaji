@@ -4,6 +4,10 @@ import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { users } from '@/lib/db/schema';
 import { type SessionUser } from '@/lib/roles';
 import { logActivity } from '@/lib/server/activity';
+import { BAD_EMAIL, BAD_PHONE, isEmail, normalizePhone } from '@/lib/domain/contact';
+
+// the phone and email rules live in lib/domain/contact (pure, so the staff forms check on blur by the same rules)
+export { BAD_EMAIL, BAD_PHONE, isEmail, normalizePhone };
 
 export type { SessionUser };
 
@@ -28,26 +32,6 @@ export function hashPassword(password: string): Promise<string> {
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
-
-/**
- * One stored form per phone number, so every way of typing it finds the same account.
- * Spaces, dashes, dots and brackets are dropped. An Indian mobile, typed bare or as +91, 91 or 0
- * followed by its 10 digits, is kept as those 10 digits (and must start with 6, 7, 8 or 9).
- * Any other number starting with + is kept in E.164 form: + then 8 to 15 digits.
- * Anything else is not a phone number: null. Used at sign-in, sign-up and when staff are added.
- */
-export function normalizePhone(phone: string): string | null {
-  if (typeof phone !== 'string') return null;
-  const raw = phone.trim().replace(/[\s\-.()]/g, '');
-  // 10 digits, optionally after +91, 91 or 0 (the only + this can match is +91)
-  const indian = /^(?:\+91|91|0)?(\d{10})$/.exec(raw);
-  if (indian) return /^[6-9]\d{9}$/.test(indian[1]) ? indian[1] : null;
-  if (raw.startsWith('+91')) return null; // +91 with the wrong number of digits
-  return /^\+[1-9]\d{7,14}$/.test(raw) ? raw : null;
-}
-
-/** What /signup says when the phone number cannot be used. */
-export const BAD_PHONE = 'Enter a 10-digit mobile number';
 
 // compared against when no account matches, so a wrong email takes as long as a wrong password
 const NO_ACCOUNT_HASH = bcrypt.hashSync('no account has this password', COST);
@@ -155,16 +139,6 @@ export class SignupError extends Error {
 
 const DUPLICATE_PHONE = 'That phone number already has an account';
 const DUPLICATE_EMAIL = 'That email already has an account';
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Something with one @ and a dot after it, short enough to store: good enough to send mail to. */
-export function isEmail(email: string): boolean {
-  return email.length <= 191 && EMAIL.test(email);
-}
-
-/** What a field says when the email cannot be used. */
-export const BAD_EMAIL = 'Type an email address, like name@example.com';
 
 /** MySQL's duplicate-key error, as mysql2 gives it or as Drizzle wraps it: its message, or null. */
 export function duplicateKey(error: unknown): string | null {

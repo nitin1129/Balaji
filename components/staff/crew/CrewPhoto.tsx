@@ -80,74 +80,74 @@ export default function CrewPhoto({ crewId, name, photoPath }: { crewId: number;
   }
 
   return (
-    <section className="st-panel sf-form" aria-labelledby="cw-h-photo">
-      <div className="sf-section">
-        <div className="sf-section__head">
-          <h2 className="sf-section__title" id="cw-h-photo">
+    <section className="fp-sec" aria-labelledby="cw-h-photo" id="cw-h-photo-sec">
+      <div className="fp-sec__head">
+        <div className="fp-sec__text">
+          <h2 className="fp-sec__title" id="cw-h-photo">
             Photo
           </h2>
-          <p className="sf-section__desc">A clear face photo, so conductors and the office know who is driving. Only admins see it.</p>
+          <p className="fp-sec__desc">A clear face photo, so conductors and the office know who is driving. Only admins see it.</p>
         </div>
-        <div className="sf-section__body">
-          <div className="cw-photo">
-            <CrewAvatar name={name} photoPath={photoPath} size="lg" />
-            <div className="cw-photo__actions">
-              <input
-                ref={picker}
-                id={`cw-photo-pick-${crewId}`}
-                className="sr-only"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={busy !== null}
-                onChange={(e) => upload(e.target.files?.[0])}
-              />
-              <label
-                className={buttonClass({ variant: photoPath ? 'secondary' : 'primary', className: `cw-pick${busy !== null ? ' is-disabled' : ''}` })}
-                htmlFor={`cw-photo-pick-${crewId}`}
-                aria-disabled={busy !== null || undefined}
-              >
-                {busy === 'upload' ? <span className="st-btn__spinner" aria-hidden="true" /> : <ImageIcon />}
-                <span className="st-btn__label">{busy === 'upload' ? 'Uploading' : photoPath ? 'Replace photo' : 'Add a photo'}</span>
-              </label>
-              {photoPath && !confirming ? (
-                <Button variant="ghost" icon={TrashIcon} disabled={busy !== null} onClick={() => setConfirming(true)}>
-                  Remove
-                </Button>
-              ) : null}
-              <p className="st-field__hint">JPEG, PNG or WebP, under 10 MB.</p>
+      </div>
+      <div className="fp-sec__body">
+        <div className="cw-photo">
+          <CrewAvatar name={name} photoPath={photoPath} size="lg" />
+          <div className="cw-photo__actions">
+            <input
+              ref={picker}
+              id={`cw-photo-pick-${crewId}`}
+              className="sr-only"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={busy !== null}
+              onChange={(e) => upload(e.target.files?.[0])}
+            />
+            <label
+              className={buttonClass({ variant: photoPath ? 'secondary' : 'primary', className: `cw-pick${busy !== null ? ' is-disabled' : ''}` })}
+              htmlFor={`cw-photo-pick-${crewId}`}
+              aria-disabled={busy !== null || undefined}
+            >
+              {busy === 'upload' ? <span className="st-btn__spinner" aria-hidden="true" /> : <ImageIcon />}
+              <span className="st-btn__label">{busy === 'upload' ? 'Uploading' : photoPath ? 'Replace photo' : 'Add a photo'}</span>
+            </label>
+            {photoPath && !confirming ? (
+              <Button variant="ghost" icon={TrashIcon} disabled={busy !== null} onClick={() => setConfirming(true)}>
+                Remove
+              </Button>
+            ) : null}
+            <p className="st-field__hint">JPEG, PNG or WebP, under 10 MB.</p>
+          </div>
+        </div>
+
+        {confirming ? (
+          <div
+            className="st-callout st-callout--danger sf-confirm"
+            role="group"
+            aria-label={`Remove ${first}’s photo`}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setConfirming(false);
+            }}
+          >
+            <p>
+              <strong>Remove {first}’s photo?</strong> The file is deleted.
+            </p>
+            <div className="sf-confirm__actions">
+              <Button variant="danger" className="st-btn--danger-solid" loading={busy === 'remove'} onClick={remove}>
+                {busy === 'remove' ? 'Removing' : 'Remove photo'}
+              </Button>
+              <button ref={cancelRef} type="button" className="st-btn st-btn--ghost st-btn--md" disabled={busy !== null} onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
             </div>
           </div>
+        ) : null}
 
-          {confirming ? (
-            <div
-              className="st-callout st-callout--danger sf-confirm"
-              role="group"
-              aria-label={`Remove ${first}’s photo`}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setConfirming(false);
-              }}
-            >
-              <p>
-                <strong>Remove {first}’s photo?</strong> The file is deleted.
-              </p>
-              <div className="sf-confirm__actions">
-                <Button variant="danger" className="st-btn--danger-solid" loading={busy === 'remove'} onClick={remove}>
-                  {busy === 'remove' ? 'Removing' : 'Remove photo'}
-                </Button>
-                <button ref={cancelRef} type="button" className="st-btn st-btn--ghost st-btn--md" disabled={busy !== null} onClick={() => setConfirming(false)}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          {error ? (
-            <p className="st-field__error" role="alert">
-              <AlertIcon />
-              {error}
-            </p>
-          ) : null}
-        </div>
+        {error ? (
+          <p className="st-field__error" role="alert">
+            <AlertIcon />
+            {error}
+          </p>
+        ) : null}
       </div>
     </section>
   );

@@ -3,20 +3,26 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { CheckIcon, PlusIcon } from '@/components/icons';
-import { formatPhone } from '@/lib/format';
+import { BAD_EMAIL, BAD_PHONE, isEmail, normalizePhone } from '@/lib/domain/contact';
+import { formatPhone, initials } from '@/lib/format';
 import { roleTitle, type StaffRole } from '@/lib/roles';
 import { createStaffAction, updateStaffAction, type StaffActionResult } from '@/lib/server/staff-actions';
 import type { BusChoice, StaffErrors } from '@/lib/server/staff';
 import Badge from './Badge';
 import Button from './Button';
 import { ErrorSummary, Field, Segmented, Switch } from './Field';
+import FormBar, { barState } from './FormBar';
+import { AsideCard, FormLayout, FormSection, Tips } from './FormLayout';
 import PasswordField, { CopyButton } from './PasswordField';
 import { toast } from './Toast';
+import { useFormGuard, useSavedFlash } from './formGuard';
 
 /* Add a staff member (/admin/staff/new) or change one's details (/admin/staff/[id]). Role comes
    first because it decides the rest: a conductor needs a phone and a bus, the ticket team may be
-   allowed to edit UPI IDs, an admin needs nothing more. Every problem is shown next to its field
-   and listed at the top; what was typed always stays. */
+   allowed to edit UPI IDs, an admin needs nothing more. Beside the form, their sign-in card follows
+   what is typed. A phone or email that can't be used says so as soon as the field is left; every
+   problem the server finds is shown next to its field and listed at the top; what was typed always
+   stays. `after` is the rest of the main column on the edit page (password, access). */
 
 export const OFFLINE = 'Not saved. Check the connection and try again.';
 
@@ -63,32 +69,81 @@ type Existing = {
 
 type Created = { name: string; phone: string; email: string; password: string };
 
+type Values = { role: StaffRole; name: string; phone: string; email: string; busId: string; canEditUpi: boolean; password: string };
+type Checked = 'name' | 'phone' | 'email';
+
+/** A problem the browser can see as soon as a field is left; the server checks everything again. */
+function blurProblem(key: Checked, v: Values): string | undefined {
+  if (key === 'phone') return v.phone.trim() && !normalizePhone(v.phone) ? BAD_PHONE : undefined;
+  if (key === 'email') return v.email.trim() && !isEmail(v.email.trim().toLowerCase()) ? BAD_EMAIL : undefined;
+  return v.name.trim().length > 191 ? 'Use a shorter name' : undefined;
+}
+
 export default function StaffForm({
   buses,
   existing,
   defaultRole = 'conductor',
+  after,
 }: {
   buses: BusChoice[];
   /** The person being edited; absent when adding someone new. */
   existing?: Existing;
   defaultRole?: StaffRole;
+  /** More of the page's main column, under the form (the edit page's password and access panels). */
+  after?: React.ReactNode;
 }) {
   const router = useRouter();
   const editing = existing !== undefined;
-  const [role, setRole] = useState<StaffRole>(existing?.role ?? defaultRole);
-  const [name, setName] = useState(existing?.name ?? '');
-  const [phone, setPhone] = useState(existing?.phone ? formatPhone(existing.phone) : '');
-  const [email, setEmail] = useState(existing?.email ?? '');
-  const [busId, setBusId] = useState(existing?.busId ? String(existing.busId) : '');
-  const [canEditUpi, setCanEditUpi] = useState(existing?.canEditUpi ?? false);
+  const [initial] = useState<Values>(() => ({
+    role: existing?.role ?? defaultRole,
+    name: existing?.name ?? '',
+    phone: existing?.phone ? formatPhone(existing.phone) : '',
+    email: existing?.email ?? '',
+    busId: existing?.busId ? String(existing.busId) : '',
+    canEditUpi: existing?.canEditUpi ?? false,
+    password: '',
+  }));
+  const [role, setRole] = useState<StaffRole>(initial.role);
+  const [name, setName] = useState(initial.name);
+  const [phone, setPhone] = useState(initial.phone);
+  const [email, setEmail] = useState(initial.email);
+  const [busId, setBusId] = useState(initial.busId);
+  const [canEditUpi, setCanEditUpi] = useState(initial.canEditUpi);
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<StaffErrors>({});
+  const [left, setLeft] = useState<Set<Checked>>(() => new Set());
   const [pending, setPending] = useState(false);
   const [created, setCreated] = useState<Created | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [saved, markSaved] = useSavedFlash(`staff-${existing?.id ?? 'new'}`);
+
+  const values: Values = { role, name, phone, email, busId, canEditUpi, password };
+  const dirty = created === null && JSON.stringify(values) !== JSON.stringify(initial);
+  useFormGuard({ dirty, root: formRef });
 
   // a problem is fixed as soon as that field changes: drop its message
   const clear = (key: keyof StaffErrors) => setErrors((e) => (e[key] || e.form ? { ...e, [key]: undefined, form: undefined } : e));
+
+  /** Leaving a field: say at once if it can't be used; otherwise it gets a tick. */
+  const leave = (key: Checked) => {
+    setLeft((l) => (l.has(key) ? l : new Set(l).add(key)));
+    const problem = blurProblem(key, values);
+    if (problem) setErrors((e) => ({ ...e, [key]: problem }));
+  };
+  const looksRight = (key: Checked) => left.has(key) && values[key].trim() !== '' && !errors[key] && !blurProblem(key, values);
+
+  function discard() {
+    setRole(initial.role);
+    setName(initial.name);
+    setPhone(initial.phone);
+    setEmail(initial.email);
+    setBusId(initial.busId);
+    setCanEditUpi(initial.canEditUpi);
+    setPassword('');
+    setErrors({});
+    setLeft(new Set());
+  }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -107,6 +162,7 @@ export default function StaffForm({
       return;
     }
     if (existing) {
+      markSaved();
       toast('Changes saved');
       router.refresh();
       return;
@@ -116,20 +172,27 @@ export default function StaffForm({
     router.refresh();
   }
 
+  const busCode = buses.find((b) => String(b.id) === busId)?.code ?? null;
+
   if (created) {
     return (
-      <SignInDetails
-        created={created}
-        onAnother={() => {
-          setCreated(null);
-          setName('');
-          setPhone('');
-          setEmail('');
-          setBusId('');
-          setCanEditUpi(false);
-          setPassword('');
-        }}
-      />
+      <FormLayout
+        aside={<StaffCard role={role} name={created.name} phone={created.phone} email={created.email} busCode={busCode} canEditUpi={canEditUpi} />}
+      >
+        <SignInDetails
+          created={created}
+          onAnother={() => {
+            setCreated(null);
+            setName('');
+            setPhone('');
+            setEmail('');
+            setBusId('');
+            setCanEditUpi(false);
+            setPassword('');
+            setLeft(new Set());
+          }}
+        />
+      </FormLayout>
     );
   }
 
@@ -143,33 +206,30 @@ export default function StaffForm({
     { key: 'password', id: 'sf-password', label: 'Password' },
   ];
 
-  return (
-    <form className="st-panel sf-form" onSubmit={save} noValidate aria-busy={pending || undefined}>
-      <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
+  const aside = (
+    <>
+      <StaffCard role={role} name={name} phone={phone} email={email} busCode={busCode} canEditUpi={canEditUpi} />
+      <Tips
+        items={
+          editing
+            ? ['A new phone or email changes what they sign in with. Tell them.', 'To give someone another role, add a new account and disable this one.']
+            : [
+                'They sign in with the phone or email you give here, and the password below.',
+                'After adding, copy the sign-in details and send them. The password is shown once.',
+                role === 'conductor' ? 'A conductor works on one bus. You can move them to another later.' : 'Disable an account when someone leaves, instead of sharing it.',
+              ]
+        }
+      />
+    </>
+  );
 
-      <section className="sf-section" aria-labelledby="sf-h-role">
-        <div className="sf-section__head">
-          <h2 className="sf-section__title" id="sf-h-role">
-            Role
-          </h2>
-          <p className="sf-section__desc">
-            {editing ? 'Fixed once the account exists.' : 'Decides what they can do and which details they need.'}
-          </p>
-        </div>
-        <div className="sf-section__body">
-          {editing ? (
-            <div className="st-field">
-              <p className="sr-only" id="sf-role">
-                Role
-              </p>
-              <p>
-                <Badge tone="plain">{roleTitle(role)}</Badge>
-              </p>
-              <p className="st-field__hint">
-                Role can’t be changed. To give someone another role, add a new account for them and disable this one.
-              </p>
-            </div>
-          ) : (
+  return (
+    <FormLayout aside={aside}>
+      <form ref={formRef} className="fp-form" onSubmit={save} noValidate aria-busy={pending || undefined} data-saved={saved || undefined}>
+        <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
+
+        {editing ? null : (
+          <FormSection id="sf-h-role" title="Role" description="Decides what they can do and which details they need.">
             <Segmented
               name="sf-role"
               legend="Role"
@@ -182,19 +242,11 @@ export default function StaffForm({
               hint={ROLE_HINT[role]}
               hideLegend
             />
-          )}
-        </div>
-      </section>
+          </FormSection>
+        )}
 
-      <section className="sf-section" aria-labelledby="sf-h-details">
-        <div className="sf-section__head">
-          <h2 className="sf-section__title" id="sf-h-details">
-            Details
-          </h2>
-          <p className="sf-section__desc">Who they are and how to reach them.</p>
-        </div>
-        <div className="sf-section__body">
-          <Field id="sf-name" label="Name" error={errors.name}>
+        <FormSection id="sf-h-details" title="Details" description="Who they are and how to reach them.">
+          <Field id="sf-name" label="Name" error={errors.name} valid={looksRight('name')}>
             {(c) => (
               <input
                 {...c}
@@ -204,6 +256,7 @@ export default function StaffForm({
                   setName(e.target.value);
                   clear('name');
                 }}
+                onBlur={() => leave('name')}
                 autoComplete="off"
                 maxLength={191}
               />
@@ -212,18 +265,16 @@ export default function StaffForm({
           <Field
             id="sf-phone"
             label="Mobile number"
+            span={6}
             optional={role !== 'conductor'}
             error={errors.phone}
-            hint={
-              role === 'conductor'
-                ? 'Required. Passengers and agents call this number. 10 digits, like 98400 12345.'
-                : '10 digits, like 98400 12345. Add a phone or an email, or both.'
-            }
+            valid={looksRight('phone')}
+            hint={role === 'conductor' ? 'Passengers and agents call it. 10 digits, like 98400 12345.' : '10 digits, like 98400 12345. A phone or an email, or both.'}
           >
             {(c) => (
               <input
                 {...c}
-                className="st-input st-input--short"
+                className="st-input"
                 type="tel"
                 inputMode="tel"
                 value={phone}
@@ -231,12 +282,13 @@ export default function StaffForm({
                   setPhone(e.target.value);
                   clear('phone');
                 }}
+                onBlur={() => leave('phone')}
                 autoComplete="off"
                 maxLength={32}
               />
             )}
           </Field>
-          <Field id="sf-email" label="Email" optional error={errors.email}>
+          <Field id="sf-email" label="Email" span={6} optional error={errors.email} valid={looksRight('email')}>
             {(c) => (
               <input
                 {...c}
@@ -249,6 +301,7 @@ export default function StaffForm({
                   clear('email');
                   if (errors.phone?.startsWith('Add a phone')) clear('phone');
                 }}
+                onBlur={() => leave('email')}
                 autoComplete="off"
                 autoCapitalize="off"
                 spellCheck={false}
@@ -266,13 +319,14 @@ export default function StaffForm({
             <Field
               id="sf-bus"
               label="Bus"
+              span={6}
               error={errors.busId}
               hint={`Each bus has one conductor.${takenNote ? ' A bus that already has one is listed but can’t be chosen.' : ''}`}
             >
               {(c) => (
                 <select
                   {...c}
-                  className="st-select st-input--short"
+                  className="st-select"
                   value={busId}
                   onChange={(e) => {
                     setBusId(e.target.value);
@@ -294,18 +348,10 @@ export default function StaffForm({
               )}
             </Field>
           )}
-        </div>
-      </section>
+        </FormSection>
 
-      {role === 'team' ? (
-        <section className="sf-section" aria-labelledby="sf-h-perm">
-          <div className="sf-section__head">
-            <h2 className="sf-section__title" id="sf-h-perm">
-              Permissions
-            </h2>
-            <p className="sf-section__desc">Extra things this person may do.</p>
-          </div>
-          <div className="sf-section__body">
+        {role === 'team' ? (
+          <FormSection id="sf-h-perm" title="Permissions" description="Extra things this person may do.">
             <Switch
               id="sf-upi"
               label="May edit UPI IDs"
@@ -313,19 +359,11 @@ export default function StaffForm({
               onChange={setCanEditUpi}
               hint="Lets them add and change the UPI IDs customers pay to. Leave off unless they handle payments."
             />
-          </div>
-        </section>
-      ) : null}
+          </FormSection>
+        ) : null}
 
-      {!editing ? (
-        <section className="sf-section" aria-labelledby="sf-h-pass">
-          <div className="sf-section__head">
-            <h2 className="sf-section__title" id="sf-h-pass">
-              Sign-in
-            </h2>
-            <p className="sf-section__desc">The password they type with their phone or email. You can set a new one later.</p>
-          </div>
-          <div className="sf-section__body">
+        {!editing ? (
+          <FormSection id="sf-h-pass" title="Sign-in" description="The password they type with their phone or email. You can set a new one later.">
             <PasswordField
               id="sf-password"
               value={password}
@@ -336,21 +374,91 @@ export default function StaffForm({
               error={errors.password}
               forWhom={name}
             />
-          </div>
-        </section>
-      ) : null}
+          </FormSection>
+        ) : null}
 
-      <div className="sf-actions">
-        {editing ? null : (
-          <Button href="/admin/staff" variant="ghost">
-            Cancel
+        <FormBar float={editing ? 'dirty' : 'always'} state={barState({ pending, saved, dirty })} idle={editing ? 'All changes saved' : 'They can sign in as soon as you add them'}>
+          {editing ? (
+            dirty && !pending ? (
+              <Button variant="ghost" onClick={discard}>
+                Discard
+              </Button>
+            ) : null
+          ) : (
+            <Button href="/admin/staff" variant="ghost">
+              Cancel
+            </Button>
+          )}
+          <Button type="submit" variant="primary" icon={editing ? CheckIcon : PlusIcon} loading={pending} disabled={editing && !dirty}>
+            {pending ? (editing ? 'Saving' : 'Adding') : editing ? 'Save changes' : SUBMIT[role]}
           </Button>
-        )}
-        <Button type="submit" variant="primary" icon={editing ? CheckIcon : PlusIcon} loading={pending}>
-          {pending ? (editing ? 'Saving' : 'Adding') : editing ? 'Save changes' : SUBMIT[role]}
-        </Button>
+        </FormBar>
+      </form>
+      {after}
+    </FormLayout>
+  );
+}
+
+const ROLE_NOTE: Record<StaffRole, string> = {
+  conductor: 'Signs in to the conductor screens for their bus.',
+  team: 'Signs in to the ticket team screens.',
+  admin: 'Signs in here, to the admin area.',
+};
+
+/** The sign-in card beside the form: who it is, their role and what they sign in with, as typed. */
+function StaffCard({
+  role,
+  name,
+  phone,
+  email,
+  busCode,
+  canEditUpi,
+}: {
+  role: StaffRole;
+  name: string;
+  phone: string;
+  email: string;
+  busCode: string | null;
+  canEditUpi: boolean;
+}) {
+  const stored = normalizePhone(phone);
+  const phoneShown = phone.trim() ? (stored ? formatPhone(stored) : phone.trim()) : '';
+  const emailShown = email.trim().toLowerCase();
+  return (
+    <AsideCard title="Sign-in card" meta="Follows what you type">
+      <div className="pv-id">
+        <span className="pv-id__avatar" aria-hidden="true">
+          {name.trim() ? initials(name) : '?'}
+        </span>
+        <div className="pv-id__text">
+          <p className={`pv-id__name${name.trim() ? '' : ' is-blank'}`}>{name.trim() || 'Their name'}</p>
+          <Badge tone="plain">{roleTitle(role)}</Badge>
+        </div>
       </div>
-    </form>
+      <dl className="pv-rows">
+        <div>
+          <dt>Phone</dt>
+          <dd className={phoneShown ? undefined : 'is-blank'}>{phoneShown || 'Not given'}</dd>
+        </div>
+        <div>
+          <dt>Email</dt>
+          <dd className={emailShown ? undefined : 'is-blank'}>{emailShown || 'Not given'}</dd>
+        </div>
+        {role === 'conductor' ? (
+          <div>
+            <dt>Bus</dt>
+            <dd className={busCode ? undefined : 'is-blank'}>{busCode ?? 'Not chosen yet'}</dd>
+          </div>
+        ) : null}
+        {role === 'team' ? (
+          <div>
+            <dt>UPI IDs</dt>
+            <dd>{canEditUpi ? 'May edit' : 'Can’t edit'}</dd>
+          </div>
+        ) : null}
+      </dl>
+      <p className="pv-note">{phoneShown || emailShown ? ROLE_NOTE[role] : 'Needs a phone or an email to sign in with.'}</p>
+    </AsideCard>
   );
 }
 
@@ -414,7 +522,7 @@ function SignInDetails({ created, onAnother }: { created: Created; onAnother: ()
           Add another
         </Button>
         <Button href="/admin/staff" variant="primary">
-          Back to staff
+          Done
         </Button>
       </div>
     </section>

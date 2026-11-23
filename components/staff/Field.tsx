@@ -1,13 +1,16 @@
 'use client';
 
 import { forwardRef } from 'react';
-import { AlertIcon } from '@/components/icons';
+import { AlertIcon, CheckIcon } from '@/components/icons';
 
 /* The staff form vocabulary: a field (label above, the control, its error, then a hint), the
    error summary a form shows after a failed save, a switch and a segmented choice. Inputs and
    selects are plain elements with `st-input` / `st-select`, so they keep every native behaviour. */
 
 export type ControlProps = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true };
+
+/** How many of a form grid's 12 columns a field takes on a wide form; phones always take all 12. */
+export type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12;
 
 /** A labelled field. `children` gets the id, aria-describedby and aria-invalid to put on the control. */
 export function Field({
@@ -16,6 +19,8 @@ export function Field({
   hint,
   error,
   optional = false,
+  span,
+  valid = false,
   children,
 }: {
   id: string;
@@ -23,14 +28,24 @@ export function Field({
   hint?: React.ReactNode;
   error?: string;
   optional?: boolean;
+  /** Its width in a form grid (FormSection): 6 pairs two short fields on one row. */
+  span?: Span;
+  /** Checked when the field was left and reads right: a small tick by the label. */
+  valid?: boolean;
   children: (control: ControlProps) => React.ReactNode;
 }) {
   const describedBy = [error ? `${id}-error` : '', hint ? `${id}-hint` : ''].filter(Boolean).join(' ') || undefined;
   return (
-    <div className="st-field" data-invalid={error ? true : undefined}>
+    <div className="st-field" data-invalid={error ? true : undefined} data-span={span} data-valid={valid && !error ? true : undefined}>
       <label className="st-field__label" htmlFor={id}>
         {label}
         {optional ? <span className="st-field__opt">Optional</span> : null}
+        {valid && !error ? (
+          <span className="st-field__ok">
+            <CheckIcon />
+            <span className="sr-only">Looks right</span>
+          </span>
+        ) : null}
       </label>
       {children({ id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })}
       {error ? (
@@ -151,6 +166,7 @@ export function Segmented<V extends string>({
   onChange,
   hint,
   hideLegend = false,
+  span,
 }: {
   name: string;
   legend: string;
@@ -160,9 +176,10 @@ export function Segmented<V extends string>({
   options: { value: V; label: string }[];
   onChange: (value: V) => void;
   hint?: React.ReactNode;
+  span?: Span;
 }) {
   return (
-    <fieldset className="st-field st-seg-field" aria-describedby={hint ? `${name}-hint` : undefined}>
+    <fieldset className="st-field st-seg-field" data-span={span} aria-describedby={hint ? `${name}-hint` : undefined}>
       <legend className={hideLegend ? 'sr-only' : 'st-field__label'}>{legend}</legend>
       <div className="st-seg">
         {options.map((o) => (

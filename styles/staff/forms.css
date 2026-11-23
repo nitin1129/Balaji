@@ -448,3 +448,855 @@
   line-height: 1.45;
   resize: vertical;
 }
+
+/* ======================================================================================
+   Form pages (components/staff/FormLayout.tsx, FormBar.tsx): every add, edit and view page.
+   A main column of section cards and a sticky aside with a live preview; one 12-column field
+   grid; an action bar that stays at the foot of the screen; a profile header for view pages.
+   ====================================================================================== */
+
+/* ---------- the two columns ---------- */
+
+.fp {
+  container: fp / inline-size;
+  max-width: 1180px;
+}
+
+.fp__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-5);
+  align-items: start;
+}
+
+.fp__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+.fp__aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+/* wide enough for both: the form takes about two thirds, the aside stays in view beside it */
+@container fp (min-width: 860px) {
+  .fp__cols {
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+    gap: var(--st-6);
+  }
+
+  .fp__aside {
+    position: sticky;
+    inset-block-start: calc(var(--st-top-h) + var(--st-5));
+    /* a tall aside (a long seat map) scrolls on its own rather than running off the screen */
+    max-height: calc(100dvh - var(--st-top-h) - var(--st-8));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    /* room for the cards' shadows inside the scroll box */
+    margin: -4px;
+    padding: 4px;
+  }
+}
+
+/* stacked: the preview comes first, as a compact card; tips are left out */
+@container fp (max-width: 859.98px) {
+  .fp__aside {
+    order: -1;
+  }
+
+  .fp__aside .pv-tips,
+  .fp__aside .pv--wide-only {
+    display: none;
+  }
+}
+
+/* a form inside the main column: its own sections, then its bar */
+.fp-form {
+  container: fp-form / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+/* ---------- a section card ---------- */
+
+.fp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-5);
+  min-width: 0;
+  padding: var(--st-6);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+  /* a jump link lands with the title clear of the top bar and the section links */
+  scroll-margin-top: calc(var(--st-top-h) + 64px);
+}
+
+.fp-sec__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--st-2) var(--st-4);
+}
+
+.fp-sec__text {
+  min-width: 0;
+  max-width: 62ch;
+}
+
+.fp-sec__title {
+  font-size: var(--st-text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.fp-sec__title:focus {
+  outline: none;
+}
+
+.fp-sec__desc {
+  margin-top: 2px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.fp-sec__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+/* a section that appears once an earlier choice is made (Add a bus): it settles in, once */
+.fp-sec[data-reveal] {
+  animation: fp-reveal var(--st-mid) var(--st-ease);
+}
+
+@keyframes fp-reveal {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* phones: every card of the page with the same, closer padding (forms and the panels after them) */
+@container fp (max-width: 519.98px) {
+  .fp-sec {
+    padding: var(--st-5) var(--st-4);
+  }
+}
+
+/* ---------- the field grid ---------- */
+
+.fp-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--st-5) var(--st-4);
+  align-items: start;
+}
+
+.fp-grid > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+@container fp-form (min-width: 520px) {
+  .fp-grid > [data-span='3'] {
+    grid-column: span 3;
+  }
+
+  .fp-grid > [data-span='4'] {
+    grid-column: span 4;
+  }
+
+  .fp-grid > [data-span='5'] {
+    grid-column: span 5;
+  }
+
+  .fp-grid > [data-span='6'] {
+    grid-column: span 6;
+  }
+
+  .fp-grid > [data-span='7'] {
+    grid-column: span 7;
+  }
+
+  .fp-grid > [data-span='8'] {
+    grid-column: span 8;
+  }
+}
+
+/* in the grid a field fills its track: one left edge, one right edge */
+.fp-grid .st-input--short,
+.fp-grid .st-pass__row,
+.fp-grid .st-pass__note,
+.fp-grid .st-field__hint {
+  max-width: none;
+}
+
+/* a segmented choice fills its track too, its options sharing the width; same height as an input */
+.fp-grid .st-seg {
+  display: flex;
+  width: 100%;
+}
+
+.fp-grid .st-seg__label {
+  min-height: 32px;
+  padding-inline: var(--st-3);
+}
+
+.fp-grid .st-seg__opt {
+  flex: 1 1 0;
+}
+
+/* a field that was left and reads right: a small tick by its label */
+.st-field__ok {
+  display: inline-flex;
+  align-self: center;
+  color: var(--st-success);
+  animation: fp-pop var(--st-mid) var(--st-ease);
+}
+
+.st-field__ok .st-icon {
+  width: 16px;
+  height: 16px;
+}
+
+@keyframes fp-pop {
+  from {
+    opacity: 0;
+    scale: 0.25;
+  }
+}
+
+/* an error arrives under its field without a jolt */
+.st-field__error {
+  animation: fp-rise var(--st-mid) var(--st-ease);
+}
+
+@keyframes fp-rise {
+  from {
+    opacity: 0;
+    translate: 0 -3px;
+  }
+}
+
+/* ---------- the action bar ---------- */
+
+.fp-bar {
+  position: sticky;
+  inset-block-end: max(var(--st-3), env(safe-area-inset-bottom));
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-3);
+  padding: var(--st-3) var(--st-3) var(--st-3) var(--st-5);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-pop);
+}
+
+/* an edit form's bar rests at the form's foot until there is something to save */
+.fp-bar[data-float='dirty']:not([data-state='dirty'], [data-state='saving']) {
+  position: relative;
+  inset-block-end: auto;
+  z-index: auto;
+  box-shadow: var(--st-shadow-1);
+}
+
+.fp-bar__state {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--st-2);
+  min-width: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.35;
+}
+
+.fp-bar__state .st-icon,
+.fp-bar__state .st-btn__spinner {
+  width: 16px;
+  height: 16px;
+}
+
+.fp-bar[data-state='dirty'] .fp-bar__state {
+  color: var(--st-ink);
+  font-weight: 550;
+}
+
+.fp-bar[data-state='saved'] .fp-bar__state {
+  color: var(--st-success);
+  font-weight: 550;
+}
+
+.fp-bar__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--st-warning);
+  box-shadow: 0 0 0 3px var(--st-warning-bg);
+}
+
+.fp-bar__keys {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  white-space: nowrap;
+}
+
+.fp-bar__keys kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--st-line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--st-surface-2);
+  color: var(--st-ink-2);
+  font-family: var(--st-font);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+}
+
+.fp-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--st-2);
+  margin-inline-start: auto;
+}
+
+@media (pointer: coarse), (max-width: 639.98px) {
+  .fp-bar__keys {
+    display: none;
+  }
+}
+
+@container fp-form (max-width: 419.98px) {
+  .fp-bar {
+    padding-inline-start: var(--st-4);
+  }
+
+  .fp-bar__state {
+    flex-basis: 100%;
+  }
+
+  .fp-bar__actions {
+    flex: 1 1 100%;
+  }
+
+  .fp-bar__actions .st-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* toasts lift above a page's action bar, so they never sit on the Save button */
+.st-app:has(.fp-bar) .st-toasts {
+  inset-block-end: calc(max(var(--st-3), env(safe-area-inset-bottom)) + 80px);
+}
+
+/* just saved: the form's cards ring once in green, as the bar says Saved */
+.fp-form[data-saved] > .fp-sec {
+  animation: fp-saved 1400ms var(--st-ease);
+}
+
+@keyframes fp-saved {
+  0%,
+  30% {
+    border-color: var(--st-success-line);
+    box-shadow: 0 0 0 3px var(--st-success-bg), var(--st-shadow-1);
+  }
+}
+
+/* ---------- the aside: preview card and tips ---------- */
+
+.pv {
+  overflow: hidden;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+}
+
+.pv__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-3);
+  padding: var(--st-3) var(--st-5);
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+}
+
+.pv__title {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+}
+
+.pv__meta {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+}
+
+.pv__body {
+  padding: var(--st-5);
+}
+
+.pv-tips {
+  padding: 0 var(--st-2);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.5;
+}
+
+.pv-tips ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-2);
+  padding-inline-start: 1.1em;
+  list-style: disc;
+}
+
+.pv-tips li::marker {
+  color: var(--st-ink-4);
+}
+
+/* the person (or bus) on a preview card: initials or photo, name, kind */
+.pv-id {
+  display: flex;
+  align-items: center;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+.pv-id__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--st-surface-3);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.pv-id__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pv-id__avatar--square {
+  width: 60px;
+  height: 68px;
+  border-radius: var(--st-r-md);
+}
+
+.pv-id__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pv-id__name {
+  max-width: 100%;
+  color: var(--st-ink);
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.pv-id__name.is-blank {
+  color: var(--st-ink-4);
+  font-weight: 550;
+}
+
+.pv-id__sub {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* label and value rows under it */
+.pv-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-2);
+  margin-top: var(--st-4);
+  padding-top: var(--st-4);
+  border-top: 1px dashed var(--st-line-strong);
+  font-size: var(--st-text-md);
+}
+
+.pv-rows > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--st-3);
+}
+
+.pv-rows dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.6;
+}
+
+.pv-rows dd {
+  min-width: 0;
+  color: var(--st-ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pv-rows dd.is-blank {
+  color: var(--st-ink-4);
+}
+
+/* small status pills: a dot and a word, never colour alone */
+.pv-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pv-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 6px;
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-xs);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.pv-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-line-strong);
+}
+
+.pv-dot[data-status='ok']::before {
+  background: var(--st-success);
+}
+
+.pv-dot[data-status='soon']::before {
+  background: var(--st-warning);
+}
+
+.pv-dot[data-status='expired']::before {
+  background: var(--st-danger);
+}
+
+.pv-dot[data-status='missing'] {
+  border-style: dashed;
+  color: var(--st-ink-3);
+}
+
+.pv-note {
+  margin-top: var(--st-4);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* stacked above the form on a narrow screen: just the card's top, so the form starts high */
+@container fp (max-width: 859.98px) {
+  .fp__aside .pv__head {
+    display: none;
+  }
+
+  .fp__aside .pv__body {
+    padding: var(--st-4);
+  }
+
+  .fp__aside .pv-rows,
+  .fp__aside .pv-note {
+    display: none;
+  }
+}
+
+/* ---------- view pages: the profile header ---------- */
+
+.pf-head {
+  align-items: flex-end;
+}
+
+.pf-head__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pf-head__id {
+  display: flex;
+  align-items: center;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+.pf-head__media {
+  flex: none;
+}
+
+.pf-head__name {
+  min-width: 0;
+}
+
+.pf-head__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2);
+  margin-top: 6px;
+}
+
+.pf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-3) var(--st-8);
+  margin-top: var(--st-5);
+}
+
+.pf-facts__item {
+  min-width: 0;
+}
+
+.pf-facts dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.pf-facts dd {
+  margin-top: 2px;
+  color: var(--st-ink);
+  font-size: var(--st-text-md);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pf-facts dd .is-muted {
+  color: var(--st-ink-3);
+  font-weight: 400;
+}
+
+.pf-tile {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface-2);
+  color: var(--st-ink-2);
+}
+
+.pf-tile .st-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.pf-tile img {
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--st-r-lg) - 1px);
+  object-fit: cover;
+}
+
+.pf-avatar {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--st-surface-3);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+}
+
+.pf-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 639.98px) {
+  .pf-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--st-3) var(--st-4);
+  }
+
+  .pf-head__actions {
+    width: 100%;
+  }
+}
+
+/* the section links under a view page's header: they stay under the top bar */
+.pf-nav {
+  position: sticky;
+  inset-block-start: var(--st-top-h);
+  z-index: 25;
+  margin: calc(-1 * var(--st-2)) 0 var(--st-5);
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-bg);
+}
+
+.pf-nav ul {
+  display: flex;
+  gap: var(--st-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pf-nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--st-3);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--st-fast) var(--st-ease);
+}
+
+.pf-nav a::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--st-3);
+  inset-block-end: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--st-red);
+  opacity: 0;
+  scale: 0.6 1;
+  transition-property: opacity, scale;
+  transition-duration: var(--st-mid);
+  transition-timing-function: var(--st-ease);
+}
+
+.pf-nav a:hover,
+.pf-nav a[aria-current='true'] {
+  color: var(--st-ink);
+}
+
+.pf-nav a[aria-current='true']::after {
+  opacity: 1;
+  scale: 1 1;
+}
+
+.pf-nav a:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: -2px;
+  border-radius: var(--st-r-sm);
+}
+
+/* in-page jumps glide, unless motion is unwanted */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.pf-nav) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ---------- loading shapes ---------- */
+
+.pf-skel-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+  width: 100%;
+}
+
+.pf-skel-id {
+  display: flex;
+  align-items: center;
+  gap: var(--st-4);
+}
+
+.fp-skel-field {
+  height: 64px;
+}
+
+/* ---------- motion off ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-sec[data-reveal],
+  .fp-form[data-saved] > .fp-sec,
+  .st-field__ok,
+  .st-field__error {
+    animation: none;
+  }
+
+  .pf-nav a::after {
+    transition: none;
+  }
+}
+
+/* a section that holds its own small form or a few rows (password, access, photo, status) */
+.fp-sec__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  min-width: 0;
+}
+
+.pv-rows dd,
+.pf-facts dd {
+  margin-inline: 0;
+}
+
+.pf-tile--photo {
+  overflow: hidden;
+  border: 0;
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+
+/* phones: the bar keeps to one row. Its idle words go; an edit form with nothing to save shows no
+   bar at all (its Save would only be greyed out), and it comes back with the first change */
+@container fp-form (max-width: 419.98px) {
+  .fp-bar[data-state='idle'] .fp-bar__state {
+    display: none;
+  }
+
+  .fp-bar[data-float='dirty'][data-state='idle'] {
+    display: none;
+  }
+}
+
+/* a view page's header already shows who or what it is: stacked, its preview card is left out */
+@container fp (max-width: 859.98px) {
+  .pf-head ~ .fp .fp__aside {
+    display: none;
+  }
+}

@@ -571,3 +571,12 @@
     margin-top: -10px;
   }
 }
+
+/* a row that opens its page when clicked anywhere (DataTable rowHref) */
+.st-table tr[data-href] {
+  cursor: pointer;
+}
+
+.st-rowlinks {
+  min-width: 0;
+}

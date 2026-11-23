@@ -1,6 +1,9 @@
+import ClickableRows from './ClickableRows';
+
 /* The staff table. Columns say what to show and how to line it up; numbers align to the end and
    use tabular figures. On narrow screens each row becomes a small stacked block with its own
-   labels, so the page never scrolls sideways. With no rows it shows `empty` instead. */
+   labels, so the page never scrolls sideways. With no rows it shows `empty` instead. With
+   `rowHref` a click anywhere on a row opens its page (the row's own link stays for the keyboard). */
 
 export type Column<T> = {
   key: string;
@@ -21,6 +24,7 @@ export default function DataTable<T>({
   rowKey,
   empty,
   className,
+  rowHref,
 }: {
   /** Read out by screen readers; not shown. */
   caption: string;
@@ -30,10 +34,12 @@ export default function DataTable<T>({
   empty?: React.ReactNode;
   /** Extra class on the table, e.g. to give its rows a page's own phone layout. */
   className?: string;
+  /** The page a row opens when clicked anywhere. */
+  rowHref?: (row: T) => string;
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>;
 
-  return (
+  const table = (
     <table className={className ? `st-table ${className}` : 'st-table'}>
       <caption className="sr-only">{caption}</caption>
       <thead>
@@ -47,7 +53,7 @@ export default function DataTable<T>({
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={rowKey(row)}>
+          <tr key={rowKey(row)} data-href={rowHref ? rowHref(row) : undefined}>
             {columns.map((c) => (
               <td
                 key={c.key}
@@ -62,4 +68,5 @@ export default function DataTable<T>({
       </tbody>
     </table>
   );
+  return rowHref ? <ClickableRows>{table}</ClickableRows> : table;
 }

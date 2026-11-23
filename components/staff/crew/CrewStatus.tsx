@@ -50,65 +50,65 @@ export default function CrewStatus({ member }: { member: Member }) {
   }
 
   return (
-    <section className="st-panel sf-form" aria-labelledby="cw-h-status">
-      <div className="sf-section">
-        <div className="sf-section__head">
-          <h2 className="sf-section__title" id="cw-h-status">
+    <section className="fp-sec" aria-labelledby="cw-h-status" id="cw-h-status-sec">
+      <div className="fp-sec__head">
+        <div className="fp-sec__text">
+          <h2 className="fp-sec__title" id="cw-h-status">
             Status
           </h2>
-          <p className="sf-section__desc">Disable someone who has left. The trips they worked keep their name.</p>
+          <p className="fp-sec__desc">Disable someone who has left. The trips they worked keep their name.</p>
         </div>
-        <div className="sf-section__body">
-          <div className="sf-access">
-            {active ? <Badge tone="success">Active</Badge> : <Badge tone="neutral">Disabled</Badge>}
-            <p className="sf-access__text">
-              {active ? `${first} can be put on routes and trips.` : `${first} is not offered for routes or trips.`}
-            </p>
-          </div>
+      </div>
+      <div className="fp-sec__body">
+        <div className="sf-access">
+          {active ? <Badge tone="success">Active</Badge> : <Badge tone="neutral">Disabled</Badge>}
+          <p className="sf-access__text">
+            {active ? `${first} can be put on routes and trips.` : `${first} is not offered for routes or trips.`}
+          </p>
+        </div>
 
-          {active && confirming ? (
-            <div
-              className="st-callout st-callout--danger sf-confirm"
-              role="group"
-              aria-labelledby="cw-confirm-text"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') close();
-              }}
-            >
-              <p id="cw-confirm-text">
-                <strong>Disable {first}?</strong> They are no longer offered when you allocate a bus or change a trip’s crew. You can
-                enable them again at any time.
-              </p>
-              <div className="sf-confirm__actions">
-                <Button variant="danger" className="st-btn--danger-solid" loading={pending} onClick={() => change('disabled')}>
-                  {pending ? 'Disabling' : `Disable ${member.role}`}
-                </Button>
-                <button ref={cancelRef} type="button" className="st-btn st-btn--ghost st-btn--md" disabled={pending} onClick={close}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : active ? (
-            <div>
-              <button ref={openRef} type="button" className="st-btn st-btn--danger st-btn--md" onClick={() => setConfirming(true)}>
-                Disable {member.role}
+        {active && confirming ? (
+          <div
+            className="st-callout st-callout--danger sf-confirm"
+            role="group"
+            aria-labelledby="cw-confirm-text"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') close();
+            }}
+          >
+            <p id="cw-confirm-text">
+              <strong>Disable {first}?</strong> They are no longer offered when you allocate a bus or change a trip’s crew. You can
+              enable them again at any time.
+            </p>
+            <div className="sf-confirm__actions">
+              <Button variant="danger" className="st-btn--danger-solid" loading={pending} onClick={() => change('disabled')}>
+                {pending ? 'Disabling' : `Disable ${member.role}`}
+              </Button>
+              <button ref={cancelRef} type="button" className="st-btn st-btn--ghost st-btn--md" disabled={pending} onClick={close}>
+                Cancel
               </button>
             </div>
-          ) : (
-            <div>
-              <Button loading={pending} onClick={() => change('active')}>
-                {pending ? 'Enabling' : `Enable ${member.role}`}
-              </Button>
-            </div>
-          )}
+          </div>
+        ) : active ? (
+          <div>
+            <button ref={openRef} type="button" className="st-btn st-btn--danger st-btn--md" onClick={() => setConfirming(true)}>
+              Disable {member.role}
+            </button>
+          </div>
+        ) : (
+          <div>
+            <Button loading={pending} onClick={() => change('active')}>
+              {pending ? 'Enabling' : `Enable ${member.role}`}
+            </Button>
+          </div>
+        )}
 
-          {error ? (
-            <p className="st-field__error" role="alert">
-              <AlertIcon />
-              {error}
-            </p>
-          ) : null}
-        </div>
+        {error ? (
+          <p className="st-field__error" role="alert">
+            <AlertIcon />
+            {error}
+          </p>
+        ) : null}
       </div>
     </section>
   );

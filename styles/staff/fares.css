@@ -611,3 +611,58 @@
     padding-inline: var(--st-4);
   }
 }
+
+/* ---------- the route's fares in one line, above the grid ---------- */
+
+.fr-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-3) var(--st-6);
+  margin: 0 var(--st-5) var(--st-4);
+  padding: var(--st-3) var(--st-4);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-2);
+}
+
+.fr-sum__ends {
+  color: var(--st-ink);
+  font-weight: 600;
+}
+
+.fr-sum__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2) var(--st-5);
+  margin: 0;
+}
+
+.fr-sum__list > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.fr-sum__list dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.fr-sum__list dd {
+  margin: 0;
+  color: var(--st-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fr-sum__list dd.is-blank {
+  color: var(--st-ink-4);
+  font-weight: 400;
+}
+
+@container fr-grid (max-width: 479.98px) {
+  .fr-sum {
+    margin-inline: var(--st-4);
+  }
+}

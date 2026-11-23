@@ -1,4 +1,5 @@
 import { formatDuration } from '@/lib/domain/routes';
+import { AsideCard } from '../FormLayout';
 
 /* The route as it is being typed, drawn as a line: each stop a dot with its time from the start,
    its city and point, and the whole trip's length on top. The line between two stops is as long as
@@ -27,11 +28,8 @@ export default function RoutePreview({ stops }: { stops: PreviewStop[] }) {
   });
 
   return (
-    <aside className="rt-preview" aria-labelledby="rt-h-preview">
+    <AsideCard title="Route line" meta="Follows what you type" className="rt-preview">
       <div className="rt-preview__inner">
-        <h2 className="sf-section__title" id="rt-h-preview">
-          Preview
-        </h2>
         {named === 0 ? (
           <p className="rt-preview__empty">Type the stops and the route is drawn here, with the time to each.</p>
         ) : (
@@ -70,6 +68,6 @@ export default function RoutePreview({ stops }: { stops: PreviewStop[] }) {
           </>
         )}
       </div>
-    </aside>
+    </AsideCard>
   );
 }

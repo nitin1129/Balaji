@@ -23,6 +23,7 @@ import type { BusSeat } from '@/lib/server/buses';
 import Button from '../Button';
 import { Segmented, Switch } from '../Field';
 import { toast } from '../Toast';
+import { useFormGuard } from '../formGuard';
 
 /* The bus page's layout editor and its seat inspector. Choose what to add (seat, berth or double
    berth) and press an empty place; press a seat to rename it, hold it as quota, move it or remove it;
@@ -144,13 +145,9 @@ export default function LayoutEditor({
   const partners = useMemo(() => pairDoubles(seats), [seats]);
   const shownDecks = DECKS.filter((d) => decks[d].rows > 0);
 
-  // leaving with unsaved changes asks first
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  // leaving with unsaved changes asks first (in-app links too); Ctrl+S in the editor saves
+  const editorRef = useRef<HTMLElement>(null);
+  useFormGuard({ dirty, root: editorRef, submit: () => save() });
 
   // after a change made from the inspector, put focus back on that place in the map
   const focusAfter = useRef<string | null>(null);
@@ -399,7 +396,7 @@ export default function LayoutEditor({
 
   return (
     <div className="bp-cols" ref={rootRef} onKeyDown={onKeyDown}>
-      <section className="st-panel bp-editor" aria-labelledby={`${ids}-h`}>
+      <section className="st-panel bp-editor" aria-labelledby={`${ids}-h`} id="bp-layout" ref={editorRef}>
         <div className="st-panel__head">
           <h2 className="st-panel__title" id={`${ids}-h`}>
             Seat layout
@@ -500,7 +497,7 @@ export default function LayoutEditor({
           </div>
 
         </div>
-        <div className="bp-savebar">
+        <div className="bp-savebar" data-dirty={dirty || pending || undefined}>
           <p className="bp-savebar__state" data-dirty={dirty || undefined}>
             {pending ? 'Saving' : dirty ? 'Unsaved changes' : 'All changes saved'}
           </p>

@@ -172,7 +172,7 @@ export default function PhotoManager({ busId, code, initialPhotos }: { busId: nu
   const full = photos.length >= MAX_PHOTOS;
 
   return (
-    <section className="st-panel" aria-labelledby="bp-h-photos">
+    <section className="st-panel" aria-labelledby="bp-h-photos" id="bp-photos">
       <div className="st-panel__head">
         <h2 className="st-panel__title" id="bp-h-photos">
           Photos
