@@ -38,7 +38,15 @@ export type NavKey =
   | 'my-trips'
   | 'my-bookings';
 
-export type NavItem = { key: NavKey; label: string; icon: Icon; href?: string; tag?: 'Soon' | 'Later' };
+export type NavItem = {
+  key: NavKey;
+  label: string;
+  icon: Icon;
+  href?: string;
+  /** Other pages that are this item's own lists too (Fares & surcharges: /admin/surcharges). */
+  also?: string[];
+  tag?: 'Soon' | 'Later';
+};
 export type NavGroup = { label: string; items: NavItem[] };
 
 export const NAV: Record<StaffSection, NavGroup[]> = {
@@ -56,7 +64,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       items: [
         { key: 'buses', label: 'Buses', icon: BusIcon, href: '/admin/buses' },
         { key: 'routes', label: 'Routes & stops', icon: RouteIcon, href: '/admin/routes' },
-        { key: 'fares', label: 'Fares & surcharges', icon: FareIcon, tag: 'Soon' },
+        { key: 'fares', label: 'Fares & surcharges', icon: FareIcon, href: '/admin/fares', also: ['/admin/surcharges'] },
         { key: 'schedules', label: 'Schedules', icon: ScheduleIcon, tag: 'Soon' },
       ],
     },
@@ -112,11 +120,17 @@ export function navHref(section: StaffSection, key: NavKey): string | undefined 
 export function currentNav(section: StaffSection, pathname: string): { group: NavGroup; item: NavItem } | null {
   const path = pathname.replace(/\/+$/, '') || '/';
   let best: { group: NavGroup; item: NavItem } | null = null;
+  let bestLength = 0;
   for (const group of NAV[section]) {
     for (const item of group.items) {
       if (!item.href) continue;
-      const hit = path === item.href || path.startsWith(`${item.href}/`);
-      if (hit && (!best || item.href.length > (best.item.href?.length ?? 0))) best = { group, item };
+      for (const page of [item.href, ...(item.also ?? [])]) {
+        const hit = path === page || path.startsWith(`${page}/`);
+        if (hit && (!best || page.length > bestLength)) {
+          best = { group, item };
+          bestLength = page.length;
+        }
+      }
     }
   }
   return best;
@@ -132,7 +146,8 @@ export function backLink(section: StaffSection, pathname: string): { href: strin
   const home = NAV[section][0]?.items.find((i) => i.href);
   if (!home?.href || path === home.href) return null;
   const current = currentNav(section, path);
-  if (current && current.item.href !== home.href && path !== current.item.href) {
+  const isList = current && (path === current.item.href || current.item.also?.includes(path));
+  if (current && current.item.href !== home.href && !isList) {
     return { href: current.item.href!, label: current.item.label };
   }
   return { href: home.href, label: home.label };

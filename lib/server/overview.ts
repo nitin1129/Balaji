@@ -317,6 +317,18 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
       if (onlySwitched && detail.isActive === true) return `put the route ${thing} back in use`;
       return `updated the route ${thing}`;
     }
+    case 'save_fares':
+      return `saved the fares of ${thing}`;
+    case 'create_surcharge':
+      return `added the surcharge ${thing}`;
+    case 'update_surcharge': {
+      const onlySwitched = Array.isArray(detail.changed) && detail.changed.length === 1 && detail.changed[0] === 'isActive';
+      if (onlySwitched && detail.isActive === false) return `switched off the surcharge ${thing}`;
+      if (onlySwitched && detail.isActive === true) return `switched on the surcharge ${thing}`;
+      return `updated the surcharge ${thing}`;
+    }
+    case 'delete_surcharge':
+      return `deleted the surcharge ${thing}`;
     // plain verbs, whatever the entity
     case 'create':
       return `added ${thing}`;

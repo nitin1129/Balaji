@@ -11,6 +11,7 @@ import '@/styles/staff/crew.css';
 import '@/styles/staff/routes.css';
 import '@/styles/staff/seatmap.css';
 import '@/styles/staff/buses.css';
+import '@/styles/staff/fares.css';
 
 export const metadata: Metadata = {
   title: 'Staff · Bus Radio',

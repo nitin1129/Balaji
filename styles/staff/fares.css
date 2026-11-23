@@ -1,0 +1,613 @@
+/* Fares & surcharges (/admin/fares, /admin/surcharges): tabs between the two, the route picker,
+   the fares grid (a spreadsheet of stop pairs by seat class, the pair column sticky when it
+   scrolls sideways on a phone) and the surcharges list with its inline form. */
+
+.fr-tabs {
+  margin: calc(var(--st-2) * -1) 0 var(--st-5);
+}
+
+/* ---------- route picker ---------- */
+
+.fr-picker {
+  display: grid;
+  gap: 6px;
+  max-width: 440px;
+  margin-bottom: var(--st-5);
+}
+
+.fr-picker__row {
+  display: flex;
+  gap: var(--st-2);
+}
+
+/* ---------- the grid ---------- */
+
+.fr-grid {
+  container: fr-grid / inline-size;
+}
+
+.fr-grid__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--st-3) var(--st-6);
+  padding: var(--st-5);
+}
+
+.fr-grid__desc {
+  max-width: 62ch;
+  margin-top: var(--st-1);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+}
+
+.fr-grid__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-4);
+}
+
+/* a quiet checkbox-like switch for showing the classes no bus on the route has */
+.fr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-2);
+  min-height: 40px;
+  padding: 0 var(--st-1);
+  border: 0;
+  border-radius: var(--st-r-sm);
+  background: none;
+  color: var(--st-ink-2);
+  font: inherit;
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.fr-toggle:hover {
+  color: var(--st-ink);
+}
+
+.fr-toggle__box {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--st-line-strong);
+  border-radius: 5px;
+  background: var(--st-surface);
+  transition-property: background-color, border-color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.fr-toggle[aria-pressed='true'] .fr-toggle__box {
+  border-color: var(--st-ink);
+  background: var(--st-ink);
+  color: var(--st-surface);
+}
+
+.fr-toggle__box .st-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.fr-notice {
+  margin: 0 var(--st-5) var(--st-4);
+}
+
+.fr-notice:focus {
+  outline: none;
+  box-shadow: var(--st-focus-ring);
+}
+
+.fr-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: var(--st-3);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  white-space: nowrap;
+}
+
+.fr-legend__swatch {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--st-info-line);
+  border-radius: 4px;
+  background: var(--st-info-bg);
+}
+
+/* the table scrolls sideways inside the card on a phone; the page never does */
+.fr-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-top: 1px solid var(--st-line);
+}
+
+.fr-scroll:focus {
+  outline: none;
+}
+
+.fr-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.fr-table th,
+.fr-table td {
+  padding: var(--st-2) var(--st-3);
+  border-bottom: 1px solid var(--st-line);
+  vertical-align: middle;
+}
+
+.fr-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.fr-table thead th {
+  padding-block: var(--st-3);
+  background: var(--st-surface-2);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.fr-table thead th.fr-num {
+  min-width: 132px;
+  text-align: end;
+}
+
+.fr-th-note {
+  display: block;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  font-weight: 450;
+}
+
+.fr-table th.fr-pair {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 200px;
+  padding-inline-start: var(--st-5);
+  background: var(--st-surface);
+  font-weight: 400;
+  text-align: start;
+}
+
+.fr-table thead th.fr-pair {
+  z-index: 2;
+  background: var(--st-surface-2);
+  font-weight: 600;
+}
+
+.fr-table td:last-child,
+.fr-table th:last-child {
+  padding-inline-end: var(--st-5);
+}
+
+.fr-pair__ends {
+  display: block;
+  color: var(--st-ink);
+  font-weight: 550;
+}
+
+.fr-pair__ends [aria-hidden='true'] {
+  color: var(--st-ink-3);
+}
+
+.fr-pair__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2);
+  margin-top: 2px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.fr-pair__tag {
+  padding: 0 var(--st-2);
+  border-radius: 999px;
+  background: var(--st-ink);
+  color: var(--st-surface);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* the full-route row: the one the rest are worked out from */
+.fr-table tr.is-full > * {
+  padding-block: var(--st-3);
+  border-bottom: 1px solid var(--st-line-strong);
+  background: var(--st-surface-2);
+}
+
+.fr-table tr.is-full .fr-pair__ends {
+  font-size: var(--st-text-lg);
+  font-weight: 600;
+}
+
+.fr-table tr.is-full .fr-money__input {
+  font-weight: 650;
+}
+
+/* ---------- a money cell ---------- */
+
+.fr-cell {
+  text-align: end;
+}
+
+.fr-money {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 112px;
+  max-width: 160px;
+  margin-inline-start: auto;
+}
+
+.fr-money__sign {
+  position: absolute;
+  inset-block: 0;
+  left: var(--st-3);
+  display: flex;
+  align-items: center;
+  color: var(--st-ink-3);
+  pointer-events: none;
+}
+
+.fr-money__input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--st-3) 0 calc(var(--st-3) + 14px);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font: inherit;
+  font-size: var(--st-text-md);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  transition-property: border-color, box-shadow, background-color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.fr-money__input::placeholder {
+  color: var(--st-ink-4);
+  font-size: var(--st-text-sm);
+}
+
+.fr-money__input:hover {
+  border-color: var(--st-ink-4);
+}
+
+.fr-money__input:focus {
+  outline: none;
+  border-color: var(--st-focus);
+  box-shadow: var(--st-focus-ring);
+}
+
+.fr-money__input:disabled {
+  background: var(--st-surface-2);
+  color: var(--st-ink-3);
+}
+
+.fr-cell.is-filled .fr-money__input {
+  border-color: var(--st-info-line);
+  background: var(--st-info-bg);
+}
+
+.fr-cell[data-invalid] .fr-money__input {
+  border-color: var(--st-danger);
+  background: var(--st-danger-bg);
+}
+
+.fr-cell__error {
+  display: block;
+  margin-top: 4px;
+  color: var(--st-danger);
+  font-size: var(--st-text-xs);
+  font-weight: 550;
+}
+
+.fr-hidden-note {
+  padding: var(--st-3) var(--st-5);
+  border-top: 1px solid var(--st-line);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* the save bar stays in reach while a long grid scrolls */
+.fr-savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+}
+
+@container fr-grid (max-width: 560px) {
+  .fr-grid__head {
+    padding: var(--st-4);
+  }
+
+  .fr-notice {
+    margin-inline: var(--st-4);
+  }
+
+  .fr-table th.fr-pair {
+    min-width: 136px;
+    max-width: 148px;
+    padding-inline: var(--st-4) var(--st-2);
+    box-shadow: 1px 0 0 var(--st-line);
+  }
+
+  .fr-pair__ends,
+  .fr-table tr.is-full .fr-pair__ends {
+    font-size: var(--st-text-sm);
+    line-height: 1.35;
+  }
+
+  .fr-pair__meta {
+    font-size: var(--st-text-xs);
+  }
+
+  .fr-table thead th.fr-num {
+    min-width: 108px;
+  }
+
+  .fr-money {
+    min-width: 96px;
+  }
+
+  .fr-savebar {
+    padding-inline: var(--st-4);
+  }
+}
+
+/* ---------- surcharges ---------- */
+
+.sc-rule {
+  padding: var(--st-3) var(--st-5);
+  border-bottom: 1px solid var(--st-line);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.sc-new {
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+}
+
+.sc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-item {
+  display: flex;
+  align-items: center;
+  gap: var(--st-4);
+  padding: var(--st-4) var(--st-5);
+}
+
+.sc-item + .sc-item {
+  border-top: 1px solid var(--st-line);
+}
+
+.sc-item.is-open {
+  display: block;
+  padding: 0;
+  background: var(--st-surface-2);
+}
+
+.sc-item__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sc-item__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2);
+  font-weight: 600;
+}
+
+.sc-item__rule {
+  margin-top: 2px;
+  color: var(--st-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-item.is-off .sc-item__name,
+.sc-item.is-off .sc-item__rule {
+  color: var(--st-ink-3);
+}
+
+/* the inline form */
+.sc-form {
+  display: grid;
+  gap: var(--st-5);
+  padding: var(--st-5);
+}
+
+.sc-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--st-4) var(--st-5);
+  max-width: 760px;
+}
+
+.sc-form__wide,
+.sc-days {
+  grid-column: 1 / -1;
+}
+
+.sc-affix {
+  position: relative;
+  display: block;
+  max-width: 160px;
+}
+
+.sc-affix__sign,
+.sc-affix__unit {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  color: var(--st-ink-3);
+  pointer-events: none;
+}
+
+.sc-affix__sign {
+  left: var(--st-3);
+}
+
+.sc-affix__unit {
+  right: var(--st-3);
+}
+
+.st-input.sc-affix__input {
+  padding-inline: calc(var(--st-3) + 14px);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.sc-days {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sc-days__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sc-days__row:focus {
+  outline: none;
+}
+
+.sc-day {
+  min-width: 48px;
+  min-height: 40px;
+  padding: 0 var(--st-2);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+  font: inherit;
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition-property: background-color, border-color, color, scale;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.sc-day:hover {
+  border-color: var(--st-ink-4);
+  color: var(--st-ink);
+}
+
+.sc-day:active {
+  scale: 0.96;
+}
+
+.sc-day[aria-pressed='true'] {
+  border-color: var(--st-ink);
+  background: var(--st-ink);
+  color: var(--st-surface);
+}
+
+.sc-days__quick {
+  display: inline-flex;
+  gap: var(--st-3);
+  margin-inline-start: var(--st-2);
+}
+
+.sc-quick {
+  min-height: 40px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+/* the live sentence: what the rule will do, as it is typed */
+.sc-sentence {
+  max-width: 760px;
+  padding: var(--st-3) var(--st-4);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-size: var(--st-text-md);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-sentence__label {
+  color: var(--st-ink-3);
+  font-weight: 450;
+}
+
+.sc-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--st-2);
+  max-width: 760px;
+}
+
+.sc-delete {
+  margin-inline-end: auto;
+  color: var(--st-danger);
+}
+
+.sc-confirm {
+  display: grid;
+  gap: var(--st-3);
+  max-width: 760px;
+  padding: var(--st-3) var(--st-4);
+  border: 1px solid var(--st-danger-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-danger-bg);
+}
+
+@media (max-width: 560px) {
+  .sc-form {
+    padding: var(--st-4);
+  }
+
+  .sc-form__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sc-item {
+    padding: var(--st-4);
+  }
+
+  .sc-rule {
+    padding-inline: var(--st-4);
+  }
+}

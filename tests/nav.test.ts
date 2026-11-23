@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backLink } from '@/components/staff/nav';
+import { backLink, currentNav } from '@/components/staff/nav';
 
 describe('backLink', () => {
   it('leads from a page inside a section to its list', () => {
@@ -21,5 +21,17 @@ describe('backLink', () => {
     expect(backLink('team', '/team')).toBeNull();
     expect(backLink('conductor', '/conductor')).toBeNull();
     expect(backLink('agent', '/agent')).toBeNull();
+  });
+});
+
+describe('fares and surcharges', () => {
+  it('are one sidebar item, live at /admin/fares and /admin/surcharges', () => {
+    expect(currentNav('admin', '/admin/fares')?.item.key).toBe('fares');
+    expect(currentNav('admin', '/admin/surcharges')?.item.key).toBe('fares');
+  });
+
+  it('both lead back to the overview, as section lists do', () => {
+    expect(backLink('admin', '/admin/fares')).toEqual({ href: '/admin', label: 'Overview' });
+    expect(backLink('admin', '/admin/surcharges')).toEqual({ href: '/admin', label: 'Overview' });
   });
 });
