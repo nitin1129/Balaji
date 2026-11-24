@@ -1,0 +1,155 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import BookingFooter from '@/components/booking/BookingFooter';
+import BookingHeader from '@/components/booking/BookingHeader';
+import DateStrip from '@/components/booking/DateStrip';
+import ModifySearch from '@/components/booking/ModifySearch';
+import { toListed } from '@/components/booking/ResultCard';
+import ResultsView from '@/components/booking/ResultsView';
+import { dayLabel } from '@/components/booking/days';
+import { BusIcon, SwapIcon } from '@/components/booking/icons';
+import { addDays } from '@/lib/domain/documents';
+import { tidyCity } from '@/lib/domain/routes';
+import { filtersFromParams } from '@/lib/domain/search-filters';
+import { istDateKey } from '@/lib/format';
+import { currentUser } from '@/lib/server/guard';
+import { isDateKey } from '@/lib/server/schedules';
+import { listCities, searchTrips } from '@/lib/server/search';
+
+type Params = Record<string, string | string[] | undefined>;
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
+
+/** The search as asked: cities tidied, and a missing, bad or past date taken as today. */
+function readSearch(sp: Params, today: string) {
+  const from = tidyCity(one(sp.from).slice(0, 80));
+  const to = tidyCity(one(sp.to).slice(0, 80));
+  const asked = one(sp.date);
+  const date = isDateKey(asked) && asked >= today ? asked : today;
+  return { from, to, date };
+}
+
+function toParams(sp: Params): URLSearchParams {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) for (const value of Array.isArray(v) ? v : v === undefined ? [] : [v]) p.append(k, value);
+  return p;
+}
+
+const searchHref = (from: string, to: string, date: string) => `/search?${new URLSearchParams({ from, to, date })}`;
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
+  const { from, to, date } = readSearch(await searchParams, istDateKey(new Date()));
+  if (!from || !to) return { title: 'Search buses · Bus Radio' };
+  return {
+    title: `${from} to ${to} buses, ${dayLabel(date)} · Bus Radio`,
+    description: `Our buses from ${from} to ${to} on ${dayLabel(date)}: times, free seats and fares.`,
+  };
+}
+
+/** The bus list for one search: /search?from=Chennai&to=Madurai&date=2026-11-25 (filters may follow). */
+export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const sp = await searchParams;
+  const now = new Date();
+  const today = istDateKey(now);
+  const { from, to, date } = readSearch(sp, today);
+  if (!from && !to) redirect('/book');
+
+  const [me, cities, trips] = await Promise.all([currentUser(), listCities(), searchTrips({ from, to, istDate: date }, now)]);
+  const known = (city: string) => cities.some((c) => c.toLowerCase() === city.toLowerCase());
+  const sameCity = from.toLowerCase() === to.toLowerCase();
+  const unknown = [from, to].filter((c) => c && !known(c));
+  // only when nothing runs this way: does a bus run the other way that day?
+  const reverse = trips.length === 0 && !sameCity && unknown.length === 0 && from && to ? await searchTrips({ from: to, to: from, istDate: date }, now) : [];
+
+  const here = searchHref(from, to, date);
+  const tomorrow = addDays(date, 1);
+  const { filters, sort } = filtersFromParams(toParams(sp));
+  const problem = !from || !to || sameCity || unknown.length > 0;
+
+  return (
+    <div className="bk bk--search">
+      <div className="bk-night bk-night--short">
+        <BookingHeader me={me} here={here} back={{ href: '/book', label: 'Booking' }} />
+        <div className="bk-sr__top">
+          <ModifySearch
+            from={from}
+            to={to}
+            dayText={dayLabel(date)}
+            countText={problem ? null : trips.length ? `${trips.length} ${trips.length === 1 ? 'bus' : 'buses'}` : 'No buses'}
+            today={today}
+            cities={cities}
+            date={date}
+            startOpen={problem}
+          />
+        </div>
+      </div>
+
+      <main className="bk-sr">
+        {!problem ? <DateStrip from={from} to={to} date={date} today={today} /> : null}
+
+        {problem ? (
+          <section className="bk-none" aria-labelledby="bk-none-title">
+            <span className="bk-none__icon" aria-hidden="true">
+              <BusIcon />
+            </span>
+            {!from || !to ? (
+              <>
+                <h2 className="bk-none__title" id="bk-none-title">
+                  Tell us both ends of your trip
+                </h2>
+                <p className="bk-none__text">Fill in From and To above, then search.</p>
+              </>
+            ) : sameCity ? (
+              <>
+                <h2 className="bk-none__title" id="bk-none-title">
+                  From and To are both {from}
+                </h2>
+                <p className="bk-none__text">Change one of them above to see our buses.</p>
+              </>
+            ) : (
+              <>
+                <h2 className="bk-none__title" id="bk-none-title">
+                  Our buses do not stop at {unknown.join(' or ')} yet
+                </h2>
+                <p className="bk-none__text">
+                  {cities.length ? `We stop at ${cities.slice(0, -1).join(', ')}${cities.length > 1 ? ' and ' : ''}${cities[cities.length - 1]}.` : 'No routes are open for booking yet.'}
+                </p>
+              </>
+            )}
+          </section>
+        ) : trips.length === 0 ? (
+          <section className="bk-none" aria-labelledby="bk-none-title">
+            <span className="bk-none__icon" aria-hidden="true">
+              <BusIcon />
+            </span>
+            <h2 className="bk-none__title" id="bk-none-title">
+              No buses from {from} to {to} on {dayLabel(date)}
+            </h2>
+            <p className="bk-none__text">
+              {reverse.length
+                ? `Our buses run from ${to} to ${from} that day. Did you mean that way?`
+                : date === today
+                  ? 'Today’s buses may have left already, or none run this way today.'
+                  : 'None of our buses run this way on that day.'}
+            </p>
+            <div className="bk-none__acts">
+              {reverse.length ? (
+                <a className="bk-btn" href={searchHref(to, from, date)}>
+                  <SwapIcon />
+                  {to} to {from}
+                </a>
+              ) : null}
+              <a className={reverse.length ? 'bk-btn bk-btn--line' : 'bk-btn'} href={searchHref(from, to, tomorrow)}>
+                Try tomorrow, {dayLabel(tomorrow)}
+              </a>
+            </div>
+          </section>
+        ) : (
+          <ResultsView trips={trips.map(toListed)} base={{ from, to, date }} initial={{ filters, sort }} />
+        )}
+      </main>
+
+      <BookingFooter me={me} />
+    </div>
+  );
+}

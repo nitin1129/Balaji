@@ -167,3 +167,123 @@ export function InfoIcon({ className }: P) {
     </Svg>
   );
 }
+
+/* ---------- the bus list ---------- */
+
+/** Three sliders: filters. */
+export function FilterIcon({ className }: P) {
+  return (
+    <Svg className={className}>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h3M11 12h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+      <circle cx="9" cy="12" r="2" />
+    </Svg>
+  );
+}
+
+export function CloseIcon({ className }: P) {
+  return (
+    <Svg className={className}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </Svg>
+  );
+}
+
+export function ChevronIcon({ className }: P) {
+  return (
+    <Svg className={className}>
+      <path d="m9 6 6 6-6 6" />
+    </Svg>
+  );
+}
+
+/** A sleeper berth, side on: a bed with a pillow. */
+export function BerthIcon({ className }: P) {
+  return (
+    <Svg className={className}>
+      <rect x="3" y="9" width="18" height="7" rx="2" />
+      <rect x="5" y="10.5" width="4" height="4" rx="1.25" />
+      <path d="M5 16v3M19 16v3" />
+    </Svg>
+  );
+}
+
+/** The bus list's amenity icons, by the names the Add-a-bus form offers; others get a plain tick. */
+export function AmenityIcon({ name, className }: P & { name: string }) {
+  switch (name.toLowerCase()) {
+    case 'charging point':
+      return (
+        <Svg className={className}>
+          <path d="M9 3v4M15 3v4M6.5 7h11v4a5.5 5.5 0 0 1-11 0Z" />
+          <path d="M12 16.5V21" />
+        </Svg>
+      );
+    case 'water bottle':
+      return (
+        <Svg className={className}>
+          <path d="M10 2.5h4M10.5 2.5v2.5L8.5 8v11.5A1.5 1.5 0 0 0 10 21h4a1.5 1.5 0 0 0 1.5-1.5V8l-2-3V2.5" />
+          <path d="M8.5 12h7" />
+        </Svg>
+      );
+    case 'blanket':
+      return (
+        <Svg className={className}>
+          <path d="M4 5.5h16v10H4Z" />
+          <path d="M4 15.5c0 2 1.5 3 3.5 3H20v-3" />
+          <path d="M8 9h8M8 12h5" />
+        </Svg>
+      );
+    case 'reading light':
+      return (
+        <Svg className={className}>
+          <path d="M8 4h8l2.5 7h-13Z" />
+          <path d="M12 14v2M7.5 15.5 6.5 17M16.5 15.5l1 1.5M12 19v1.5" />
+        </Svg>
+      );
+    case 'cctv':
+      return (
+        <Svg className={className}>
+          <path d="M3.5 7.5 17 4l1.5 5.5L5 13Z" />
+          <path d="m15 10 1.5 4H20M5 13v6M3 19h4" />
+        </Svg>
+      );
+    case 'gps tracking':
+    case 'track my bus':
+      return (
+        <Svg className={className}>
+          <circle cx="12" cy="12" r="6.5" />
+          <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+          <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+        </Svg>
+      );
+    case 'emergency exit':
+      return (
+        <Svg className={className}>
+          <path d="M4 4h9v16H4Z" />
+          <path d="M16 12h5M18.5 9.5 21 12l-2.5 2.5M10 12h.5" />
+        </Svg>
+      );
+    case 'fire extinguisher':
+      return (
+        <Svg className={className}>
+          <rect x="8" y="8" width="7" height="13" rx="2.5" />
+          <path d="M11.5 8V5.5M9 5.5h6l3-1.5M15 5.5v1" />
+        </Svg>
+      );
+    case 'toilet':
+      return (
+        <Svg className={className}>
+          <path d="M6 4h5v7H6ZM4 11h14a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5Z" />
+          <path d="M9 16l-1 4h8l-1-4" />
+        </Svg>
+      );
+    default:
+      return (
+        <Svg className={className}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+        </Svg>
+      );
+  }
+}

@@ -16,7 +16,7 @@ export default function BookingHeader({
 }: {
   me: SessionUser | null;
   /** The page this bar sits on: where Log in and Sign up bring people back to, and which link is current. */
-  here: '/book' | '/account';
+  here: string;
   /** The one way back from this page: the radio by default; My trips goes back to Booking. */
   back?: { href: string; label: string };
 }) {

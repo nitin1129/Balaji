@@ -403,3 +403,74 @@
     justify-content: center;
   }
 }
+
+/* ---------- city suggestions under From and To ---------- */
+
+.bk-city__list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  inset-inline: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bk-card);
+  box-shadow: var(--bk-lift);
+  list-style: none;
+}
+
+.bk-city__list[hidden] {
+  display: none;
+}
+
+.bk-city__opt {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--bk-ink-2);
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.bk-city__opt b {
+  color: var(--bk-ink);
+  font-weight: 700;
+}
+
+.bk-city__opt:hover,
+.bk-city__opt[aria-selected='true'] {
+  background: var(--bk-red-tint);
+  color: var(--bk-ink);
+}
+
+/* ---------- Search, while the results load ---------- */
+
+.bk-go[aria-disabled='true'] {
+  background: var(--bk-red-deep);
+  cursor: progress;
+}
+
+.bk-go__spin {
+  width: 20px;
+  height: 20px;
+  border: 2px solid oklch(0.985 0.01 85 / 0.35);
+  border-top-color: oklch(0.985 0.01 85);
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bk-go__spin {
+    animation: bk-spin 700ms linear infinite;
+  }
+}
+
+@keyframes bk-spin {
+  to {
+    rotate: 1turn;
+  }
+}

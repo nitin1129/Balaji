@@ -1,39 +1,42 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useId, useRef, useState, useTransition } from 'react';
+import { addDays } from '@/lib/domain/documents';
+import CityField from './CityField';
+import { dayLabel } from './days';
 import { CalendarIcon, FromIcon, InfoIcon, SearchIcon, SwapIcon, ToIcon } from './icons';
 
-/** "2026-11-21" plus n days, as the same kind of key. Calendar days only, so UTC is safe here. */
-function addDays(key: string, n: number): string {
-  const d = new Date(`${key}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-const DAY = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
-
-/** "2026-11-21" -> "Sat, 21 Nov". */
-function dayLabel(key: string): string {
-  const parts = Object.fromEntries(DAY.formatToParts(new Date(`${key}T00:00:00Z`)).map((p) => [p.type, p.value]));
-  return `${parts.weekday}, ${parts.day} ${parts.month}`;
-}
-
 const tidy = (s: string) => s.trim().replace(/\s+/g, ' ');
+const same = (a: string, b: string) => tidy(a).toLocaleLowerCase('en-IN') === tidy(b).toLocaleLowerCase('en-IN');
 
-type Note = { kind: 'error'; field: 'from' | 'to'; text: string } | { kind: 'soon'; text: string } | null;
+type Note = { field: 'from' | 'to'; text: string } | null;
 
 /**
- * The search card: From, To (with a swap button between them), the travel date with Today and
- * Tomorrow, and Search. Searching itself comes in the next step, so for now a search says so
- * inline. `today` is India's calendar day, worked out on the server so both renders agree.
+ * The search card: From and To with city suggestions from our stops (and a swap button between
+ * them), the travel date with Today and Tomorrow, and Search, which opens /search?from=&to=&date=.
+ * `today` is India's calendar day, worked out on the server so both renders agree. On the results
+ * page it starts filled in with the current search.
  */
-export default function SearchShell({ today }: { today: string }) {
+export default function SearchShell({
+  today,
+  cities,
+  initial,
+  label = 'Search buses',
+}: {
+  today: string;
+  cities: string[];
+  initial?: { from: string; to: string; date: string };
+  label?: string;
+}) {
+  const router = useRouter();
   const tomorrow = addDays(today, 1);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [date, setDate] = useState(today);
+  const [from, setFrom] = useState(initial?.from ?? '');
+  const [to, setTo] = useState(initial?.to ?? '');
+  const [date, setDate] = useState(initial?.date && initial.date >= today ? initial.date : today);
   const [turns, setTurns] = useState(0);
   const [note, setNote] = useState<Note>(null);
+  const [pending, startTransition] = useTransition();
   const fromRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
   const id = useId();
@@ -43,65 +46,56 @@ export default function SearchShell({ today }: { today: string }) {
     setFrom(to);
     setTo(from);
     setTurns((t) => t + 1);
-    if (note?.kind === 'error') setNote(null);
+    setNote(null);
+  }
+
+  /** The city as we store it when it is one of ours ("madurai" -> "Madurai"), else as typed. */
+  const known = (typed: string) => cities.find((c) => same(c, typed));
+
+  function fail(field: 'from' | 'to', text: string) {
+    setNote({ field, text });
+    (field === 'from' ? fromRef : toRef).current?.focus();
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const a = tidy(from);
     const b = tidy(to);
-    if (!a) {
-      setNote({ kind: 'error', field: 'from', text: 'Type where you board the bus.' });
-      fromRef.current?.focus();
-      return;
-    }
-    if (!b) {
-      setNote({ kind: 'error', field: 'to', text: 'Type where you get off.' });
-      toRef.current?.focus();
-      return;
-    }
-    if (a.toLowerCase() === b.toLowerCase()) {
-      setNote({ kind: 'error', field: 'to', text: 'From and To are the same place. Change one of them.' });
-      toRef.current?.focus();
-      return;
-    }
-    const when = date && date >= today ? dayLabel(date) : dayLabel(today);
-    setNote({
-      kind: 'soon',
-      text: `Buses from ${a} to ${b} on ${when}, with times and free seats, will show right here.`,
-    });
+    if (!a) return fail('from', 'Type where you board the bus.');
+    if (!b) return fail('to', 'Type where you get off.');
+    if (same(a, b)) return fail('to', 'From and To are the same place. Change one of them.');
+    if (cities.length && !known(a)) return fail('from', `Our buses do not stop at "${a}". Pick a city from the list.`);
+    if (cities.length && !known(b)) return fail('to', `Our buses do not stop at "${b}". Pick a city from the list.`);
+    const when = date && date >= today ? date : today;
+    const params = new URLSearchParams({ from: known(a) ?? a, to: known(b) ?? b, date: when });
+    startTransition(() => router.push(`/search?${params}`));
   }
 
-  const bad = (field: 'from' | 'to') => (note?.kind === 'error' && note.field === field ? true : undefined);
-  const describedBy = (field: 'from' | 'to') => (note?.kind === 'error' && note.field === field ? noteId : undefined);
+  const bad = (field: 'from' | 'to') => note?.field === field;
+  const describedBy = (field: 'from' | 'to') => (bad(field) ? noteId : undefined);
 
   return (
-    <form className="bk-search" onSubmit={onSubmit} noValidate aria-label="Search buses">
+    <form className="bk-search" action="/search" method="get" onSubmit={onSubmit} noValidate aria-label={label}>
       <div className="bk-search__route">
-        <div className="bk-seg bk-seg--from">
-          <FromIcon className="bk-seg__icon" />
-          <label className="bk-seg__label" htmlFor={`${id}-from`}>
-            From
-          </label>
-          <input
-            ref={fromRef}
-            className="bk-seg__input"
-            id={`${id}-from`}
-            name="from"
-            type="text"
-            placeholder="Boarding city"
-            autoComplete="off"
-            enterKeyHint="next"
-            maxLength={80}
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              if (bad('from')) setNote(null);
-            }}
-            aria-invalid={bad('from')}
-            aria-describedby={describedBy('from')}
-          />
-        </div>
+        <CityField
+          ref={fromRef}
+          className="bk-seg--from"
+          label="From"
+          name="from"
+          placeholder="Boarding city"
+          icon={<FromIcon className="bk-seg__icon" />}
+          cities={cities}
+          value={from}
+          onChange={(v) => {
+            setFrom(v);
+            if (bad('from')) setNote(null);
+          }}
+          onPick={() => {
+            if (!tidy(to)) toRef.current?.focus();
+          }}
+          invalid={bad('from')}
+          describedBy={describedBy('from')}
+        />
 
         <button
           className="bk-swap"
@@ -113,30 +107,22 @@ export default function SearchShell({ today }: { today: string }) {
           <SwapIcon />
         </button>
 
-        <div className="bk-seg bk-seg--to">
-          <ToIcon className="bk-seg__icon" />
-          <label className="bk-seg__label" htmlFor={`${id}-to`}>
-            To
-          </label>
-          <input
-            ref={toRef}
-            className="bk-seg__input"
-            id={`${id}-to`}
-            name="to"
-            type="text"
-            placeholder="Where you get off"
-            autoComplete="off"
-            enterKeyHint="next"
-            maxLength={80}
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-              if (bad('to')) setNote(null);
-            }}
-            aria-invalid={bad('to')}
-            aria-describedby={describedBy('to')}
-          />
-        </div>
+        <CityField
+          ref={toRef}
+          className="bk-seg--to"
+          label="To"
+          name="to"
+          placeholder="Where you get off"
+          icon={<ToIcon className="bk-seg__icon" />}
+          cities={cities}
+          value={to}
+          onChange={(v) => {
+            setTo(v);
+            if (bad('to')) setNote(null);
+          }}
+          invalid={bad('to')}
+          describedBy={describedBy('to')}
+        />
       </div>
 
       <div className="bk-search__when">
@@ -174,24 +160,16 @@ export default function SearchShell({ today }: { today: string }) {
         </div>
       </div>
 
-      <button className="bk-go" type="submit">
-        <SearchIcon />
-        Search buses
+      <button className="bk-go" type="submit" aria-disabled={pending || undefined}>
+        {pending ? <span className="bk-go__spin" aria-hidden="true" /> : <SearchIcon />}
+        {pending ? 'Searching' : 'Search buses'}
       </button>
 
-      <p
-        className={`bk-search__note${note ? ` bk-search__note--${note.kind}` : ''}`}
-        id={noteId}
-        role="status"
-        aria-live="polite"
-      >
+      <p className={`bk-search__note${note ? ' bk-search__note--error' : ''}`} id={noteId} role="status" aria-live="polite">
         {note ? (
           <>
             <InfoIcon />
-            <span>
-              {note.kind === 'soon' ? <strong>Search opens soon. </strong> : null}
-              {note.text}
-            </span>
+            <span>{note.text}</span>
           </>
         ) : null}
       </p>

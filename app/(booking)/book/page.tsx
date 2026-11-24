@@ -8,6 +8,7 @@ import SearchShell from '@/components/booking/SearchShell';
 import { BusIcon, LiveIcon, PhoneQrIcon } from '@/components/booking/icons';
 import { istDateKey } from '@/lib/format';
 import { currentUser } from '@/lib/server/guard';
+import { listCities } from '@/lib/server/search';
 
 export const metadata: Metadata = {
   title: 'Book a bus ticket · Bus Radio',
@@ -34,7 +35,7 @@ const TRUST = [
 
 /** The booking section's front page: search, how it works, why trust us, and the enquiry path. */
 export default async function BookPage() {
-  const me = await currentUser();
+  const [me, cities] = await Promise.all([currentUser(), listCities()]);
   const who = !me ? 'guest' : me.role === 'customer' ? 'customer' : 'staff';
   const firstName = me?.name.trim().split(/\s+/)[0];
 
@@ -59,7 +60,7 @@ export default async function BookPage() {
 
       <main className="bk-main">
         <div className="bk-search-slot">
-          <SearchShell today={istDateKey(new Date())} />
+          <SearchShell today={istDateKey(new Date())} cities={cities} />
         </div>
 
         <HowItWorks />
