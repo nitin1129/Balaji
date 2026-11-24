@@ -134,7 +134,11 @@ export default function ResultCard({ trip, headingLevel = 3 }: { trip: ListedTri
             <>
               <span className="bk-rc__from">from</span>
               <span className="bk-rc__price">{formatRupees(trip.fareFrom)}</span>
-              {trip.surchargePercent > 0 ? <span className="bk-rc__sur">Includes +{trip.surchargePercent}% for this date</span> : null}
+              {trip.surchargePercent > 0 ? (
+                <span className="bk-rc__sur">
+                  Includes +{trip.surchargePercent}% {trip.surchargeName ?? 'for your travel date'}
+                </span>
+              ) : null}
             </>
           ) : (
             <span className="bk-rc__nofare">Fare on the seat map</span>
@@ -149,7 +153,7 @@ export default function ResultCard({ trip, headingLevel = 3 }: { trip: ListedTri
               {[berths ? plural(berths, 'berth') : '', free.seater ? plural(free.seater, 'seat') : ''].filter(Boolean).join(', ')}
             </p>
           ) : (
-            <p className="bk-rc__mix">Some may be free for part of the way</p>
+            <p className="bk-rc__mix">{free.partly > 0 ? 'Some may be free for part of the way' : 'Full for this part'}</p>
           )}
           {free.singles > 0 ? (
             <p className="bk-rc__single">

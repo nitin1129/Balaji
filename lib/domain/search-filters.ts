@@ -68,8 +68,10 @@ export function seatsLeft(t: Pick<Listed, 'free'>): number {
   return t.free.seater + t.free.sleeper_lower + t.free.sleeper_upper;
 }
 
-const hasSleepers = (t: Listed) => t.bus.busType !== 'seater';
-const hasSeaters = (t: Listed) => t.bus.busType !== 'sleeper';
+// Sleeper and Seater go by what is free for this part, not by the bus type: a seater + sleeper bus
+// whose berths are all sold is no use to someone who wants to lie down.
+const hasSleepers = (t: Listed) => t.free.sleeper_lower + t.free.sleeper_upper > 0;
+const hasSeaters = (t: Listed) => t.free.seater > 0;
 
 type Group = keyof Filters;
 
@@ -143,6 +145,32 @@ export function activeCount(f: Filters): number {
   return f.ac.length + f.seat.length + f.time.length + f.boarding.length + f.drop.length + (f.maxFare !== null ? 1 : 0) + (f.singles ? 1 : 0) + (f.available ? 1 : 0);
 }
 
+/* ---------- the price slider ---------- */
+
+/** The slider moves in whole ₹10 steps. */
+export const PRICE_STEP = 1000;
+
+export type PriceSlider = { min: number; max: number; top: number };
+
+/**
+ * The price slider for a list's "from" fares: from the cheapest to the dearest, with its top snapped
+ * up to a whole ₹10 step from the bottom so the far right is always reachable (and means any price).
+ * Null with fewer than two different prices.
+ */
+export function priceSlider(prices: (number | null)[]): PriceSlider | null {
+  const known = prices.filter((p): p is number => p !== null);
+  if (known.length === 0) return null;
+  const min = Math.min(...known);
+  const max = Math.max(...known);
+  if (max <= min) return null;
+  return { min, max, top: min + Math.ceil((max - min) / PRICE_STEP) * PRICE_STEP };
+}
+
+/** A slider position as a price cap: at or past the dearest bus is no cap at all. */
+export function capFromSlider(value: number, range: PriceSlider): number | null {
+  return value >= range.max ? null : value;
+}
+
 /* ---------- in the address, so a filtered list can be shared ---------- */
 
 const only = <T extends string>(values: string[], allowed: readonly T[]) => [...new Set(values.filter((v): v is T => (allowed as readonly string[]).includes(v)))];
@@ -185,4 +213,13 @@ export function filtersToParams(f: Filters, sort: SortKey): URLSearchParams {
   if (f.available) p.set('avail', '1');
   if (sort !== 'earliest') p.set('sort', sort);
   return p;
+}
+
+/**
+ * The filters and sort of a search's address, without its cities and date: carried over when the date
+ * (or the search) changes. Boarding and drop points only mean something for the same two cities.
+ */
+export function carryParams(search: string, opts: { points?: boolean } = {}): URLSearchParams {
+  const { filters, sort } = filtersFromParams(new URLSearchParams(search));
+  return filtersToParams(opts.points === false ? { ...filters, boarding: [], drop: [] } : filters, sort);
 }

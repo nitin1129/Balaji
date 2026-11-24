@@ -104,9 +104,10 @@ describe('searchTrips', () => {
     expect(r.arriveAt).toEqual(new Date(NIGHT_BUS.getTime() + 480 * MIN));
     expect(r.durationMin).toBe(480);
     // S4 is quota, so three seats; L1 and U1 are single berths
-    expect(r.free).toEqual({ seater: 3, sleeper_lower: 2, sleeper_upper: 2, singles: 2 });
+    expect(r.free).toEqual({ seater: 3, sleeper_lower: 2, sleeper_upper: 2, singles: 2, partly: 0 });
     expect(r.fareFrom).toBe(50_000);
     expect(r.surchargePercent).toBe(0);
+    expect(r.surchargeName).toBeNull();
   });
 
   it('gives nothing, and never errors, for the wrong direction, the same city or a city we do not serve', async () => {
@@ -152,14 +153,15 @@ describe('searchTrips', () => {
       { tripId, seatId: await seatId(busId, 'U2'), fromSeq: 0, toSeq: 2, kind: 'hold', expiresAt: new Date(NOW.getTime() - MIN) },
     ]);
 
+    // L1 (gone to Trichy) and S1 (gone from Trichy) are partly free for the whole way; U1 is held
     const [whole] = await searchTrips(q('Chennai', 'Madurai', '2026-11-25'), NOW, db);
-    expect(whole.free).toEqual({ seater: 2, sleeper_lower: 1, sleeper_upper: 1, singles: 0 });
+    expect(whole.free).toEqual({ seater: 2, sleeper_lower: 1, sleeper_upper: 1, singles: 0, partly: 2 });
 
     const [first] = await searchTrips(q('Chennai', 'Trichy', '2026-11-25'), NOW, db);
-    expect(first.free).toEqual({ seater: 3, sleeper_lower: 1, sleeper_upper: 1, singles: 0 });
+    expect(first.free).toEqual({ seater: 3, sleeper_lower: 1, sleeper_upper: 1, singles: 0, partly: 0 });
 
     const [second] = await searchTrips(q('Trichy', 'Madurai', '2026-11-26'), NOW, db);
-    expect(second.free).toEqual({ seater: 2, sleeper_lower: 2, sleeper_upper: 1, singles: 1 });
+    expect(second.free).toEqual({ seater: 2, sleeper_lower: 2, sleeper_upper: 1, singles: 1, partly: 0 });
   });
 
   it('never counts a quota seat as free, even when nothing is booked', async () => {
@@ -168,7 +170,7 @@ describe('searchTrips', () => {
     await addTrip(busId, routeId);
     await db.update(seats).set({ isQuota: true });
     const [r] = await searchTrips(q('Chennai', 'Madurai', '2026-11-25'), NOW, db);
-    expect(r.free).toEqual({ seater: 0, sleeper_lower: 0, sleeper_upper: 0, singles: 0 });
+    expect(r.free).toEqual({ seater: 0, sleeper_lower: 0, sleeper_upper: 0, singles: 0, partly: 0 });
   });
 
   it('hides cancelled and departed trips and trips already past the boarding stop', async () => {
@@ -214,6 +216,23 @@ describe('searchTrips', () => {
     const [r] = await searchTrips(q('Chennai', 'Madurai', '2026-11-25'), NOW, db);
     expect(r.fareFrom).toBe(60_000);
     expect(r.surchargePercent).toBe(20);
+    expect(r.surchargeName).toBe('Karthigai Deepam');
+  });
+
+  it('applies a surcharge by the India date the passenger boards, not the date the bus left its first stop', async () => {
+    const busId = await addBus();
+    const routeId = await addRoute();
+    await addTrip(busId, routeId); // leaves Chennai 21:30 on 25 Nov, Trichy 03:00 on 26 Nov
+    await db.insert(surcharges).values({ name: 'Pongal rush', percent: 20, dateFrom: '2026-11-26', dateTo: '2026-11-26' });
+
+    const [fromTrichy] = await searchTrips(q('Trichy', 'Madurai', '2026-11-26'), NOW, db);
+    expect(fromTrichy.surchargePercent).toBe(20);
+    expect(fromTrichy.surchargeName).toBe('Pongal rush');
+    expect(fromTrichy.fareFrom).toBe(19_200); // ₹160 + 20%
+
+    const [fromChennai] = await searchTrips(q('Chennai', 'Trichy', '2026-11-25'), NOW, db);
+    expect(fromChennai.surchargePercent).toBe(0);
+    expect(fromChennai.surchargeName).toBeNull();
   });
 
   it('prices from the cheapest class with a free seat, and is null when the route has no fares', async () => {
@@ -226,6 +245,7 @@ describe('searchTrips', () => {
     }
     const [r] = await searchTrips(q('Chennai', 'Madurai', '2026-11-25'), NOW, db);
     expect(r.fareFrom).toBe(70_000);
+    expect(r.free.partly).toBe(0);
 
     await db.delete(fares);
     const [none] = await searchTrips(q('Chennai', 'Madurai', '2026-11-25'), NOW, db);
@@ -254,6 +274,26 @@ describe('searchTrips', () => {
 });
 
 describe('listCities', () => {
+  it('keeps a route not in use only for trips of buses in service that may still be on their way', async () => {
+    const busId = await addBus();
+    const [res] = await db.insert(routes).values({ name: 'Ooty run', isActive: false });
+    const routeId = Number(res.insertId);
+    await db.insert(stops).values([
+      { routeId, seq: 0, city: 'Coimbatore', point: 'Gandhipuram', minutesFromStart: 0 },
+      { routeId, seq: 1, city: 'Ooty', point: 'Central', minutesFromStart: 180 },
+    ]);
+    // left two hours ago on a three-hour run: still on its way
+    const tripId = await addTrip(busId, routeId, new Date(NOW.getTime() - 120 * MIN));
+    await expect(listCities(db, NOW)).resolves.toEqual(['Coimbatore', 'Ooty']);
+    // left four hours ago: it has arrived
+    await db.update(trips).set({ departAt: new Date(NOW.getTime() - 240 * MIN) }).where(eq(trips.id, tripId));
+    await expect(listCities(db, NOW)).resolves.toEqual([]);
+    // back to the future, but the bus is out of service
+    await db.update(trips).set({ departAt: NIGHT_BUS }).where(eq(trips.id, tripId));
+    await db.update(buses).set({ isActive: false });
+    await expect(listCities(db, NOW)).resolves.toEqual([]);
+  });
+
   it('lists every city on a route in use once, tidied and A to Z', async () => {
     await addRoute();
     const [res] = await db.insert(routes).values({ name: 'Old', isActive: false });

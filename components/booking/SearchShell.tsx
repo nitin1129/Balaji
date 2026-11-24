@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, useTransition } from 'react';
 import { addDays } from '@/lib/domain/documents';
+import { carryParams } from '@/lib/domain/search-filters';
 import CityField from './CityField';
 import { dayLabel } from './days';
 import { CalendarIcon, FromIcon, InfoIcon, SearchIcon, SwapIcon, ToIcon } from './icons';
@@ -23,11 +24,14 @@ export default function SearchShell({
   cities,
   initial,
   label = 'Search buses',
+  keepFilters = false,
 }: {
   today: string;
   cities: string[];
   initial?: { from: string; to: string; date: string };
   label?: string;
+  /** On the results page: a new search keeps the list's filters and sort (points only for the same two cities). */
+  keepFilters?: boolean;
 }) {
   const router = useRouter();
   const tomorrow = addDays(today, 1);
@@ -68,6 +72,10 @@ export default function SearchShell({
     if (cities.length && !known(b)) return fail('to', `Our buses do not stop at "${b}". Pick a city from the list.`);
     const when = date && date >= today ? date : today;
     const params = new URLSearchParams({ from: known(a) ?? a, to: known(b) ?? b, date: when });
+    if (keepFilters) {
+      const sameCities = !!initial && same(a, initial.from) && same(b, initial.to);
+      carryParams(window.location.search, { points: sameCities }).forEach((value, key) => params.append(key, value));
+    }
     startTransition(() => router.push(`/search?${params}`));
   }
 

@@ -1,4 +1,5 @@
 import { addDays } from '@/lib/domain/documents';
+import KeepLink from './KeepLink';
 import { dayLabel } from './days';
 
 const DAYS = 7;
@@ -6,8 +7,9 @@ const DAYS = 7;
 /**
  * A week of dates under the search, each a link to the same search on that day; the chosen day is
  * marked. It starts two days before the chosen one (never before today). Phones show the first five.
+ * Each keeps the list's filters and sort (`carry`, plus any changed since the page loaded).
  */
-export default function DateStrip({ from, to, date, today }: { from: string; to: string; date: string; today: string }) {
+export default function DateStrip({ from, to, date, today, carry }: { from: string; to: string; date: string; today: string; carry: string }) {
   const back2 = addDays(date, -2);
   const start = back2 < today ? today : back2;
   const days = Array.from({ length: DAYS }, (_, i) => addDays(start, i));
@@ -16,13 +18,13 @@ export default function DateStrip({ from, to, date, today }: { from: string; to:
       <ol className="bk-days__list">
         {days.map((d) => {
           const [weekday, dayMonth] = dayLabel(d).split(', ');
-          const href = `/search?${new URLSearchParams({ from, to, date: d })}`;
+          const href = `/search?${new URLSearchParams({ from, to, date: d })}${carry ? `&${carry}` : ''}`;
           return (
             <li key={d} className="bk-days__item">
-              <a className="bk-days__day" href={href} aria-current={d === date ? 'date' : undefined}>
+              <KeepLink className="bk-days__day" href={href} aria-current={d === date ? 'date' : undefined}>
                 <span className="bk-days__wd">{d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : weekday}</span>
                 <span className="bk-days__dm">{dayMonth}</span>
-              </a>
+              </KeepLink>
             </li>
           );
         })}

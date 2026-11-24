@@ -46,7 +46,7 @@ export default function ModifySearch({
         </button>
       </div>
       <div className="bk-mod__form" id="bk-mod-form">
-        <SearchShell today={today} cities={cities} initial={{ from, to, date }} label="Change your search" />
+        <SearchShell today={today} cities={cities} initial={{ from, to, date }} label="Change your search" keepFilters />
       </div>
     </div>
   );

@@ -35,7 +35,8 @@
 }
 
 .bk-mod__city {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* a road with an arrow head between the two cities */
@@ -352,7 +353,7 @@
 
 .bk-ft:has(:checked) .bk-ft__n,
 .bk-ft:has(:checked) .bk-ft__hint {
-  color: oklch(0.42 0.16 26 / 0.8);
+  color: var(--bk-red-deep);
 }
 
 .bk-ft:has(:focus-visible) {
@@ -860,7 +861,7 @@
 }
 
 .bk-rc__from {
-  color: var(--bk-ink-3);
+  color: var(--bk-ink-2);
   font-size: 0.85rem;
   font-weight: 600;
 }

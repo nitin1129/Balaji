@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
 import DateStrip from '@/components/booking/DateStrip';
+import KeepLink from '@/components/booking/KeepLink';
 import ModifySearch from '@/components/booking/ModifySearch';
 import { toListed } from '@/components/booking/ResultCard';
 import ResultsView from '@/components/booking/ResultsView';
@@ -10,7 +11,7 @@ import { dayLabel } from '@/components/booking/days';
 import { BusIcon, SwapIcon } from '@/components/booking/icons';
 import { addDays } from '@/lib/domain/documents';
 import { tidyCity } from '@/lib/domain/routes';
-import { filtersFromParams } from '@/lib/domain/search-filters';
+import { filtersFromParams, filtersToParams } from '@/lib/domain/search-filters';
 import { istDateKey } from '@/lib/format';
 import { currentUser } from '@/lib/server/guard';
 import { isDateKey } from '@/lib/server/schedules';
@@ -35,7 +36,12 @@ function toParams(sp: Params): URLSearchParams {
   return p;
 }
 
-const searchHref = (from: string, to: string, date: string) => `/search?${new URLSearchParams({ from, to, date })}`;
+/** A search's address, with filters and sort to carry along (if any). */
+function searchHref(from: string, to: string, date: string, carry?: URLSearchParams): string {
+  const p = new URLSearchParams({ from, to, date });
+  carry?.forEach((value, key) => p.append(key, value));
+  return `/search?${p}`;
+}
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
   const { from, to, date } = readSearch(await searchParams, istDateKey(new Date()));
@@ -61,9 +67,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   // only when nothing runs this way: does a bus run the other way that day?
   const reverse = trips.length === 0 && !sameCity && unknown.length === 0 && from && to ? await searchTrips({ from: to, to: from, istDate: date }, now) : [];
 
-  const here = searchHref(from, to, date);
   const tomorrow = addDays(date, 1);
   const { filters, sort } = filtersFromParams(toParams(sp));
+  // the filters and sort the page was asked with; links to other dates keep them (KeepLink adds any
+  // changed in the browser since)
+  const carry = filtersToParams(filters, sort);
+  const carryNoPoints = filtersToParams({ ...filters, boarding: [], drop: [] }, sort);
+  const here = searchHref(from, to, date, carry);
+  const searchKey = `${from}|${to}|${date}`;
   const problem = !from || !to || sameCity || unknown.length > 0;
 
   return (
@@ -71,7 +82,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       <div className="bk-night bk-night--short">
         <BookingHeader me={me} here={here} back={{ href: '/book', label: 'Booking' }} />
         <div className="bk-sr__top">
+          {/* keyed by the search, so a new search made in place (Change) starts each part afresh */}
           <ModifySearch
+            key={searchKey}
             from={from}
             to={to}
             dayText={dayLabel(date)}
@@ -85,7 +98,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       </div>
 
       <main className="bk-sr">
-        {!problem ? <DateStrip from={from} to={to} date={date} today={today} /> : null}
+        {!problem ? <DateStrip from={from} to={to} date={date} today={today} carry={carry.toString()} /> : null}
 
         {problem ? (
           <section className="bk-none" aria-labelledby="bk-none-title">
@@ -134,18 +147,18 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             </p>
             <div className="bk-none__acts">
               {reverse.length ? (
-                <a className="bk-btn" href={searchHref(to, from, date)}>
+                <KeepLink className="bk-btn" href={searchHref(to, from, date, carryNoPoints)} points={false}>
                   <SwapIcon />
                   {to} to {from}
-                </a>
+                </KeepLink>
               ) : null}
-              <a className={reverse.length ? 'bk-btn bk-btn--line' : 'bk-btn'} href={searchHref(from, to, tomorrow)}>
+              <KeepLink className={reverse.length ? 'bk-btn bk-btn--line' : 'bk-btn'} href={searchHref(from, to, tomorrow, carry)}>
                 Try tomorrow, {dayLabel(tomorrow)}
-              </a>
+              </KeepLink>
             </div>
           </section>
         ) : (
-          <ResultsView trips={trips.map(toListed)} base={{ from, to, date }} initial={{ filters, sort }} />
+          <ResultsView key={searchKey} trips={trips.map(toListed)} base={{ from, to, date }} initial={{ filters, sort }} />
         )}
       </main>
 

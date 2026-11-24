@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, lt, or, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, max, or, type SQL } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { buses, busPhotos, fares, routes, seatLegs, seats, stops, surcharges, trips } from '@/lib/db/schema';
 import { applySurcharge, fareFor, seatClassOf, type FareRow, type SeatClass, type Surcharge } from '@/lib/domain/fares';
@@ -22,11 +22,22 @@ import { isDateKey } from '@/lib/server/schedules';
    cancelled or departed trips, and every trip of a bus taken out of service.
 
    Free counts only seats free for the whole part asked about: no booking, no live hold or request
-   overlapping it. Quota seats are the conductor's and never count. Partly free seats are shown on the
-   seat map, not counted here. The fare is the lowest of the classes that still have a free seat
-   (or of every class the bus has, when it is full), with the trip date's surcharge added. */
+   overlapping it. Quota seats are the conductor's and never count. Seats free for only some of the
+   part are counted apart, as `partly` (the conductor decides those, on the seat map). The fare is the
+   lowest of the classes that still have a free seat (or of every class the bus has, when it is full).
 
-export type FreeSeats = { seater: number; sleeper_lower: number; sleeper_upper: number; singles: number };
+   A surcharge goes by the India date the passenger BOARDS (the date the trip is listed under here),
+   not the date the bus left its first stop. The seat map uses the same rule. */
+
+export type FreeSeats = {
+  seater: number;
+  sleeper_lower: number;
+  sleeper_upper: number;
+  /** Free sleeper berths for one (not half of a double). */
+  singles: number;
+  /** Seats free for only some of the part asked about (not counted above). */
+  partly: number;
+};
 
 export type TripResult = {
   tripId: number;
@@ -44,30 +55,34 @@ export type TripResult = {
   /** Paise, surcharge included; null when the route has no fare for this part. */
   fareFrom: number | null;
   surchargePercent: number;
+  /** The applied surcharge's name ("Pongal rush"); null when none applies. */
+  surchargeName: string | null;
 };
 
 export type SearchQuery = { from: string; to: string; istDate: string };
 
 const MIN = 60_000;
 const DAY_MS = 86_400_000;
-/** A route can run two days; a trip that left this long ago may still be on its way. */
-const LONGEST_RUN_MS = 2 * DAY_MS;
 
 /** How a city is compared: tidied, then ignoring case ("  chennai " is "Chennai"). */
 const cityKey = (text: string) => tidyCity(text).toLocaleLowerCase('en-IN');
 
 /**
  * Every city a customer can search: the stops of routes in use, plus those of a route not in use
- * that still has scheduled trips to come. Tidied, once each, A to Z.
+ * that still has scheduled trips, of a bus in service, that may yet reach a stop (left no longer ago
+ * than the longest route takes). Tidied, once each, A to Z.
  */
 export async function listCities(database: DbOrTx = appDb, now: Date = new Date()): Promise<string[]> {
-  const [inUse, stillRunning] = await Promise.all([
+  const [[longest], inUse] = await Promise.all([
+    database.select({ minutes: max(stops.minutesFromStart) }).from(stops),
     database.selectDistinct({ routeId: routes.id }).from(routes).where(eq(routes.isActive, true)),
-    database
-      .selectDistinct({ routeId: trips.routeId })
-      .from(trips)
-      .where(and(eq(trips.status, 'scheduled'), gt(trips.departAt, new Date(now.getTime() - LONGEST_RUN_MS)))),
   ]);
+  const since = new Date(now.getTime() - Number(longest?.minutes ?? 0) * MIN);
+  const stillRunning = await database
+    .selectDistinct({ routeId: trips.routeId })
+    .from(trips)
+    .innerJoin(buses, eq(buses.id, trips.busId))
+    .where(and(eq(trips.status, 'scheduled'), eq(buses.isActive, true), gt(trips.departAt, since)));
   const routeIds = [...new Set([...inUse, ...stillRunning].map((r) => r.routeId))];
   if (routeIds.length === 0) return [];
   const rows = await database.selectDistinct({ city: stops.city }).from(stops).where(inArray(stops.routeId, routeIds));
@@ -85,9 +100,8 @@ type Part = { routeId: number; from: StopRow; to: StopRow; stops: StopRow[] };
 /** On each route, the first stop in `from` and the first stop in `to` after it. */
 function partsOf(rows: StopRow[], fromKey: string, toKey: string): Part[] {
   const byRoute = new Map<number, StopRow[]>();
-  for (const s of rows) byRoute.set(s.routeId, [...(byRoute.get(s.routeId) ?? []), s]);
   const out: Part[] = [];
-  for (const [routeId, list] of byRoute) {
+  for (const [routeId, list] of group(rows, (s) => s.routeId)) {
     list.sort((a, b) => a.seq - b.seq);
     const from = list.find((s) => cityKey(s.city) === fromKey);
     const to = from && list.find((s) => s.seq > from.seq && cityKey(s.city) === toKey);
@@ -96,7 +110,7 @@ function partsOf(rows: StopRow[], fromKey: string, toKey: string): Part[] {
   return out;
 }
 
-const NO_SEATS: FreeSeats = { seater: 0, sleeper_lower: 0, sleeper_upper: 0, singles: 0 };
+const NO_SEATS: FreeSeats = { seater: 0, sleeper_lower: 0, sleeper_upper: 0, singles: 0, partly: 0 };
 
 /**
  * Our buses from one city to another on one India date (when they reach the boarding stop), soonest
@@ -164,6 +178,7 @@ export async function searchTrips(q: SearchQuery, now: Date = new Date(), databa
     database
       .select({
         id: surcharges.id,
+        name: surcharges.name,
         percent: surcharges.percent,
         dateFrom: surcharges.dateFrom,
         dateTo: surcharges.dateTo,
@@ -173,7 +188,14 @@ export async function searchTrips(q: SearchQuery, now: Date = new Date(), databa
         isActive: surcharges.isActive,
       })
       .from(surcharges)
-      .where(eq(surcharges.isActive, true)),
+      // every listed trip boards on the asked date, so only rules that can cover that date matter
+      .where(
+        and(
+          eq(surcharges.isActive, true),
+          or(isNull(surcharges.dateTo), gte(surcharges.dateTo, q.istDate)),
+          or(isNull(surcharges.dateFrom), lte(surcharges.dateFrom, q.istDate)),
+        ),
+      ),
     database
       .select({ busId: busPhotos.busId, path: busPhotos.path })
       .from(busPhotos)
@@ -183,12 +205,12 @@ export async function searchTrips(q: SearchQuery, now: Date = new Date(), databa
 
   const seatsOf = group(seatRows, (s) => s.busId);
   const legsOf = new Map<string, Leg[]>();
-  for (const l of legRows) {
-    const key = `${l.tripId}:${l.seatId}`;
-    legsOf.set(key, [...(legsOf.get(key) ?? []), { fromSeq: l.fromSeq, toSeq: l.toSeq, kind: l.kind, expiresAt: l.expiresAt }]);
+  for (const [key, list] of group(legRows, (l) => `${l.tripId}:${l.seatId}`)) {
+    legsOf.set(key, list.map((l) => ({ fromSeq: l.fromSeq, toSeq: l.toSeq, kind: l.kind, expiresAt: l.expiresAt })));
   }
   const faresOf = group(fareRows as (FareRow & { routeId: number })[], (f) => f.routeId);
   const rules: Surcharge[] = ruleRows.map((r) => ({ ...r, isActive: Boolean(r.isActive) }));
+  const ruleName = new Map(ruleRows.map((r) => [r.id, r.name]));
   const coverOf = new Map<number, string>();
   for (const p of photoRows) if (!coverOf.has(p.busId)) coverOf.set(p.busId, p.path);
 
@@ -202,21 +224,23 @@ export async function searchTrips(q: SearchQuery, now: Date = new Date(), databa
       if (s.isQuota) continue;
       const cls = seatClassOf(s);
       hasClass.add(cls);
-      if (seatState(legsOf.get(`${t.id}:${s.id}`) ?? [], ask, now).state !== 'free') continue;
+      const state = seatState(legsOf.get(`${t.id}:${s.id}`) ?? [], ask, now).state;
+      if (state === 'partly') free.partly++;
+      if (state !== 'free') continue;
       free[cls]++;
       freeClass.add(cls);
       if (s.kind === 'sleeper' && !s.isDouble) free.singles++;
     }
 
-    // the surcharge goes by the trip's own date (the day it leaves its first stop), as staff see it
-    const ctx = { istDate: istDateKey(t.departAt), routeId: t.routeId, busId: t.busId };
+    // the surcharge goes by the date the passenger boards: the India date at the boarding stop
+    const departAt = new Date(t.departAt.getTime() + part.from.minutesFromStart * MIN);
+    const ctx = { istDate: istDateKey(departAt), routeId: t.routeId, busId: t.busId };
     const priced = [...(freeClass.size ? freeClass : hasClass)]
       .map((cls) => fareFor(faresOf.get(t.routeId) ?? [], part.stops, ask.from, ask.to, cls))
       .filter((p): p is number => p !== null)
       .map((base) => applySurcharge(base, rules, ctx));
     const cheapest = priced.reduce<(typeof priced)[number] | null>((a, b) => (a === null || b.amountPaise < a.amountPaise ? b : a), null);
 
-    const departAt = new Date(t.departAt.getTime() + part.from.minutesFromStart * MIN);
     const durationMin = part.to.minutesFromStart - part.from.minutesFromStart;
     return {
       tripId: t.id,
@@ -239,6 +263,7 @@ export async function searchTrips(q: SearchQuery, now: Date = new Date(), databa
       free,
       fareFrom: cheapest?.amountPaise ?? null,
       surchargePercent: cheapest?.percent ?? 0,
+      surchargeName: cheapest?.ruleId != null ? (ruleName.get(cheapest.ruleId) ?? null) : null,
     };
   });
 

@@ -2,6 +2,7 @@ import SignOutButton from '@/components/auth/SignOutButton';
 import Wordmark from '@/components/auth/Wordmark';
 import { BackIcon } from '@/components/auth/icons';
 import { homeFor, roleTitle, type SessionUser } from '@/lib/roles';
+import ReturnLink from './ReturnLink';
 
 /**
  * The booking pages' top bar, on the night band: the wordmark, the page's one way back (to the radio
@@ -20,7 +21,6 @@ export default function BookingHeader({
   /** The one way back from this page: the radio by default; My trips goes back to Booking. */
   back?: { href: string; label: string };
 }) {
-  const returnTo = encodeURIComponent(here);
   return (
     <header className="bk-head">
       <div className="bk-head__in">
@@ -46,12 +46,12 @@ export default function BookingHeader({
             </>
           ) : (
             <>
-              <a className="bk-hbtn" href={`/login?next=${returnTo}`}>
+              <ReturnLink to="/login" fallback={here} className="bk-hbtn">
                 Log in
-              </a>
-              <a className="bk-hbtn bk-hbtn--solid" href={`/signup?next=${returnTo}`}>
+              </ReturnLink>
+              <ReturnLink to="/signup" fallback={here} className="bk-hbtn bk-hbtn--solid">
                 Sign up
-              </a>
+              </ReturnLink>
             </>
           )}
         </nav>

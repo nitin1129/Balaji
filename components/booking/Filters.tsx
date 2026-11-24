@@ -1,21 +1,32 @@
 'use client';
 
 import { useState } from 'react';
-import { BANDS, type Band, type FacetCounts, type Filters as F } from '@/lib/domain/search-filters';
+import { BANDS, PRICE_STEP, capFromSlider, type Band, type FacetCounts, type Filters as F, type PriceSlider } from '@/lib/domain/search-filters';
 import { formatRupees } from '@/lib/format';
 
 const POINTS_SHOWN = 5;
-const RUPEE_STEP = 1000; // ₹10
 
 type Props = {
   /** Keeps ids apart: the sidebar and the phone sheet each draw these filters. */
   idPrefix: string;
   filters: F;
   counts: FacetCounts;
-  /** Lowest and highest "from" fare in the list (paise); null when fewer than two prices. */
-  priceRange: { min: number; max: number } | null;
+  /** The price slider for the list's "from" fares (paise); null when fewer than two prices. */
+  priceRange: PriceSlider | null;
   onChange: (next: F) => void;
 };
+
+/** "3 buses", read after a number shown on its own. */
+function Count({ n, className }: { n: number; className: string }) {
+  return (
+    <span className={className}>
+      <span aria-hidden="true">{n}</span>
+      <span className="sr-only">
+        {n} {n === 1 ? 'bus' : 'buses'}
+      </span>
+    </span>
+  );
+}
 
 const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
@@ -25,9 +36,7 @@ function Tile({ id, checked, n, onChange, children }: { id: string; checked: boo
     <label className="bk-ft" htmlFor={id} data-empty={n === 0 && !checked ? '' : undefined}>
       <input className="bk-ft__box" id={id} type="checkbox" checked={checked} disabled={n === 0 && !checked} onChange={onChange} />
       <span className="bk-ft__text">{children}</span>
-      <span className="bk-ft__n" aria-label={`${n} ${n === 1 ? 'bus' : 'buses'}`}>
-        {n}
-      </span>
+      <Count className="bk-ft__n" n={n} />
     </label>
   );
 }
@@ -63,7 +72,7 @@ function Points({
               onChange={() => onChange(toggle(picked, o.value))}
             />
             <span className="bk-fr__text">{o.value}</span>
-            <span className="bk-fr__n">{o.n}</span>
+            <Count className="bk-fr__n" n={o.n} />
           </label>
         ))}
       </div>
@@ -83,7 +92,7 @@ function Points({
 export default function Filters({ idPrefix, filters: f, counts: c, priceRange, onChange }: Props) {
   const set = (patch: Partial<F>) => onChange({ ...f, ...patch });
   const id = (s: string) => `${idPrefix}-${s}`;
-  const cap = f.maxFare ?? priceRange?.max ?? 0;
+  const capText = f.maxFare === null ? 'Any price' : `Up to ${formatRupees(f.maxFare)}`;
 
   return (
     <div className="bk-filters">
@@ -121,20 +130,19 @@ export default function Filters({ idPrefix, filters: f, counts: c, priceRange, o
         <fieldset className="bk-fg">
           <legend className="bk-fg__title">Price</legend>
           <label className="bk-price" htmlFor={id('price')}>
-            <span className="bk-price__now">{f.maxFare === null ? 'Any price' : `Up to ${formatRupees(cap)}`}</span>
+            <span className="bk-price__now">{capText}</span>
+            {/* the top is snapped to a whole ₹10 step above the dearest bus, so the far right is always
+                reachable; there it means any price */}
             <input
               className="bk-price__range"
               id={id('price')}
               type="range"
               min={priceRange.min}
-              max={priceRange.max}
-              step={RUPEE_STEP}
-              value={Math.min(Math.max(cap, priceRange.min), priceRange.max)}
-              aria-valuetext={f.maxFare === null ? 'Any price' : `Up to ${formatRupees(cap)}`}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                set({ maxFare: v >= priceRange.max ? null : v });
-              }}
+              max={priceRange.top}
+              step={PRICE_STEP}
+              value={f.maxFare === null ? priceRange.top : Math.min(Math.max(f.maxFare, priceRange.min), priceRange.top)}
+              aria-valuetext={capText}
+              onChange={(e) => set({ maxFare: capFromSlider(Number(e.target.value), priceRange) })}
             />
             <span className="bk-price__ends" aria-hidden="true">
               <span>{formatRupees(priceRange.min)}</span>
@@ -150,7 +158,7 @@ export default function Filters({ idPrefix, filters: f, counts: c, priceRange, o
           <label className="bk-fr" htmlFor={id('avail')}>
             <input className="bk-fr__box" id={id('avail')} type="checkbox" checked={f.available} onChange={() => set({ available: !f.available })} />
             <span className="bk-fr__text">Has free seats</span>
-            <span className="bk-fr__n">{c.available}</span>
+            <Count className="bk-fr__n" n={c.available} />
           </label>
           <label className="bk-fr" htmlFor={id('single')} data-empty={c.singles === 0 && !f.singles ? '' : undefined}>
             <input
@@ -165,7 +173,7 @@ export default function Filters({ idPrefix, filters: f, counts: c, priceRange, o
               Single berth free
               <span className="bk-fr__sub">A berth for one, by the window</span>
             </span>
-            <span className="bk-fr__n">{c.singles}</span>
+            <Count className="bk-fr__n" n={c.singles} />
           </label>
         </div>
       </fieldset>

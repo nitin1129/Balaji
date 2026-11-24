@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_FILTERS,
   activeCount,
+  capFromSlider,
+  carryParams,
+  priceSlider,
   applyFilters,
   bandOf,
   facetCounts,
@@ -53,9 +56,11 @@ describe('applyFilters', () => {
 
   it('matches any option inside a group and every group together', () => {
     expect(ids(applyFilters(list, { ...EMPTY_FILTERS, ac: ['nonac'] }))).toEqual([2]);
-    // a seater + sleeper bus counts as both
-    expect(ids(applyFilters(list, { ...EMPTY_FILTERS, seat: ['sleeper'] }))).toEqual([1, 3]);
-    expect(ids(applyFilters(list, { ...EMPTY_FILTERS, seat: ['seater'], ac: ['ac'] }))).toEqual([3]);
+    // by the free seats of that kind, whatever the bus type: bus 3 has both kinds but none free
+    expect(ids(applyFilters(list, { ...EMPTY_FILTERS, seat: ['sleeper'] }))).toEqual([1]);
+    expect(ids(applyFilters(list, { ...EMPTY_FILTERS, seat: ['seater'] }))).toEqual([2]);
+    expect(ids(applyFilters(list, { ...EMPTY_FILTERS, seat: ['seater'], ac: ['ac'] }))).toEqual([]);
+    expect(ids(applyFilters(list, { ...EMPTY_FILTERS, seat: ['seater', 'sleeper'] }))).toEqual([1, 2]);
     expect(ids(applyFilters(list, { ...EMPTY_FILTERS, time: ['morning', 'evening'] }))).toEqual([1, 2]);
     expect(ids(applyFilters(list, { ...EMPTY_FILTERS, boarding: ['Guindy'] }))).toEqual([2]);
     expect(ids(applyFilters(list, { ...EMPTY_FILTERS, drop: ['Periyar'] }))).toEqual([]);
@@ -108,5 +113,33 @@ describe('filters in the address', () => {
     expect(filtersFromParams(params)).toEqual({ filters: f, sort: 'cheapest' });
     expect(activeCount(f)).toBe(5);
     expect(filtersFromParams(new URLSearchParams('ac=nope&time=dawn&max=-4&sort=random'))).toEqual({ filters: EMPTY_FILTERS, sort: 'earliest' });
+  });
+});
+
+describe('the price slider', () => {
+  it('snaps its top to whole ₹10 steps above the dearest bus, and reads the far right as any price', () => {
+    const range = priceSlider([75_000, null, 95_500, 80_000]);
+    expect(range).toEqual({ min: 75_000, max: 95_500, top: 96_000 });
+    expect(capFromSlider(96_000, range!)).toBeNull();
+    expect(capFromSlider(95_500, range!)).toBeNull();
+    expect(capFromSlider(95_000, range!)).toBe(95_000);
+    expect(capFromSlider(75_000, range!)).toBe(75_000);
+  });
+
+  it('is left out when there are fewer than two prices to choose between', () => {
+    expect(priceSlider([50_000, 50_000, null])).toBeNull();
+    expect(priceSlider([])).toBeNull();
+  });
+});
+
+describe('carryParams', () => {
+  const search = '?from=Chennai&to=Madurai&date=2026-11-25&ac=ac&bp=Guindy&dp=Periyar&max=60000&sort=cheapest&junk=1';
+
+  it('keeps the filters and sort of a search, without its cities and date', () => {
+    expect(carryParams(search).toString()).toBe('ac=ac&max=60000&bp=Guindy&dp=Periyar&sort=cheapest');
+  });
+
+  it('leaves the boarding and drop points behind when the cities change', () => {
+    expect(carryParams(search, { points: false }).toString()).toBe('ac=ac&max=60000&sort=cheapest');
   });
 });

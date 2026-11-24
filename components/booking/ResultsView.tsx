@@ -9,6 +9,7 @@ import {
   applyFilters,
   facetCounts,
   filtersToParams,
+  priceSlider,
   sortTrips,
   type Filters as F,
   type SortKey,
@@ -59,15 +60,16 @@ export default function ResultsView({
   const [sort, setSort] = useState<SortKey>(initial.sort);
   const sheet = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const chipList = useRef<HTMLUListElement>(null);
+  const listTitle = useRef<HTMLHeadingElement>(null);
+  // where a press on the sheet began: only a press that starts AND ends on the backdrop closes it
+  const pressedBackdrop = useRef(false);
+  // after a chip is removed, the chip that took its place gets focus (or the list's heading)
+  const [refocus, setRefocus] = useState<number | null>(null);
 
   const shown = useMemo(() => sortTrips(applyFilters(trips, filters), sort), [trips, filters, sort]);
   const counts = useMemo(() => facetCounts(trips, filters), [trips, filters]);
-  const priceRange = useMemo(() => {
-    const prices = trips.map((t) => t.fareFrom).filter((p): p is number => p !== null);
-    const min = Math.min(...prices);
-    const max = Math.max(...prices);
-    return prices.length && max > min ? { min, max } : null;
-  }, [trips]);
+  const priceRange = useMemo(() => priceSlider(trips.map((t) => t.fareFrom)), [trips]);
   const chips = chipsOf(filters);
   const on = activeCount(filters);
   const sortLabel = SORTS.find((s) => s.key === sort)!.label;
@@ -80,6 +82,13 @@ export default function ResultsView({
     const next = `${window.location.pathname}?${all}`;
     if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', next);
   }, [filters, sort, base.from, base.to, base.date]);
+
+  useEffect(() => {
+    if (refocus === null) return;
+    const left = chipList.current?.querySelectorAll<HTMLButtonElement>('.bk-fchip') ?? [];
+    (left[refocus] ?? listTitle.current)?.focus();
+    setRefocus(null);
+  }, [refocus, filters]);
 
   const openSheet = () => sheet.current?.showModal();
   const closeSheet = () => sheet.current?.close();
@@ -103,17 +112,25 @@ export default function ResultsView({
 
       <section className="bk-sr__list" aria-labelledby="bk-list-title">
         <div className="bk-sr__bar">
-          <h2 className="bk-sr__count" id="bk-list-title" aria-live="polite">
+          <h2 ref={listTitle} className="bk-sr__count" id="bk-list-title" tabIndex={-1} aria-live="polite">
             {shown.length === trips.length ? plural(trips.length) : `${shown.length} of ${plural(trips.length)}`}
           </h2>
           <SortBar idPrefix="bar" value={sort} onChange={setSort} />
         </div>
 
         {chips.length ? (
-          <ul className="bk-chipset" aria-label="Filters on">
-            {chips.map((c) => (
+          <ul ref={chipList} className="bk-chipset" aria-label="Filters on">
+            {chips.map((c, i) => (
               <li key={c.key}>
-                <button className="bk-fchip" type="button" onClick={() => setFilters(c.remove(filters))} aria-label={`Remove filter: ${c.label}`}>
+                <button
+                  className="bk-fchip"
+                  type="button"
+                  onClick={() => {
+                    setFilters(c.remove(filters));
+                    setRefocus(i);
+                  }}
+                  aria-label={`Remove filter: ${c.label}`}
+                >
                   {c.label}
                   <CloseIcon />
                 </button>
@@ -156,8 +173,9 @@ export default function ResultsView({
               Filters <span aria-hidden="true">·</span> Sort
             </span>
             {on ? (
-              <span className="bk-dock__n" aria-label={`${on} on`}>
-                {on}
+              <span className="bk-dock__n">
+                <span aria-hidden="true">{on}</span>
+                <span className="sr-only">, {on} on</span>
               </span>
             ) : null}
             <span className="bk-dock__sort">{sortLabel}</span>
@@ -169,9 +187,14 @@ export default function ResultsView({
         ref={sheet}
         className="bk-sheet"
         aria-labelledby="bk-sheet-title"
+        onPointerDown={(e) => {
+          pressedBackdrop.current = e.target === e.currentTarget;
+        }}
         onClick={(e) => {
-          // a tap on the dimmed backdrop (the dialog box itself, outside its panel) closes it
-          if (e.target === e.currentTarget) closeSheet();
+          // a tap on the dimmed backdrop (the dialog box itself, outside its panel) closes it; a drag
+          // that starts on the slider and ends off the panel does not
+          if (pressedBackdrop.current && e.target === e.currentTarget) closeSheet();
+          pressedBackdrop.current = false;
         }}
         onClose={() => opener.current?.focus()}
       >
