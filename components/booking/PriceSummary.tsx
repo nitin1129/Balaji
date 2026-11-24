@@ -89,7 +89,10 @@ export default function PriceSummary({
                   </span>
                 ) : null}
               </span>
-              <span className="bk-sum__price">{s.price ?? 'Fare on request'}</span>
+              <span className="bk-sum__price">
+                {s.price ?? 'Fare on request'}
+                {s.note && s.price ? <span className="bk-sum__if">(if the conductor agrees)</span> : null}
+              </span>
               <button type="button" className="bk-sum__x" onClick={() => onRemove(s)} aria-label={`Remove ${s.label}`}>
                 <CloseIcon />
               </button>

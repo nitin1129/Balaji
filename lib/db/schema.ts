@@ -307,6 +307,77 @@ export const activityLog = mysqlTable(
   (t) => [index('activity_log_entity_idx').on(t.entity, t.entityId, t.createdAt)],
 );
 
+/** One passenger on an enquiry, as the customer typed them. */
+export type EnquiryPassenger = { name: string; age: number; gender: 'female' | 'male' | 'other' };
+
+/** One asked-for seat, with the price quoted when the enquiry was sent (paise, surcharge included). */
+export type EnquirySeat = {
+  label: string;
+  seatClass: 'seater' | 'sleeper_lower' | 'sleeper_upper';
+  farePaise: number | null;
+  /** Free only part of the way when sent: a request the conductor decides on. */
+  partly: boolean;
+  /** Partly free only: the stops (seq) it was free between, within the asked part. */
+  freeFrom?: number;
+  freeTo?: number;
+  /** True for a partly free seat: the price holds only if the conductor agrees. */
+  fareProvisional: boolean;
+};
+
+export const ENQUIRY_STATUSES = ['sent', 'claimed', 'seats_held', 'payment_check', 'ticketed', 'cancelled', 'expired'] as const;
+export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number];
+
+/**
+ * A customer asking for seats on a trip, for one part of its route. An enquiry never holds a seat:
+ * an agent or the ticket team holds them when they pick it up (step 5). The prices are a snapshot
+ * of what the customer was shown when they sent it, so later fare changes never alter it.
+ */
+export const enquiries = mysqlTable(
+  'enquiries',
+  {
+    id: id(),
+    customerId: idRef('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    tripId: idRef('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'restrict' }),
+    fromSeq: int('from_seq').notNull(),
+    toSeq: int('to_seq').notNull(),
+    seats: json('seats').$type<EnquirySeat[]>().notNull(),
+    seaterCount: int('seater_count').notNull().default(0),
+    sleeperCount: int('sleeper_count').notNull().default(0),
+    passengers: json('passengers').$type<EnquiryPassenger[]>().notNull(),
+    contactPhone: varchar('contact_phone', { length: 32 }).notNull(), // as normalizePhone keeps it
+    email: varchar('email', { length: 191 }),
+    totalPaise: int('total_paise').notNull(),
+    // the surcharge rule applied when it was sent (no foreign key: a rule may be deleted later)
+    surchargePercent: int('surcharge_percent').notNull().default(0),
+    surchargeRuleId: idRef('surcharge_rule_id'),
+    surchargeName: varchar('surcharge_name', { length: 191 }),
+    status: mysqlEnum('status', ENQUIRY_STATUSES).notNull().default('sent'),
+    claimedBy: idRef('claimed_by').references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('enquiries_customer_created_idx').on(t.customerId, t.createdAt), index('enquiries_trip_idx').on(t.tripId)],
+);
+
+/** What happened to an enquiry, oldest first: sent, claimed, seats held, cancelled... with who did it. */
+export const enquiryEvents = mysqlTable(
+  'enquiry_events',
+  {
+    id: id(),
+    enquiryId: idRef('enquiry_id')
+      .notNull()
+      .references(() => enquiries.id, { onDelete: 'restrict' }),
+    kind: varchar('kind', { length: 32 }).notNull(),
+    text: varchar('text', { length: 500 }),
+    byUser: idRef('by_user').references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('enquiry_events_enquiry_idx').on(t.enquiryId, t.createdAt)],
+);
+
 export const settings = mysqlTable('settings', {
   key: varchar('key', { length: 128 }).primaryKey(),
   value: json('value').notNull(),

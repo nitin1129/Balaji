@@ -1026,3 +1026,18 @@
     padding: 16px 12px;
   }
 }
+
+/* a partly free seat's price holds only if the conductor agrees */
+.bk-sum__price {
+  display: grid;
+  justify-items: end;
+}
+
+.bk-sum__if {
+  max-width: 13ch;
+  color: var(--bk-ink-2);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: end;
+}

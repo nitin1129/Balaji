@@ -1,0 +1,43 @@
+import { STATUS_CHIP } from '@/lib/domain/enquiry';
+import { formatIstDate, formatIstDateTime, formatIstTime, formatRupees } from '@/lib/format';
+import type { MyEnquiryCard } from '@/lib/server/enquiries';
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** One enquiry as a ticket: the trip on the left, a stub with where it stands on the right. */
+export default function EnquiryTicket({ e, now }: { e: MyEnquiryCard; now: Date }) {
+  const chip = STATUS_CHIP[e.status];
+  const closed = e.status === 'cancelled' || e.status === 'expired';
+  return (
+    <a className={`bk-tk${closed ? ' bk-tk--off' : ''}`} href={`/account/enquiries/${e.id}`}>
+      <div className="bk-tk__main">
+        <p className="bk-tk__route">
+          <span>{e.fromCity}</span>
+          <span className="bk-tk__arrow" aria-hidden="true">
+            →
+          </span>
+          <span className="bk-visually-hidden"> to </span>
+          <span>{e.toCity}</span>
+        </p>
+        <p className="bk-tk__when">
+          {formatIstDate(e.boardAt)}, {formatIstTime(e.boardAt)} from {e.fromPoint}
+        </p>
+        <p className="bk-tk__meta">
+          {e.busName}, {plural(e.passengerCount, 'passenger')}. Sent {formatIstDateTime(e.createdAt, now)}.
+        </p>
+        <ul className="bk-tk__seats" aria-label="Seats asked for">
+          {e.seats.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="bk-tk__stub">
+        <span className={`bk-stat bk-stat--${chip.tone}`}>{chip.label}</span>
+        <span className="bk-tk__total">{formatRupees(e.totalPaise)}</span>
+        <span className="bk-tk__open" aria-hidden="true">
+          Track
+        </span>
+      </div>
+    </a>
+  );
+}

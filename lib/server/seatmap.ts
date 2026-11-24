@@ -67,6 +67,8 @@ export type TripSeatMap = {
     /** The surcharge on this part's fares (0 and null when none). */
     surchargePercent: number;
     surchargeName: string | null;
+    /** The surcharge rule applied (null when none), for an enquiry's price snapshot. */
+    surchargeRuleId: number | null;
   };
   bus: {
     id: number;
@@ -225,6 +227,7 @@ export async function getTripSeatMap(
       durationMin: to.minutesFromStart - from.minutesFromStart,
       surchargePercent: applied?.percent ?? 0,
       surchargeName: applied?.ruleId != null ? (ruleName.get(applied.ruleId) ?? null) : null,
+      surchargeRuleId: applied?.ruleId ?? null,
     },
     bus: {
       id: t.busId,

@@ -287,3 +287,12 @@ export function AmenityIcon({ name, className }: P & { name: string }) {
       );
   }
 }
+
+/** Done: a tick. */
+export function CheckIcon({ className }: P) {
+  return (
+    <Svg className={className}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" strokeWidth="2.25" />
+    </Svg>
+  );
+}

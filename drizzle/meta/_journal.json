@@ -43,6 +43,13 @@
       "when": 1795505512185,
       "tag": "0005_mysterious_amphibian",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1795510095726,
+      "tag": "0006_eminent_chronomancer",
+      "breakpoints": true
     }
   ]
 }

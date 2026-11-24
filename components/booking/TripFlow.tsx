@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { createContext, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import type { DeckSizes } from '@/lib/domain/layout';
 import { inr, keepPickable, MAX_SEATS, midSentence, togglePick } from '@/lib/domain/seat-pick';
 import BoardingDropPicker from './BoardingDropPicker';
@@ -15,6 +15,24 @@ const listed = (items: string[]) => (items.length <= 1 ? items.join('') : `${ite
 function droppedNotice(labels: string[]): SeatNotice {
   const one = labels.length === 1;
   return { tone: 'warn', text: `${listed(labels)} ${one ? 'is' : 'are'} not free for this part of the trip any more, so we took ${one ? 'it' : 'them'} off.` };
+}
+
+/** The live choice, for step 3's form (rendered on the server, so it cannot get it as props). */
+export type TripChoice = { part: { tripId: number; from: number; to: number }; seats: PickerSeat[]; totalPaise: number; step: Step };
+export const TripChoiceContext = createContext<TripChoice | null>(null);
+
+/** Step 3's form, when there is one: the summary's and the dock's "Send enquiry" submit it. */
+export const ENQUIRY_FORM_ID = 'bk-enq';
+/** Signed out, step 3 shows this link instead: "Send enquiry" follows it (to log in and come back). */
+export const ENQUIRY_LOGIN_ID = 'bk-enq-login';
+export const ENQUIRY_GATE_ID = 'bk-enq-gate';
+
+function sendEnquiry() {
+  const form = document.getElementById(ENQUIRY_FORM_ID);
+  if (form instanceof HTMLFormElement) form.requestSubmit();
+  else if (document.getElementById(ENQUIRY_LOGIN_ID)) document.getElementById(ENQUIRY_LOGIN_ID)!.click();
+  // staff: no form, so take them to the note that says why
+  else document.getElementById(ENQUIRY_GATE_ID)?.focus();
 }
 
 /** The point last changed, so focus can go back to it when the page comes back for the new part. */
@@ -171,7 +189,12 @@ export default function TripFlow({
         }
       : step === 'points'
         ? { label: 'Continue to your details', disabled: pending, onClick: () => (pending ? undefined : go('details')) }
-        : null;
+        : { label: 'Send enquiry', onClick: sendEnquiry };
+  const choice = useMemo<TripChoice>(
+    () => ({ part: { tripId: part.tripId, from: part.fromSeq, to: part.toSeq }, seats: chosen, totalPaise: total.paise, step }),
+    // chosen is rebuilt each render from picked: key the value on what it is made of
+    [part.tripId, part.fromSeq, part.toSeq, picked, seats, step],
+  );
   const reach = (s: Step) => s === 'seats' || chosen.length > 0;
   const current = STEPS.findIndex((s) => s.id === step);
 
@@ -213,7 +236,7 @@ export default function TripFlow({
               </p>
             </>
           ) : (
-            details
+            <TripChoiceContext.Provider value={choice}>{details}</TripChoiceContext.Provider>
           )}
         </section>
       </div>
@@ -234,7 +257,7 @@ export default function TripFlow({
             </p>
             {action ? (
               <button type="button" className="bk-btn bk-tdock__go" onClick={action.onClick} aria-disabled={action.disabled || undefined}>
-                Continue
+                {step === 'details' ? 'Send enquiry' : 'Continue'}
               </button>
             ) : null}
           </div>

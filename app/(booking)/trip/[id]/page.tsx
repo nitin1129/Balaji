@@ -4,6 +4,7 @@ import { cache } from 'react';
 import BusShape from '@/components/auth/BusShape';
 import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
+import EnquiryForm, { type EnquiryWho } from '@/components/booking/EnquiryForm';
 import TripFlow from '@/components/booking/TripFlow';
 import TripHeader, { type TripHeading } from '@/components/booking/TripHeader';
 import { AmenityIcon, BusIcon, EnquiryIcon, InfoIcon, LiveIcon, TicketIcon } from '@/components/booking/icons';
@@ -12,9 +13,10 @@ import { SEAT_CLASSES, type SeatClass } from '@/lib/domain/fares';
 import { boardingDateKey } from '@/lib/domain/pricing';
 import { formatDuration, tidyCity } from '@/lib/domain/routes';
 import { canPick, midSentence, parseSeatsParam, partlyNote } from '@/lib/domain/seat-pick';
-import { formatIstDate, formatIstTime, formatRupees, istDateKey } from '@/lib/format';
+import { formatIstDate, formatIstTime, formatPhone, formatRupees, istDateKey } from '@/lib/format';
 import { currentUser } from '@/lib/server/guard';
 import { getTripSeatMap, TripMapError, type TripSeat, type TripSeatMap } from '@/lib/server/seatmap';
+import { getCustomerProfile } from '@/lib/server/users';
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -182,6 +184,14 @@ export default async function TripPage({ params, searchParams }: { params: Promi
     departIso: trip.boardAt.toISOString(),
     arriveIso: trip.dropAt.toISOString(),
   };
+  // step 3 starts from the account's own name, phone and email
+  let who: EnquiryWho = null;
+  if (me?.role === 'customer') {
+    const profile = await getCustomerProfile(me.id);
+    who = { kind: 'customer', name: profile?.name ?? me.name, phone: profile?.phone ? formatPhone(profile.phone) : '', email: profile?.email ?? '' };
+  } else if (me) {
+    who = { kind: 'staff' };
+  }
   const back = `/search?${new URLSearchParams({ from: from.city, to: to.city, date: boardingDateKey(trip.departAt, from.minutesFromStart) })}`;
 
   return (
@@ -204,7 +214,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
           initialPicked={initialPicked}
           initialStep={step}
           dropped={dropped}
-          details={<DetailsSlot />}
+          details={<EnquiryForm who={who} />}
         />
 
         <section className="bk-ta" aria-labelledby="bk-ta-title">
@@ -289,19 +299,6 @@ export default async function TripPage({ params, searchParams }: { params: Promi
       </main>
 
       <BookingFooter me={me} />
-    </div>
-  );
-}
-
-/** Step 3, until the enquiry form arrives (Task 3 puts it here). */
-function DetailsSlot() {
-  return (
-    <div className="bk-details">
-      <p className="bk-details__lead">Next you tell us who is travelling and how to reach you, and send it to our team as an enquiry.</p>
-      <p className="bk-details__soon">
-        <InfoIcon />
-        Sending an enquiry from this page opens very soon. Your seats stay in this page’s address, so you can come back to them.
-      </p>
     </div>
   );
 }
