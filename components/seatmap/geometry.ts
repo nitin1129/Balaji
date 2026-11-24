@@ -13,6 +13,10 @@ export type MapSeat = SeatSpec & {
   uid?: string;
   state?: SeatState;
   price?: string;
+  /** Overrides whether pressing it does nothing (the public map: partly free seats can be asked for, quota never). */
+  blocked?: boolean;
+  /** Overrides the words a screen reader hears (the public map says the price and state its own way). */
+  ariaLabel?: string;
 };
 
 export type Side = 'left' | 'right' | 'middle';

@@ -1,12 +1,12 @@
 import { and, asc, eq, gt, gte, inArray, isNull, lt, lte, max, or, type SQL } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { buses, busPhotos, fares, routes, seatLegs, seats, stops, surcharges, trips } from '@/lib/db/schema';
-import { applySurcharge, fareFor, seatClassOf, type FareRow, type SeatClass, type Surcharge } from '@/lib/domain/fares';
+import { seatClassOf, type FareRow, type SeatClass, type Surcharge } from '@/lib/domain/fares';
+import { partFare } from '@/lib/domain/pricing';
 import { busTypeLine, type BusType, type SeatPattern } from '@/lib/domain/layout';
 import { tidyCity } from '@/lib/domain/routes';
 import { expandSchedule } from '@/lib/domain/schedule';
 import { seatState, type Leg } from '@/lib/domain/segments';
-import { istDateKey } from '@/lib/format';
 import { parseAmenities } from '@/lib/server/buses';
 import { isDateKey } from '@/lib/server/schedules';
 
@@ -232,13 +232,11 @@ export async function searchTrips(q: SearchQuery, now: Date = new Date(), databa
       if (s.kind === 'sleeper' && !s.isDouble) free.singles++;
     }
 
-    // the surcharge goes by the date the passenger boards: the India date at the boarding stop
+    // the surcharge goes by the date the passenger boards (the shared helper the seat map uses too)
     const departAt = new Date(t.departAt.getTime() + part.from.minutesFromStart * MIN);
-    const ctx = { istDate: istDateKey(departAt), routeId: t.routeId, busId: t.busId };
     const priced = [...(freeClass.size ? freeClass : hasClass)]
-      .map((cls) => fareFor(faresOf.get(t.routeId) ?? [], part.stops, ask.from, ask.to, cls))
-      .filter((p): p is number => p !== null)
-      .map((base) => applySurcharge(base, rules, ctx));
+      .map((cls) => partFare({ rows: faresOf.get(t.routeId) ?? [], stops: part.stops, from: ask.from, to: ask.to, cls, rules, departAt: t.departAt, routeId: t.routeId, busId: t.busId }))
+      .filter((p): p is NonNullable<typeof p> => p !== null);
     const cheapest = priced.reduce<(typeof priced)[number] | null>((a, b) => (a === null || b.amountPaise < a.amountPaise ? b : a), null);
 
     const durationMin = part.to.minutesFromStart - part.from.minutesFromStart;

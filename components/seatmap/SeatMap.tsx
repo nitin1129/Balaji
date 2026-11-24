@@ -40,6 +40,8 @@ export type SeatMapProps = CommonProps &
     | {
         mode: 'view';
         onSeatClick?: (label: string, seat: MapSeat) => void;
+        /** A seat that cannot be chosen was pressed: say why (the public map). */
+        onBlockedClick?: (label: string, seat: MapSeat) => void;
         onSeatKey?: never;
         onCellClick?: never;
         spotLabel?: never;
@@ -49,6 +51,7 @@ export type SeatMapProps = CommonProps &
     | {
         mode: 'edit';
         onSeatClick: (label: string, seat: MapSeat) => void;
+        onBlockedClick?: never;
         onSeatKey?: (event: React.KeyboardEvent<HTMLButtonElement>, seat: MapSeat) => void;
         onCellClick?: (deck: DeckName, row: number, col: number) => void;
         spotLabel?: string;
@@ -70,7 +73,7 @@ const STATE_KEY: { state: SeatState; label: string }[] = [
 ];
 
 export default function SeatMap(props: SeatMapProps) {
-  const { seats, decks, mode, selected, onSeatClick, onSeatKey, onCellClick, spotLabel, flagged, ghost, legend = true, className } = props;
+  const { seats, decks, mode, selected, onSeatClick, onBlockedClick, onSeatKey, onCellClick, spotLabel, flagged, ghost, legend = true, className } = props;
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const shown = DECKS.filter((d) => decks[d].rows > 0);
@@ -160,6 +163,7 @@ export default function SeatMap(props: SeatMapProps) {
             flagged={problems}
             showState={showState}
             onSeatClick={onSeatClick}
+            onBlockedClick={onBlockedClick}
             onSeatKey={onSeatKey}
             onCellClick={mode === 'edit' ? onCellClick : undefined}
             spotLabel={spotLabel}

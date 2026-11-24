@@ -26,6 +26,8 @@ type Props = {
   /** Roving tabindex: 0 for the one seat in the deck that takes Tab, -1 for the rest. */
   tabIndex?: number;
   onClick?: () => void;
+  /** Pressing a blocked seat: it still does not select, but the page can say why. */
+  onBlockedClick?: () => void;
   onKeyDown?: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   onFocus?: () => void;
 };
@@ -44,7 +46,7 @@ const Clock = () => (
 );
 
 const SeatGlyph = forwardRef<HTMLButtonElement, Props>(function SeatGlyph(
-  { seat, name, join, selected = false, blocked = false, flagged = false, cell, tabIndex, onClick, onKeyDown, onFocus },
+  { seat, name, join, selected = false, blocked = false, flagged = false, cell, tabIndex, onClick, onBlockedClick, onKeyDown, onFocus },
   ref,
 ) {
   const state = seat.state ?? 'free';
@@ -62,7 +64,8 @@ const SeatGlyph = forwardRef<HTMLButtonElement, Props>(function SeatGlyph(
     gridRow: `${seat.row + 1} / span ${seat.kind === 'sleeper' ? 2 : 1}`,
     gridColumn: `${seat.col + 1}`,
   };
-  const showPrice = seat.price && state === 'free';
+  // a price shows on seats that can be asked for: free ones, and partly free ones the public map offers
+  const showPrice = seat.price && (state === 'free' || (state === 'partly' && !blocked));
 
   const inner = (
     <>
@@ -102,7 +105,7 @@ const SeatGlyph = forwardRef<HTMLButtonElement, Props>(function SeatGlyph(
       // booked and held seats stay reachable so a screen reader can hear them, but do nothing
       aria-disabled={blocked || undefined}
       tabIndex={tabIndex}
-      onClick={blocked ? undefined : onClick}
+      onClick={blocked ? onBlockedClick : onClick}
       onKeyDown={onKeyDown}
       onFocus={onFocus}
     >

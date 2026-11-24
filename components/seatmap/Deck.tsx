@@ -44,6 +44,7 @@ export default function Deck({
   flagged,
   showState,
   onSeatClick,
+  onBlockedClick,
   onSeatKey,
   onCellClick,
   spotLabel = 'Add here',
@@ -64,6 +65,8 @@ export default function Deck({
   /** Say each seat's state to screen readers (a trip's map), not on a bare layout. */
   showState: boolean;
   onSeatClick?: (label: string, seat: MapSeat) => void;
+  /** A seat that cannot be chosen was pressed (the public map says why). */
+  onBlockedClick?: (label: string, seat: MapSeat) => void;
   /** Keys other than the arrows, pressed on a seat (the editor: Delete, Escape). */
   onSeatKey?: (event: React.KeyboardEvent<HTMLButtonElement>, seat: MapSeat) => void;
   onCellClick?: (deck: DeckName, row: number, col: number) => void;
@@ -174,7 +177,7 @@ export default function Deck({
               const isSelected = selected.has(seat.uid ?? seat.label);
               const isFlagged = flagged.has(seat.label);
               const state = seat.state ?? 'free';
-              const name = seatName(seat, {
+              const name = seat.ariaLabel ?? seatName(seat, {
                 side: sideOf(seat.col, aisles, size.cols),
                 join,
                 selected: isSelected,
@@ -191,9 +194,10 @@ export default function Deck({
                   selected={isSelected}
                   flagged={isFlagged}
                   cell={`${deck}:${seat.row}:${seat.col}`}
-                  blocked={mode === 'view' && (state === 'booked' || state === 'held' || state === 'partly')}
+                  blocked={seat.blocked ?? (mode === 'view' && (state === 'booked' || state === 'held' || state === 'partly' || state === 'quota'))}
                   tabIndex={key === current ? 0 : -1}
                   onClick={onSeatClick ? () => onSeatClick(seat.label, seat) : undefined}
+                  onBlockedClick={onBlockedClick ? () => onBlockedClick(seat.label, seat) : undefined}
                   onKeyDown={(e) => onKeyDown(e, key, seat)}
                   onFocus={() => focused(key)}
                 />
