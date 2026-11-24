@@ -398,7 +398,7 @@
    every other list (components.css), so no row shifts when one is switched off */
 .sc-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7.5rem 4.75rem;
+  grid-template-columns: minmax(0, 1fr) var(--st-col-status) var(--st-col-action);
   align-items: center;
   gap: var(--st-4);
   padding: var(--st-4) var(--st-5);

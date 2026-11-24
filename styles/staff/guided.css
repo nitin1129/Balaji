@@ -482,9 +482,8 @@
   border-inline-start: 2px dashed var(--st-cream-line);
 }
 
-/* the stub: the brand down its length */
-.gd-ticket::after {
-  content: 'Bus Radio';
+/* the stub: the brand down its length (a hidden span, so screen readers don't read it out) */
+.gd-ticket__stub {
   grid-area: stub;
   display: grid;
   place-items: center;
@@ -561,7 +560,7 @@
 }
 
 .gd-part__edit {
-  min-height: 32px;
+  min-height: 40px;
   padding: 0 var(--st-2);
   border: 0;
   border-radius: var(--st-r-sm);
@@ -583,12 +582,6 @@
 .gd-part__edit:focus-visible {
   outline: 2px solid var(--st-focus);
   outline-offset: 1px;
-}
-
-@media (pointer: coarse) {
-  .gd-part__edit {
-    min-height: 40px;
-  }
 }
 
 .gd-part__rows {
@@ -658,13 +651,13 @@
     transform 220ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
-/* narrow: the stub becomes a strip along the foot */
+/* narrow: a slimmer stub, closer padding, a smaller stamp */
 @container fp-form (max-width: 519.98px) {
   .gd-ticket {
     --stub: 64px;
   }
 
-  .gd-ticket::after {
+  .gd-ticket__stub {
     font-size: 1.25rem;
   }
 

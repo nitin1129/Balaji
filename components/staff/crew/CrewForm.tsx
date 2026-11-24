@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { CheckIcon, PlusIcon } from '@/components/icons';
 import { BAD_PHONE, normalizePhone } from '@/lib/domain/contact';
-import { documentStatus, documentTitle, documentTypesFor, type DocumentType } from '@/lib/domain/documents';
+import { documentTitle, documentTypesFor, type DocumentType } from '@/lib/domain/documents';
 import { formatPhone, initials } from '@/lib/format';
 import { createCrewAction, updateCrewAction, type CrewActionResult } from '@/lib/server/crew-actions';
 import type { CrewErrors, CrewRole } from '@/lib/server/crew';
@@ -12,7 +12,7 @@ import Badge from '../Badge';
 import Button from '../Button';
 import { ErrorSummary, Field } from '../Field';
 import { useEditCard } from '../EditCard';
-import { ChoiceCards, GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, useGuided, type Choice } from '../Guided';
+import { ChoiceCards, GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, stampPause, useGuided, type Choice } from '../Guided';
 import FormBar, { barState } from '../FormBar';
 import { AsideCard, FormLayout, FormSection, Tips } from '../FormLayout';
 import { toast } from '../Toast';
@@ -48,14 +48,6 @@ export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 type Existing = { id: number; role: CrewRole; name: string; phone: string; licenceNo: string | null };
 
-/** What the ID card shows of a person's file on their page: photo, licence class, each paper's expiry. */
-export type CardFile = {
-  photoPath: string | null;
-  licenceClass: string | null;
-  papers: { type: DocumentType; expiresOn: string | null }[];
-  today: string;
-};
-
 type Values = { role: CrewRole; name: string; phone: string; licenceNo: string };
 
 export default function CrewForm({
@@ -82,6 +74,7 @@ export default function CrewForm({
   const [errors, setErrors] = useState<CrewErrors>({});
   const [phoneLeft, setPhoneLeft] = useState(false);
   const [pending, setPending] = useState(false);
+  const [stamped, setStamped] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [saved, markSaved] = useSavedFlash(`crew-${existing?.id ?? 'new'}`);
@@ -115,13 +108,16 @@ export default function CrewForm({
   }
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (editing || g.isLast) {
+    if (editing) {
+      event.preventDefault();
       void save();
       return;
     }
-    if (g.next()) return;
-    // Continue before the step is ready: its fields say what is wrong
+    g.submit(event, () => void save(), showStepProblems);
+  }
+
+  /** Continue before the step is ready: its fields say what is wrong. */
+  function showStepProblems() {
     const e: CrewErrors = {};
     if (!name.trim()) e.name = 'Type their name';
     if (!phone.trim()) e.phone = 'Add their mobile number';
@@ -143,8 +139,9 @@ export default function CrewForm({
     if (!result.ok) {
       setPending(false);
       setErrors(result.errors);
-      if (!editing) g.showProblems(result.errors);
-      requestAnimationFrame(() => summaryRef.current?.focus());
+      // one place for focus: the summary (the guided form also opens the step with the first problem)
+      if (editing) requestAnimationFrame(() => summaryRef.current?.focus());
+      else g.showProblems(result.errors);
       return;
     }
     if (existing) {
@@ -164,13 +161,15 @@ export default function CrewForm({
       setPending(false);
       markSaved();
       toast('Changes saved');
-      router.refresh();
-      card?.close(true);
+      // in its card: the card refreshes the page and closes once the saved values have landed
+      if (card) card.close(true);
+      else router.refresh();
       return;
     }
     toast(`${firstName(name)} added as a ${role}`);
-    // stays busy while the list opens, filtered to the role just added
-    router.push(`/admin/crew?role=${role}`);
+    // the card is stamped, then the list opens, filtered to the role just added (busy all along)
+    setStamped(true);
+    window.setTimeout(() => router.push(`/admin/crew?role=${role}`), stampPause());
   }
 
   const summaryFields = [
@@ -321,7 +320,7 @@ export default function CrewForm({
           </Step>
 
           <Step g={g} id="check">
-            <Ticket kind="Crew card" title={name.trim() || `New ${role}`} sub={`${TITLE[role]}. Add their papers and photo on their page next.`} stamped={pending} stamp="Added">
+            <Ticket kind="Crew card" title={name.trim() || `New ${role}`} sub={`${TITLE[role]}. Add their papers and photo on their page next.`} stamped={stamped} stamp="Added">
               <TicketPart g={g} step="role" title="Role" rows={[{ label: 'Role', value: TITLE[role] }]} />
               <TicketPart
                 g={g}
@@ -339,7 +338,7 @@ export default function CrewForm({
           <GuidedBar
             g={g}
             pending={pending}
-            pendingLabel="Adding"
+            pendingLabel="Adding…"
             createLabel={`Add ${role}`}
             createIcon={PlusIcon}
             cancelHref="/admin/crew"
@@ -362,31 +361,17 @@ const SHORT: Record<DocumentType, string> = {
   other: 'Other',
 };
 
-const PILL_WORD = { ok: 'in date', soon: 'renew soon', expired: 'expired', missing: 'not on file' } as const;
 
-/** The ID card beside the form: photo or initials, name, role, phone, licence, and each paper's state. */
-function CrewCard({ role, name, phone, licenceNo, file }: { role: CrewRole; name: string; phone: string; licenceNo: string; file?: CardFile }) {
+/** The ID card beside the form while adding: initials, name, role, phone, licence, and the papers to add later. */
+function CrewCard({ role, name, phone, licenceNo }: { role: CrewRole; name: string; phone: string; licenceNo: string }) {
   const stored = normalizePhone(phone);
   const phoneShown = phone.trim() ? (stored ? formatPhone(stored) : phone.trim()) : '';
   const kinds = documentTypesFor(role).filter((t) => t !== 'other');
-  const pill = (t: DocumentType): keyof typeof PILL_WORD => {
-    const doc = file?.papers.find((p) => p.type === t);
-    if (!doc) return 'missing';
-    const s = documentStatus(doc.expiresOn, file!.today).status;
-    return s === 'none' ? 'ok' : s;
-  };
   return (
-    <AsideCard title="ID card" meta={file ? undefined : 'Follows what you type'}>
+    <AsideCard title="ID card" meta="Follows what you type">
       <div className="pv-id">
-        <span className="pv-id__avatar pv-id__avatar--square" aria-hidden={file?.photoPath ? undefined : true}>
-          {file?.photoPath ? (
-            // eslint-disable-next-line @next/next/no-img-element -- private file, admin-only route
-            <img src={`/admin/files/${file.photoPath}`} alt={`Photo of ${name}`} />
-          ) : name.trim() ? (
-            initials(name)
-          ) : (
-            '?'
-          )}
+        <span className="pv-id__avatar pv-id__avatar--square" aria-hidden="true">
+          {name.trim() ? initials(name) : '?'}
         </span>
         <div className="pv-id__text">
           <p className={`pv-id__name${name.trim() ? '' : ' is-blank'}`}>{name.trim() || 'Their name'}</p>
@@ -401,30 +386,24 @@ function CrewCard({ role, name, phone, licenceNo, file }: { role: CrewRole; name
         {role === 'driver' ? (
           <div>
             <dt>Licence</dt>
-            <dd className={licenceNo.trim() ? undefined : 'is-blank'}>
-              {licenceNo.trim() ? licenceNo.trim().replace(/\s+/g, ' ').toUpperCase() : 'Not added'}
-              {licenceNo.trim() && file?.licenceClass ? <span className="pv-id__sub">{` (${file.licenceClass})`}</span> : null}
-            </dd>
+            <dd className={licenceNo.trim() ? undefined : 'is-blank'}>{licenceNo.trim() ? licenceNo.trim().replace(/\s+/g, ' ').toUpperCase() : 'Not added'}</dd>
           </div>
         ) : null}
         <div>
           <dt>Papers</dt>
           <dd>
             <ul className="pv-dots" aria-label="Papers">
-              {kinds.map((t) => {
-                const s = pill(t);
-                return (
-                  <li key={t} className="pv-dot" data-status={s}>
-                    {SHORT[t]}
-                    <span className="sr-only">{`: ${documentTitle(t)} ${PILL_WORD[s]}`}</span>
-                  </li>
-                );
-              })}
+              {kinds.map((t) => (
+                <li key={t} className="pv-dot" data-status="missing">
+                  {SHORT[t]}
+                  <span className="sr-only">{`: ${documentTitle(t)} not on file yet`}</span>
+                </li>
+              ))}
             </ul>
           </dd>
         </div>
       </dl>
-      <p className="pv-note">{file ? 'Green is in date, amber runs out within 30 days, red has run out, dashed is not on file.' : 'Papers and a photo are added on their page, after this.'}</p>
+      <p className="pv-note">Papers and a photo are added on their page, after this.</p>
     </AsideCard>
   );
 }

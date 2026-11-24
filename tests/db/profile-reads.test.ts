@@ -94,6 +94,16 @@ describe('activityFor', () => {
   });
 });
 
+describe('activityFor a crew member', () => {
+  it('keeps looking at a document on their timeline (the overview leaves it out)', async () => {
+    await logActivity(admin, 'add_document', 'crew', ravi, { name: 'Ravi Kumar', role: 'driver', type: 'aadhaar' }, db);
+    await logActivity(admin, 'view_document', 'crew', ravi, { name: 'Ravi Kumar', role: 'driver', type: 'aadhaar', what: 'number' }, db);
+    const entries = await activityFor('crew', ravi, 10, db);
+    expect(entries.map((e) => e.action)).toEqual(['view_document', 'add_document']);
+    expect(entries[0].text).toBe('looked at the Aadhaar in driver Ravi Kumar’s file');
+  });
+});
+
 describe('upcomingTrips', () => {
   const at = (iso: string) => new Date(iso);
   const one = (over: Partial<Parameters<typeof createSingleTrip>[0]> = {}) =>
@@ -113,6 +123,8 @@ describe('upcomingTrips', () => {
       ['2099-03-02T06:30:00.000Z', 'bus_101', 'Chennai', 'Vellore', false],
     ]);
     expect(list[1].id).toBe(later.tripId);
+    // has it left? judged at the given moment, not the real clock (these trips are in 2099)
+    expect(list.map((t) => t.isPast)).toEqual([true, false]);
     expect(list[0].arriveAt.toISOString()).toBe('2099-03-02T04:30:00.000Z');
     expect(list[0].conductor?.name).toBe('Suresh');
 

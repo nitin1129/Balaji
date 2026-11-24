@@ -343,8 +343,15 @@
 }
 
 /* the shared list grid: fixed widths for the kinds of column every list has, the naming columns
-   sharing the rest. Widths never follow the content, so rows, filters and pages all line up. */
-@media (min-width: 640px) {
+   sharing the rest. Widths never follow the content, so rows, filters and pages all line up. It
+   starts once the table itself is wide enough (900px) that the naming columns keep their room;
+   narrower, the table sizes its columns from their content as before. */
+.st-table-wrap {
+  container: st-table / inline-size;
+  min-width: 0;
+}
+
+@container st-table (min-width: 900px) {
   .st-table--grid {
     table-layout: fixed;
   }
@@ -354,35 +361,35 @@
   }
 
   .st-col--tag {
-    width: 8rem;
+    width: var(--st-col-tag);
   }
 
   .st-col--phone {
-    width: 8.5rem;
+    width: var(--st-col-phone);
   }
 
   .st-col--status {
-    width: 7.5rem;
+    width: var(--st-col-status);
   }
 
   .st-col--num {
-    width: 6.5rem;
+    width: var(--st-col-num);
   }
 
   .st-col--date {
-    width: 9rem;
+    width: var(--st-col-date);
   }
 
   .st-col--time {
-    width: 6.5rem;
+    width: var(--st-col-time);
   }
 
   .st-col--person {
-    width: 9.5rem;
+    width: var(--st-col-person);
   }
 
   .st-col--action {
-    width: 4.75rem;
+    width: var(--st-col-action);
   }
 }
 

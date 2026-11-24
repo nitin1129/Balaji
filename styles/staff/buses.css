@@ -218,7 +218,7 @@
   }
 
   .bx-table td.bx-c-conductor::before {
-    content: 'Conductor: ';
+    content: 'Usual conductors: ';
   }
 
   .bx-table .bx-c-photos {
@@ -237,146 +237,6 @@
 }
 
 /* ---------- Add a bus ---------- */
-
-.bx-ac,
-.bx-types-field {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.bx-ac .st-seg {
-  min-width: 220px;
-}
-
-.bx-ac[data-invalid] .st-seg,
-.bx-types-field[data-invalid] .bx-type__card {
-  border-color: var(--st-danger);
-}
-
-/* the three types: radio cards with a little top view of a deck */
-.bx-types {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--st-3);
-}
-
-.bx-type {
-  position: relative;
-  display: block;
-}
-
-.bx-type__input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.bx-type__card {
-  display: flex;
-  align-items: center;
-  gap: var(--st-3);
-  height: 100%;
-  min-height: 84px;
-  padding: var(--st-3) var(--st-4) var(--st-3) var(--st-3);
-  border: 1px solid var(--st-line-strong);
-  border-radius: var(--st-r-lg);
-  background: var(--st-surface);
-  pointer-events: none;
-  transition-property: border-color, background-color, box-shadow;
-  transition-duration: var(--st-fast);
-  transition-timing-function: var(--st-ease);
-}
-
-.bx-type:hover .bx-type__card {
-  border-color: var(--st-ink-4);
-}
-
-.bx-type__input:checked + .bx-type__card {
-  border-color: var(--st-red);
-  background: var(--st-red-soft);
-  box-shadow: inset 0 0 0 1px var(--st-red);
-}
-
-.bx-type__input:focus-visible + .bx-type__card {
-  outline: 2px solid var(--st-focus);
-  outline-offset: 2px;
-}
-
-.bx-sketch {
-  flex: none;
-  width: 40px;
-  height: 56px;
-}
-
-.bx-sketch__body {
-  fill: var(--st-surface-2);
-  stroke: var(--st-line-strong);
-  stroke-width: 1.5;
-}
-
-.bx-sketch__seats rect {
-  fill: var(--st-surface);
-  stroke: var(--st-ink-3);
-  stroke-width: 1.1;
-}
-
-.bx-type__input:checked + .bx-type__card .bx-sketch__body {
-  fill: var(--st-surface);
-  stroke: var(--st-red-line);
-}
-
-.bx-type__input:checked + .bx-type__card .bx-sketch__seats rect {
-  stroke: var(--st-red);
-}
-
-.bx-type__text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.bx-type__title {
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.bx-type__desc {
-  color: var(--st-ink-3);
-  font-size: var(--st-text-sm);
-  line-height: 1.35;
-}
-
-.bx-type__tick {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1.5px solid var(--st-line-strong);
-  border-radius: 50%;
-  color: transparent;
-  align-self: flex-start;
-}
-
-.bx-type__tick .st-icon,
-.bx-type__tick svg {
-  width: 12px;
-  height: 12px;
-}
-
-.bx-type__input:checked + .bx-type__card .bx-type__tick {
-  border-color: var(--st-red);
-  background: var(--st-red);
-  color: var(--st-on-red);
-}
 
 .bx-fixed {
   font-size: var(--st-text-lg);
@@ -1075,7 +935,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bx-type__card,
   .bx-chip__label,
   .bx-chip__label svg,
   .bx-stepper__btn,
@@ -1182,12 +1041,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.bx-summary--inline {
-  grid-column: 1 / -1;
-  color: var(--st-ink-2);
-  font-size: var(--st-text-sm);
 }
 
 /* the seat map in the aside: smaller seats, so the whole bus stays in view beside the form */

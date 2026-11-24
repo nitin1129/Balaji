@@ -5,6 +5,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, type Icon } from '@/component
 import Button from './Button';
 import FormBar from './FormBar';
 import Glyph, { type GlyphName } from './Glyphs';
+import { mayCreate, submitWho } from './guidedRules';
 
 /* The add pages as a short journey (Add a bus, staff, crew, a route): one step on screen at a
    time, the steps drawn as stops on a red route line with a small bus at the current stop, Back
@@ -34,17 +35,24 @@ export function useGuided(steps: StepDef[]) {
   const [at, setAt] = useState(0);
   /** Steps where Continue was pressed before they were ready: their problems show. */
   const [tried, setTried] = useState<ReadonlySet<string>>(() => new Set());
-  /** After a move: the field to focus (a summary link), or the step's heading. */
-  const focusNext = useRef<string | 'heading' | null>(null);
+  /** After a move: the field to focus (a summary link), the error summary, or the step's heading. */
+  const focusNext = useRef<string | null>(null);
+  /** Counts moves, so a move to the step already open (a problem on it) still moves focus. */
+  const [moves, setMoves] = useState(0);
+  /** When the ticket was reached through Continue: a click in the next moment is not a Create. */
+  const arrivedAt = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const last = steps.length - 1;
   const index = Math.min(at, last);
   const current = steps[index];
 
   const ready = (i: number) => steps.slice(0, i).every((s) => !s.need);
-  const go = useCallback((i: number, focus: string | 'heading' = 'heading') => {
+  /** Open step i, then focus `focus`: 'heading' (its title), 'summary' (the error summary) or a field id. */
+  const go = useCallback((i: number, focus: string = 'heading') => {
     focusNext.current = focus;
+    arrivedAt.current = null;
     setAt(i);
+    setMoves((n) => n + 1);
   }, []);
 
   function next(): boolean {
@@ -52,7 +60,10 @@ export function useGuided(steps: StepDef[]) {
       setTried((t) => new Set(t).add(current.id));
       return false;
     }
-    if (index < last) go(index + 1);
+    if (index < last) {
+      go(index + 1);
+      if (index + 1 === last) arrivedAt.current = Date.now();
+    }
     return true;
   }
 
@@ -60,15 +71,28 @@ export function useGuided(steps: StepDef[]) {
     if (index > 0) go(index - 1);
   }
 
-  /** Open the step holding the first of these problems (from the server or a full check). */
-  function showProblems(errors: Partial<Record<string, string>>) {
-    const i = steps.findIndex((s) => (s.fields ?? []).some((f) => errors[f]));
-    if (i < 0) return;
-    setTried((t) => new Set(t).add(steps[i].id));
-    if (i !== index) go(i);
+  /**
+   * The form's submit: Continue on a step, Create only on the ticket and only on purpose (see
+   * guidedRules). `blocked` runs when Continue was pressed before the step was ready.
+   */
+  function submit(event: React.FormEvent<HTMLFormElement>, create: () => void, blocked?: () => void) {
+    event.preventDefault();
+    const who = submitWho((event.nativeEvent as SubmitEvent).submitter);
+    if (index === last) {
+      if (mayCreate({ isLast: true, who, arrivedAt: arrivedAt.current, now: Date.now() })) create();
+      return;
+    }
+    if (!next()) blocked?.();
   }
 
-  // after a move, focus the new step's heading (or the field a summary link points at)
+  /** After a failed save: open the step holding the first problem and focus the error summary. */
+  function showProblems(errors: Partial<Record<string, string>>) {
+    const i = steps.findIndex((s) => (s.fields ?? []).some((f) => errors[f]));
+    if (i >= 0) setTried((t) => new Set(t).add(steps[i].id));
+    go(i >= 0 ? i : index, 'summary');
+  }
+
+  // after a move, focus the new step's heading (or the summary, or the field a summary link points at)
   useEffect(() => {
     const target = focusNext.current;
     if (!target) return;
@@ -76,7 +100,14 @@ export function useGuided(steps: StepDef[]) {
     const root = rootRef.current;
     const step = root?.querySelector<HTMLElement>(`[data-step="${steps[index].id}"]`);
     if (!step) return;
-    if (target !== 'heading') {
+    if (target === 'summary') {
+      const summary = root?.querySelector<HTMLElement>('.st-summary');
+      if (summary) {
+        summary.focus();
+        summary.scrollIntoView({ block: 'center' });
+        return;
+      }
+    } else if (target !== 'heading') {
       const el = document.getElementById(target);
       if (el) {
         el.focus();
@@ -93,7 +124,7 @@ export function useGuided(steps: StepDef[]) {
     const rail = root?.querySelector<HTMLElement>('.gd-rail');
     const top = (rail ?? step).getBoundingClientRect().top;
     if (top < 64 || top > window.innerHeight * 0.6) (rail ?? step).scrollIntoView({ block: 'start' });
-  }, [index, at, steps]);
+  }, [index, moves, steps]);
 
   // a problem listed at the top of the form that points into a hidden step: open that step first
   useEffect(() => {
@@ -128,6 +159,7 @@ export function useGuided(steps: StepDef[]) {
     go,
     next,
     back,
+    submit,
     showProblems,
     rootRef,
   };
@@ -256,12 +288,13 @@ export function GuidedBar({
           Back
         </Button>
       )}
+      {/* two buttons, never one node relabelled: a second click of a double-click on Continue lands on a new Create, which waits */}
       {g.isLast ? (
-        <Button type="submit" variant="primary" icon={createIcon} loading={pending}>
+        <Button key="create" type="submit" variant="primary" icon={createIcon} loading={pending} data-guided="create">
           {pending ? pendingLabel : createLabel}
         </Button>
       ) : (
-        <Button type="submit" variant="primary" icon={ArrowRightIcon} iconEnd aria-disabled={need ? true : undefined} className="gd-continue">
+        <Button key="continue" type="submit" variant="primary" icon={ArrowRightIcon} iconEnd aria-disabled={need ? true : undefined} className="gd-continue" data-guided="continue">
           Continue
         </Button>
       )}
@@ -270,6 +303,12 @@ export function GuidedBar({
 }
 
 /* ---------- the last stop: a printed ticket ---------- */
+
+/** How long the stamp takes to come down: a page that moves on after a create waits this long. */
+export function stampPause(): number {
+  if (typeof window === 'undefined') return 0;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+}
 
 export function Ticket({
   kind,
@@ -283,7 +322,7 @@ export function Ticket({
   kind: string;
   title: string;
   sub?: React.ReactNode;
-  /** Create was pressed: the stamp comes down. */
+  /** The record was made: the stamp comes down. */
   stamped: boolean;
   /** The stamp's word, like "Added". */
   stamp: string;
@@ -300,6 +339,9 @@ export function Ticket({
         {sub ? <p className="gd-ticket__sub">{sub}</p> : null}
       </div>
       <div className="gd-ticket__body">{children}</div>
+      <span className="gd-ticket__stub" aria-hidden="true">
+        Bus Radio
+      </span>
       <span className="gd-ticket__stamp" aria-hidden="true">
         {stamp}
       </span>

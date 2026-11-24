@@ -7,6 +7,7 @@ import {
   StaffError,
   activeAdminCount,
   busChoices,
+  conductorsOf,
   createStaff,
   getStaff,
   listStaff,
@@ -310,6 +311,23 @@ describe('busChoices', () => {
       { id: bus1, code: 'bus_101', name: 'Bus bus_101', conductors: [{ id: Number(res.insertId), name: 'Bala' }, { id, name: 'Suresh' }] },
       { id: bus2, code: 'bus_102', name: 'Bus bus_102', conductors: [] },
     ]);
+  });
+});
+
+describe('conductorsOf', () => {
+  it('lists one bus’s active usual conductors by name, and nobody for a bad id', async () => {
+    const owner = await addAdmin();
+    const bus1 = await addBus('bus_101');
+    const bus2 = await addBus('bus_102');
+    const id = await createStaff({ ...SURESH, busId: bus1 }, owner, db);
+    const [res] = await db.insert(users).values({ role: 'conductor', name: 'Bala', phone: '9840099999', busId: bus1, status: 'active' });
+    await db.insert(users).values({ role: 'conductor', name: 'Gone', phone: '9840099998', busId: bus1, status: 'disabled' });
+    await expect(conductorsOf(bus1, db)).resolves.toEqual([
+      { id: Number(res.insertId), name: 'Bala' },
+      { id, name: 'Suresh' },
+    ]);
+    await expect(conductorsOf(bus2, db)).resolves.toEqual([]);
+    await expect(conductorsOf(0, db)).resolves.toEqual([]);
   });
 });
 

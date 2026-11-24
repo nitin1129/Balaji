@@ -107,8 +107,9 @@ export default function CrewProfileForm({ crewId, role, profile, today }: { crew
     setV(next);
     markSaved();
     toast('Personal details saved');
-    router.refresh();
-    card?.close(true);
+    // in its card: the card refreshes the page and closes once the saved values have landed
+    if (card) card.close(true);
+    else router.refresh();
   }
 
   const summaryFields = [

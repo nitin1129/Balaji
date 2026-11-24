@@ -6,7 +6,7 @@ import { EditCard, EditTrigger } from '@/components/staff/EditCard';
 import { InfoRows, ProfileBody, ProfileHero, Timeline, UpcomingTrips, type Stat } from '@/components/staff/Profile';
 import StaffForm from '@/components/staff/StaffForm';
 import { AccessPanel, PasswordPanel } from '@/components/staff/StaffAccess';
-import { BusIcon, CalendarIcon, ClockIcon, KeyIcon, PersonIcon, PhoneIcon, PlusIcon, WalletIcon } from '@/components/icons';
+import { BusIcon, CalendarIcon, ClockIcon, KeyIcon, PersonIcon, PhoneIcon, PlusIcon, PowerIcon, WalletIcon } from '@/components/icons';
 import { formatIstDate, formatIstDateTime, formatPhone, initials } from '@/lib/format';
 import { roleTitle } from '@/lib/roles';
 import { requireRole } from '@/lib/server/guard';
@@ -76,6 +76,12 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
             <Button href="#sf-h-newpass-sec" icon={KeyIcon}>
               New password
             </Button>
+            {/* switching the account off or on happens in the Access panel, with its confirmation */}
+            {isSelf ? null : (
+              <Button href="#sf-h-access-sec" variant={member.status === 'active' ? 'danger' : 'secondary'} icon={PowerIcon}>
+                {member.status === 'active' ? 'Disable' : 'Enable'}
+              </Button>
+            )}
           </>
         }
         stats={stats}
@@ -129,9 +135,11 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
                 now={now}
                 empty="Trips show here once they are on one. Pick them as the conductor when you allocate a bus or add a trip."
                 emptyAction={
-                  <Button href={`/admin/trips/new?conductor=${member.id}`} size="sm" icon={PlusIcon}>
-                    Add one trip
-                  </Button>
+                  member.status === 'active' ? (
+                    <Button href={`/admin/trips/new?conductor=${member.id}`} size="sm" icon={PlusIcon}>
+                      Add one trip
+                    </Button>
+                  ) : undefined
                 }
               />
             ) : null}

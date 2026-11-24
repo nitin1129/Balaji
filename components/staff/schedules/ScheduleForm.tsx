@@ -160,7 +160,7 @@ export default function ScheduleForm({
 
   function pickBus(id: string) {
     set('busId', id);
-    // the bus's usual conductor, unless one was already chosen by hand
+    // the first of the bus's usual conductors (by name), unless one was already chosen by hand
     const usual = buses.find((b) => String(b.id) === id)?.conductorId ?? null;
     if (!conductorChosen) set('conductorId', usual && conductors.some((c) => c.id === usual) ? usual : null);
   }

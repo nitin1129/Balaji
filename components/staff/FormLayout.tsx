@@ -212,10 +212,7 @@ export function FormPageSkeleton({ profile = false }: { profile?: boolean }) {
       <div className="st-page-head" aria-hidden="true">
         <div className="pf-skel-head">
           <span className="st-skel" style={{ width: 90, height: 14 }} />
-          <div className="pf-skel-id">
-            {profile ? <span className="st-skel" style={{ width: 56, height: 56, borderRadius: 12 }} /> : null}
-            <span className="st-skel" style={{ width: 240, height: 26 }} />
-          </div>
+          <span className="st-skel" style={{ width: 240, height: 26 }} />
           <span className="st-skel" style={{ width: 'min(420px, 80%)', height: 14 }} />
         </div>
       </div>

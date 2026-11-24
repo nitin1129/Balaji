@@ -610,7 +610,7 @@
 .tr-crew {
   grid-area: crew;
   display: grid;
-  grid-template-columns: 4.75rem minmax(0, 1fr) 6.5rem;
+  grid-template-columns: var(--st-col-label) minmax(0, 1fr) var(--st-col-phone-short);
   align-items: baseline;
   gap: 4px var(--st-3);
   min-width: 0;

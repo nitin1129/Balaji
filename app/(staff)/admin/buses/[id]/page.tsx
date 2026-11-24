@@ -21,7 +21,7 @@ import { seatSummary } from '@/lib/domain/layout';
 import { currentUser, requireRole } from '@/lib/server/guard';
 import { getBus } from '@/lib/server/buses';
 import { activityFor } from '@/lib/server/overview';
-import { busChoices } from '@/lib/server/staff';
+import { conductorsOf } from '@/lib/server/staff';
 
 /* A bus's page, view first, in two tabs. Details (the default): its livery header (cover, number,
    type, status, where it is and its week in figures), then its plan for the next seven days, its
@@ -50,12 +50,13 @@ export default async function BusPage({ params, searchParams }: Params) {
 
   const now = new Date();
   const today = istDateKey(now);
-  const [plan, where, trips, activity, choices] = await Promise.all([
+  // the header's figures need the week and where it is; the Details tab's lists only on that tab
+  const [plan, where, usual, trips, activity] = await Promise.all([
     busPlan(bus.id, { fromDate: today, days: 7 }),
     whereabouts(bus.id, now),
-    upcomingTrips({ busId: bus.id }, { now, limit: 5 }),
-    activityFor('bus', bus.id, 20),
-    busChoices(),
+    conductorsOf(bus.id),
+    onLayout ? Promise.resolve([]) : upcomingTrips({ busId: bus.id }, { now, limit: 5 }),
+    onLayout ? Promise.resolve([]) : activityFor('bus', bus.id, 20),
   ]);
   const problems = new Set(continuityProblems(plan.before ? [plan.before, ...plan.trips] : plan.trips).map((p) => p.tripId));
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -66,7 +67,7 @@ export default async function BusPage({ params, searchParams }: Params) {
   const weekTrips = week.reduce((n, d) => n + d.count, 0);
   const weekWarnings = week.reduce((n, d) => n + d.warnings, 0);
   const cover = bus.photos[0];
-  const conductors = choices.find((b) => b.id === bus.id)?.conductors.map((c) => c.name) ?? [];
+  const conductors = usual.map((c) => c.name);
   const whereNow = where
     ? `${where.at > now ? `On the way to ${where.city}, in at` : `In ${where.city} since`} ${formatIstTime(where.at)}${istDateKey(where.at) === today ? '' : `, ${formatIstDate(where.at)}`}`
     : 'No trips yet, so it can start anywhere';

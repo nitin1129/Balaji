@@ -150,7 +150,7 @@ function runs(entries: ThingActivity[]): { entry: ThingActivity; times: number }
 }
 
 /** What happened to it, newest first, from the activity log. */
-export function Timeline({ entries, now, more }: { entries: ThingActivity[]; now: Date; more?: React.ReactNode }) {
+export function Timeline({ entries, now }: { entries: ThingActivity[]; now: Date }) {
   return (
     <InfoCard id="pf-activity" icon={ActivityIcon} title="Activity" meta={entries.length > 0 ? 'Newest first' : undefined}>
       {entries.length === 0 ? (
@@ -175,7 +175,6 @@ export function Timeline({ entries, now, more }: { entries: ThingActivity[]; now
           ))}
         </ol>
       )}
-      {more}
     </InfoCard>
   );
 }
@@ -187,7 +186,6 @@ export function UpcomingTrips({
   show = 'bus',
   empty,
   emptyAction,
-  more,
 }: {
   trips: UpcomingTrip[];
   now: Date;
@@ -195,7 +193,6 @@ export function UpcomingTrips({
   show?: 'bus' | 'crew';
   empty: string;
   emptyAction?: React.ReactNode;
-  more?: React.ReactNode;
 }) {
   const today = istDateKey(now);
   const tomorrow = istDateKey(new Date(now.getTime() + 86_400_000));
@@ -241,7 +238,6 @@ export function UpcomingTrips({
           ))}
         </ol>
       )}
-      {more}
     </InfoCard>
   );
 }

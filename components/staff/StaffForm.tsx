@@ -14,7 +14,7 @@ import { ErrorSummary, Field, Switch } from './Field';
 import FormBar, { barState } from './FormBar';
 import { AsideCard, FormLayout, FormSection, Tips } from './FormLayout';
 import { useEditCard } from './EditCard';
-import { ChoiceCards, GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, useGuided, type Choice } from './Guided';
+import { ChoiceCards, GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, stampPause, useGuided, type Choice } from './Guided';
 import PasswordField, { CopyButton } from './PasswordField';
 import { toast } from './Toast';
 import { useFormGuard, useSavedFlash } from './formGuard';
@@ -126,6 +126,7 @@ export default function StaffForm({
   const [left, setLeft] = useState<Set<Checked>>(() => new Set());
   const [pending, setPending] = useState(false);
   const [created, setCreated] = useState<Created | null>(null);
+  const [stamped, setStamped] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [saved, markSaved] = useSavedFlash(`staff-${existing?.id ?? 'new'}`);
@@ -204,12 +205,12 @@ export default function StaffForm({
   }
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (editing || g.isLast) {
+    if (editing) {
+      event.preventDefault();
       void save();
       return;
     }
-    if (!g.next()) showStepProblems();
+    g.submit(event, () => void save(), showStepProblems);
   }
 
   async function save() {
@@ -220,12 +221,13 @@ export default function StaffForm({
     const result = await callAction(() =>
       existing ? updateStaffAction(existing.id, details) : createStaffAction({ ...details, role, password }),
     );
-    setPending(false);
+    if (!result?.ok) setPending(false);
     if (!result) return;
     if (!result.ok) {
       setErrors(result.errors);
-      if (!editing) g.showProblems(result.errors);
-      requestAnimationFrame(() => summaryRef.current?.focus());
+      // one place for focus: the summary (the guided form also opens the step with the first problem)
+      if (editing) requestAnimationFrame(() => summaryRef.current?.focus());
+      else g.showProblems(result.errors);
       return;
     }
     if (existing) {
@@ -238,15 +240,24 @@ export default function StaffForm({
       setBusId(next.busId);
       setCanEditUpi(next.canEditUpi);
       setLeft(new Set());
+      setPending(false);
       markSaved();
       toast('Changes saved');
-      router.refresh();
-      card?.close(true);
+      // in its card: the card refreshes the page and closes once the saved values have landed
+      if (card) card.close(true);
+      else router.refresh();
       return;
     }
+    // stamp the ticket, then show the sign-in details (still busy meanwhile, so nothing is sent twice)
+    setStamped(true);
     toast(`${firstName(name)} added`);
-    setCreated({ name: name.trim(), phone: phone.trim(), email: email.trim().toLowerCase(), password });
-    router.refresh();
+    const made = { name: name.trim(), phone: phone.trim(), email: email.trim().toLowerCase(), password };
+    window.setTimeout(() => {
+      setPending(false);
+      setStamped(false);
+      setCreated(made);
+      router.refresh();
+    }, stampPause());
   }
 
   const busCode = buses.find((b) => String(b.id) === busId)?.code ?? null;
@@ -479,7 +490,7 @@ export default function StaffForm({
           </Step>
 
           <Step g={g} id="check">
-            <Ticket kind="Staff pass" title={name.trim() || 'New staff member'} sub={`${roleTitle(role)}. They can sign in as soon as you add them.`} stamped={pending} stamp="Added">
+            <Ticket kind="Staff pass" title={name.trim() || 'New staff member'} sub={`${roleTitle(role)}. They can sign in as soon as you add them.`} stamped={stamped} stamp="Added">
               <TicketPart
                 g={g}
                 step="role"
@@ -509,7 +520,7 @@ export default function StaffForm({
           <GuidedBar
             g={g}
             pending={pending}
-            pendingLabel="Adding"
+            pendingLabel="Adding…"
             createLabel={SUBMIT[role]}
             createIcon={PlusIcon}
             cancelHref="/admin/staff"

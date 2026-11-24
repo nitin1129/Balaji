@@ -12,7 +12,7 @@ import { ErrorSummary, Field, Switch } from '../Field';
 import { AsideCard, FormLayout, FormSection, Tips } from '../FormLayout';
 import { useFormGuard } from '../formGuard';
 import type { GlyphName } from '../Glyphs';
-import { ChoiceCards, GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, useGuided, type Choice } from '../Guided';
+import { ChoiceCards, GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, stampPause, useGuided, type Choice } from '../Guided';
 import { toast } from '../Toast';
 import NewBusPhotos, { type PickedPhoto } from './NewBusPhotos';
 import { handOverPhotos, type FailedPhoto } from './photoHandover';
@@ -126,6 +126,7 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
   const [amenities, setAmenities] = useState<string[]>([]);
   const [errors, setErrors] = useState<BusErrors>({});
   const [pending, setPending] = useState(false);
+  const [stamped, setStamped] = useState(false);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   /** While the photos go up after the bus is made: "Saving photo 2 of 3". */
   const [progress, setProgress] = useState<string | null>(null);
@@ -211,13 +212,11 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
   }
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (g.isLast) {
-      void save();
-      return;
-    }
-    if (g.next()) return;
-    // Continue before the step is ready: that step's problems show by their fields
+    g.submit(event, () => void save(), showStepProblems);
+  }
+
+  /** Continue before the step is ready: that step's problems show by their fields. */
+  function showStepProblems() {
     const step = g.current;
     const problems = check();
     const mine = Object.fromEntries(Object.entries(problems).filter(([k]) => step.fields?.includes(k)));
@@ -232,7 +231,6 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
     if (Object.keys(problems).length > 0) {
       setErrors(problems);
       g.showProblems(problems);
-      requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
     setPending(true);
@@ -245,11 +243,12 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
       setPending(false);
       setErrors(result.errors);
       g.showProblems(result.errors);
-      requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
     const busCode = code.trim().toLowerCase();
-    // the bus is made: now each photo, in order, so the first is the cover
+    // the bus is made: its papers are stamped while the photos go up
+    setStamped(true);
+    // now each photo, in order, so the first is the cover
     const failed: FailedPhoto[] = [];
     for (const [i, p] of photos.entries()) {
       setProgress(`Saving photo ${i + 1} of ${photos.length}`);
@@ -264,7 +263,7 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
     );
     // stays busy while the bus page opens
     setProgress('Opening the bus');
-    router.push(`/admin/buses/${result.id}`);
+    window.setTimeout(() => router.push(`/admin/buses/${result.id}`), photos.length > 0 ? 0 : stampPause());
   }
 
   const patterns = busType ? allowedPatterns(busType) : [];
@@ -592,7 +591,7 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
               kind="Bus papers"
               title={name.trim() ? `${name.trim()}, ${codeShown}` : codeShown || 'New bus'}
               sub="Everything except the number and the type stays editable on the bus page."
-              stamped={pending}
+              stamped={stamped}
               stamp="Added"
             >
               <TicketPart
@@ -608,10 +607,20 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
               />
               <TicketPart
                 g={g}
-                step="layout"
-                title="Type and seats"
+                step="type"
+                title="Type"
                 rows={[
-                  { label: 'Type', value: typeLine ?? 'Not chosen', blank: !typeLine },
+                  { label: 'Air conditioning', value: isAc === null ? 'Not chosen' : isAc ? 'AC' : 'Non-AC', blank: isAc === null },
+                  { label: 'Seats or berths', value: typeTitle ?? 'Not chosen', blank: !typeTitle },
+                ]}
+              />
+              <TicketPart
+                g={g}
+                step="layout"
+                title="Seats"
+                rows={[
+                  { label: 'Pattern', value: busType ? pattern : 'Not set', blank: !busType },
+                  { label: 'Rows', value: rowsOk ? String(rowCount) : 'Not set', blank: !rowsOk },
                   { label: 'Seats', value: layout ? seatSummary(layout.seats) : 'Not set', blank: !layout, wide: true },
                 ]}
               />
@@ -635,7 +644,7 @@ export default function NewBusForm({ suggestedCode }: { suggestedCode: string })
           <GuidedBar
             g={g}
             pending={pending}
-            pendingLabel={progress ?? 'Creating'}
+            pendingLabel={progress ?? 'Creating…'}
             createLabel="Create bus"
             createIcon={PlusIcon}
             cancelHref="/admin/buses"

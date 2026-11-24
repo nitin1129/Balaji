@@ -99,6 +99,19 @@
   --st-fast: 150ms;
   --st-mid: 220ms;
 
+  /* the shared list grid: the reserved width of each kind of column (DataTable `col`, the Trips crew,
+     the surcharges list), so every list puts its status and actions in the same place */
+  --st-col-tag: 8rem;
+  --st-col-phone: 8.5rem;
+  --st-col-phone-short: 6.5rem;
+  --st-col-status: 7.5rem;
+  --st-col-num: 6.5rem;
+  --st-col-date: 9rem;
+  --st-col-time: 6.5rem;
+  --st-col-person: 9.5rem;
+  --st-col-action: 4.75rem;
+  --st-col-label: 4.75rem;
+
   /* layout */
   --st-side-w: 248px;
   --st-top-h: 56px;

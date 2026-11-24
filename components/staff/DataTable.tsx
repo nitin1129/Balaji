@@ -4,7 +4,7 @@ import ClickableRows from './ClickableRows';
    use tabular figures. Every list lays its rows on one shared column grid: a column's `col` kind
    (a status, a phone number, a date, the actions...) reserves the same width on every list and
    every row, whatever is in it, and the naming columns share what is left, so nothing shifts
-   between rows, filters or pages. On narrow screens each row becomes a small stacked block with
+   between rows, filters or pages (once the table is 900px wide; narrower it sizes from content). On narrow screens each row becomes a small stacked block with
    its own labels, so the page never scrolls sideways. With no rows it shows `empty` instead. With
    `rowHref` a click anywhere on a row opens its page (the row's own link stays for the keyboard). */
 
@@ -81,5 +81,6 @@ export default function DataTable<T>({
       </tbody>
     </table>
   );
-  return rowHref ? <ClickableRows>{table}</ClickableRows> : table;
+  // the wrapper is the container the shared grid measures (styles/staff/components.css)
+  return <div className="st-table-wrap">{rowHref ? <ClickableRows>{table}</ClickableRows> : table}</div>;
 }

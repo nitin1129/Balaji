@@ -76,7 +76,7 @@ export default function CrewPicker({
   const [shown, setShown] = useState<{ name: string; phone: string; password: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // the picked person changed from outside (the bus's usual conductor, or Discard)
+  // the picked person changed from outside (the first of the bus's usual conductors, or Discard)
   useEffect(() => {
     setQuery(selected?.name ?? '');
   }, [selected?.id, selected?.name]);

@@ -187,6 +187,16 @@ export async function busChoices(database: DbOrTx = appDb): Promise<BusChoice[]>
   }));
 }
 
+/** One bus's active usual conductors, by name (several may share a bus). The bus page's figure. */
+export async function conductorsOf(busId: number, database: DbOrTx = appDb): Promise<{ id: number; name: string }[]> {
+  if (!Number.isSafeInteger(busId) || busId <= 0) return [];
+  return database
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .where(and(eq(users.role, 'conductor'), eq(users.status, 'active'), eq(users.busId, busId)))
+    .orderBy(asc(users.name), asc(users.id));
+}
+
 /* ---------- checking what was typed ---------- */
 
 type DetailsInput = { name?: unknown; phone?: unknown; email?: unknown; busId?: unknown; canEditUpi?: unknown };

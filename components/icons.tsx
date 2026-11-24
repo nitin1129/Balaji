@@ -327,3 +327,10 @@ export const SeatIcon: Icon = (p) => (
     <path d="M3.5 9v4.5h13V9M6 13.5v3M14 13.5v3" />
   </Svg>
 );
+
+export const PowerIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M10 3v6.5" />
+    <path d="M6 5.5a6 6 0 1 0 8 0" />
+  </Svg>
+);

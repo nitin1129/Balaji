@@ -28,7 +28,7 @@ export default async function BusesPage() {
     <div className="bx-page">
       <PageHeader
         title="Buses"
-        description="Each bus with its type, seat layout, photos and conductor. Open one to change its layout or photos."
+        description="Each bus with its type, seat layout, photos and usual conductors. Open one to change its layout or photos."
         actions={
           <Button href="/admin/buses/new" variant="primary" icon={PlusIcon}>
             Add a bus
@@ -93,7 +93,7 @@ export default async function BusesPage() {
             },
             {
               key: 'conductor', col: 'person',
-              header: 'Conductor',
+              header: 'Usual conductors',
               className: 'bx-c-conductor',
               cell: (b) => (b.conductors.length > 0 ? <span title={nameList(b.conductors.map((c) => c.name))}>{andMore(b.conductors.map((c) => c.name))}</span> : <span className="bx-muted">No conductor</span>),
             },

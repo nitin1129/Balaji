@@ -91,8 +91,9 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
     setBase({ name, registration, makeModel, isAc, isActive, amenities });
     markSaved();
     toast('Details saved');
-    router.refresh();
-    card?.close(true);
+    // in its card: the card refreshes the page and closes once the saved values have landed
+    if (card) card.close(true);
+    else router.refresh();
   }
 
   function reset() {

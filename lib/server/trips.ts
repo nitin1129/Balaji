@@ -351,7 +351,8 @@ async function routeEnds(routeIds: number[], database: DbOrTx): Promise<Map<numb
   return out;
 }
 
-async function readPlan(where: SQL | undefined, order: 'asc' | 'desc', limit: number | null, database: DbOrTx): Promise<PlanTrip[]> {
+/** The trips matching `where`, in time order; `isPast` is judged at `now` (the clock unless given). */
+async function readPlan(where: SQL | undefined, order: 'asc' | 'desc', limit: number | null, database: DbOrTx, now: Date = new Date()): Promise<PlanTrip[]> {
   const q = database
     .select({
       id: trips.id,
@@ -382,7 +383,6 @@ async function readPlan(where: SQL | undefined, order: 'asc' | 'desc', limit: nu
     .orderBy(order === 'asc' ? asc(trips.departAt) : desc(trips.departAt), asc(trips.id));
   const rows = limit === null ? await q : await q.limit(limit);
   const ends = await routeEnds(rows.map((r) => r.routeId), database);
-  const now = new Date();
   return rows
     .map((r) => {
       const e = ends.get(r.routeId);
@@ -436,7 +436,7 @@ export async function upcomingTrips(who: TripsOf, opts: { now?: Date; limit: num
   // a trip that left within the longest journey may still be on the road
   const where = and(eq(column, id), ne(trips.status, 'cancelled'), gte(trips.departAt, new Date(now.getTime() - LONGEST_MS)));
   const out: UpcomingTrip[] = [];
-  for (const t of await readPlan(where, 'asc', limit + 20, database)) {
+  for (const t of await readPlan(where, 'asc', limit + 20, database, now)) {
     if (t.arriveAt <= now) continue;
     out.push({ ...t, onTheWay: t.departAt <= now });
     if (out.length === limit) break;

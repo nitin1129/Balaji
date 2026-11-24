@@ -1174,71 +1174,9 @@
   }
 }
 
-/* the section links under a view page's header: they stay under the top bar */
-.pf-nav {
-  position: sticky;
-  inset-block-start: var(--st-top-h);
-  z-index: 25;
-  margin: calc(-1 * var(--st-2)) 0 var(--st-5);
-  border-bottom: 1px solid var(--st-line);
-  background: var(--st-bg);
-}
-
-.pf-nav ul {
-  display: flex;
-  gap: var(--st-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.pf-nav a {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--st-3);
-  color: var(--st-ink-2);
-  font-size: var(--st-text-md);
-  font-weight: 550;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color var(--st-fast) var(--st-ease);
-}
-
-.pf-nav a::after {
-  content: '';
-  position: absolute;
-  inset-inline: var(--st-3);
-  inset-block-end: 0;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--st-red);
-  opacity: 0;
-  scale: 0.6 1;
-  transition-property: opacity, scale;
-  transition-duration: var(--st-mid);
-  transition-timing-function: var(--st-ease);
-}
-
-.pf-nav a:hover,
-.pf-nav a[aria-current='location'] {
-  color: var(--st-ink);
-}
-
-.pf-nav a[aria-current='location']::after {
-  opacity: 1;
-  scale: 1 1;
-}
-
-.pf-nav a:focus-visible {
-  outline: 2px solid var(--st-focus);
-  outline-offset: -2px;
-  border-radius: var(--st-r-sm);
-}
-
 /* in-page jumps glide, unless motion is unwanted */
 @media (prefers-reduced-motion: no-preference) {
-  html:has(.pf-nav) {
+  html:has(.pf-page) {
     scroll-behavior: smooth;
   }
 }
@@ -1250,12 +1188,6 @@
   flex-direction: column;
   gap: var(--st-3);
   width: 100%;
-}
-
-.pf-skel-id {
-  display: flex;
-  align-items: center;
-  gap: var(--st-4);
 }
 
 .fp-skel-field {
@@ -1270,10 +1202,6 @@
   .st-field__ok,
   .st-field__error {
     animation: none;
-  }
-
-  .pf-nav a::after {
-    transition: none;
   }
 }
 
@@ -1312,14 +1240,10 @@
   }
 }
 
-/* a field that takes focus is never hidden: under the top bar (and a view page's section links)
+/* a field that takes focus is never hidden: under the top bar
    or behind a form's action bar at the foot of the screen (WCAG 2.4.11) */
 html:has(.st-top) {
   scroll-padding-block-start: calc(var(--st-top-h) + var(--st-3));
-}
-
-html:has(.pf-nav) {
-  scroll-padding-block-start: calc(var(--st-top-h) + 56px);
 }
 
 html:has(.fp-bar),

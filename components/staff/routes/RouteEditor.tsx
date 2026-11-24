@@ -12,7 +12,7 @@ import FormBar, { barState } from '../FormBar';
 import { FormLayout, FormSection, Tips } from '../FormLayout';
 import { useFormGuard, useSavedFlash } from '../formGuard';
 import { useEditCard } from '../EditCard';
-import { GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, useGuided } from '../Guided';
+import { GuidedBar, GuidedFrame, Rail, Step, Ticket, TicketPart, stampPause, useGuided } from '../Guided';
 import { toast } from '../Toast';
 import RoutePreview, { type PreviewStop } from './RoutePreview';
 
@@ -79,6 +79,7 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
   const [bookedUpTo, setBookedUpTo] = useState<number | null>(existing?.bookedUpTo ?? null);
   const [errors, setErrors] = useState<RouteErrors>({});
   const [pending, setPending] = useState(false);
+  const [stamped, setStamped] = useState(false);
   const [said, setSaid] = useState('');
   const summaryRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -183,13 +184,16 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
   ]);
 
   function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (editing || g.isLast) {
+    if (editing) {
+      event.preventDefault();
       void save();
       return;
     }
-    if (g.next()) return;
-    // Continue before the stops are ready: point at the first stop missing something
+    g.submit(event, () => void save(), showStepProblems);
+  }
+
+  /** Continue before the stops are ready: point at the first stop missing something. */
+  function showStepProblems() {
     const i = rows.findIndex((r) => !r.city.trim() || !r.point.trim());
     const r = rows[i];
     if (r) document.getElementById(`rt-${r.key}-${r.city.trim() ? 'point' : 'city'}`)?.focus();
@@ -221,8 +225,9 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
     if (!result.ok) {
       setPending(false);
       setErrors(result.errors);
-      if (!editing) g.showProblems(result.errors);
-      requestAnimationFrame(() => summaryRef.current?.focus());
+      // one place for focus: the summary (the guided form also opens the step with the first problem)
+      if (editing) requestAnimationFrame(() => summaryRef.current?.focus());
+      else g.showProblems(result.errors);
       return;
     }
     if (existing) {
@@ -234,13 +239,15 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
       setPending(false);
       markSaved();
       toast('Changes saved');
-      router.refresh();
-      card?.close(true);
+      // in its card: the card refreshes the page and closes once the saved values have landed
+      if (card) card.close(true);
+      else router.refresh();
       return;
     }
     toast('Route added');
-    // stays busy while the list opens
-    router.push('/admin/routes');
+    // the ticket is stamped, then the list opens (busy all along)
+    setStamped(true);
+    window.setTimeout(() => router.push('/admin/routes'), stampPause());
   }
 
   const first = tidyCity(rows[0]?.city ?? '');
@@ -577,7 +584,7 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
           <Step g={g} id="stops">{stopsSection}</Step>
           <Step g={g} id="name">{routeSection}</Step>
           <Step g={g} id="check">
-            <Ticket kind="Route ticket" title={shownName || 'New route'} sub="Fares are set per part of the route on the Fares page, once it is added." stamped={pending} stamp="Added">
+            <Ticket kind="Route ticket" title={shownName || 'New route'} sub="Fares are set per part of the route on the Fares page, once it is added." stamped={stamped} stamp="Added">
               <TicketPart
                 g={g}
                 step="stops"
@@ -593,7 +600,7 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
             </Ticket>
           </Step>
           {cityList}
-          <GuidedBar g={g} pending={pending} pendingLabel="Adding" createLabel="Add route" createIcon={PlusIcon} cancelHref="/admin/routes" ready="Check the ticket, then add the route" />
+          <GuidedBar g={g} pending={pending} pendingLabel="Adding…" createLabel="Add route" createIcon={PlusIcon} cancelHref="/admin/routes" ready="Check the ticket, then add the route" />
         </GuidedFrame>
       </form>
     </FormLayout>

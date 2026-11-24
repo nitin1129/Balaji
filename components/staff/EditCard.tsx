@@ -1,18 +1,24 @@
 'use client';
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { createContext, useContext, useEffect, useRef, useState, useTransition } from 'react';
 import { CheckIcon, PencilIcon } from '@/components/icons';
 import Button from './Button';
 import { useSavedFlash } from './formGuard';
 
 /* A profile card that reads first and can turn into its own small form: Edit swaps the rows for
    the form, in the same card, with Cancel and Save at its foot. The form (passed as `form`) asks
-   useEditCard() to close the card after a save or on Cancel. While it is open the form is
-   registered with the form guard as usual, so leaving with changes still asks. Focus goes to the
-   form's first field on Edit and back to the Edit button when it closes. EditTrigger opens a card
-   from elsewhere (the hero's Edit button). */
+   useEditCard() to close the card after a save or on Cancel. After a save the card refreshes the
+   page's data itself (in a transition) and keeps the form on screen until that data has landed,
+   so the rows it goes back to, and a form opened again straight away, always hold what was saved.
+   While it is open the form is registered with the form guard as usual, so leaving with changes
+   still asks. Focus goes to the form's first field on Edit and back to the Edit button when it
+   closes. EditTrigger opens a card from elsewhere (the hero's Edit button). */
 
-type Card = { close: (saved?: boolean) => void };
+type Card = {
+  /** Close the card. After a save (`saved`): refresh the page's data first and close once it is in. */
+  close: (saved?: boolean) => void;
+};
 
 const CardContext = createContext<Card | null>(null);
 
@@ -31,7 +37,6 @@ export function EditCard({
   editLabel = 'Edit',
   view,
   form,
-  locked,
 }: {
   id: string;
   icon: React.ReactNode;
@@ -41,10 +46,12 @@ export function EditCard({
   editLabel?: string;
   view: React.ReactNode;
   form: React.ReactNode;
-  /** Why it can't be edited now; no Edit button then. */
-  locked?: string;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  /** Saved and waiting for the refreshed data before closing. */
+  const [closing, setClosing] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
   const [saved, markSaved] = useSavedFlash(`card-${id}`);
   const root = useRef<HTMLElement>(null);
   const editBtn = useRef<HTMLButtonElement>(null);
@@ -73,11 +80,25 @@ export function EditCard({
     }
   }, [open]);
 
+  // the saved data is in: now the card closes, showing it
+  useEffect(() => {
+    if (!closing || refreshing) return;
+    setClosing(false);
+    moved.current = true;
+    setOpen(false);
+    markSaved();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- markSaved is a fresh function each render; this runs on the two flags only
+  }, [closing, refreshing]);
+
   const card: Card = {
     close: (didSave) => {
+      if (didSave) {
+        setClosing(true);
+        startRefresh(() => router.refresh());
+        return;
+      }
       moved.current = true;
       setOpen(false);
-      if (didSave) markSaved();
     },
   };
 
@@ -100,7 +121,7 @@ export function EditCard({
               Saved
             </span>
           ) : null}
-          {open || locked ? null : (
+          {open ? null : (
             <button
               ref={editBtn}
               type="button"
@@ -119,16 +140,17 @@ export function EditCard({
           )}
         </div>
       </div>
-      <div className="ic__body">{open ? <CardContext.Provider value={card}>{form}</CardContext.Provider> : view}</div>
-      {locked && !open ? <p className="ic__locked">{locked}</p> : null}
+      <div className="ic__body" aria-busy={closing || undefined}>
+        {open ? <CardContext.Provider value={card}>{form}</CardContext.Provider> : view}
+      </div>
     </section>
   );
 }
 
 /** A button that opens an EditCard elsewhere on the page (by its id). */
-export function EditTrigger({ card, children, variant = 'secondary' }: { card: string; children: React.ReactNode; variant?: 'primary' | 'secondary' }) {
+export function EditTrigger({ card, children }: { card: string; children: React.ReactNode }) {
   return (
-    <Button variant={variant} icon={PencilIcon} onClick={() => window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: card }))}>
+    <Button icon={PencilIcon} onClick={() => window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: card }))}>
       {children}
     </Button>
   );
