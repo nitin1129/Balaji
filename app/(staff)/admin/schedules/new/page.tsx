@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import PageHeader from '@/components/staff/PageHeader';
 import ScheduleForm from '@/components/staff/schedules/ScheduleForm';
+import { isDateKey } from '@/lib/domain/documents';
 import { istDateKey } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
 import { scheduleChoices } from '@/lib/server/schedules';
@@ -32,7 +33,7 @@ export default async function NewSchedulePage({
           busId: idOf(one(sp.bus)),
           routeId: idOf(one(sp.route)),
           departTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : undefined,
-          dateFrom: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
+          dateFrom: isDateKey(date) ? date : undefined,
         }}
       />
     </div>

@@ -278,7 +278,18 @@ export default function TripForm({
         <ErrorSummary ref={summaryRef} errors={errors} fields={summaryFields} />
 
         <FormSection id="tf-h-when" title="Bus and time" description="Which bus, and when it leaves the first stop, in India time.">
-          <Field id="tf-bus" label="Bus" span={6} error={errors.busId}>
+          <Field id="tf-bus" label="Bus" span={6} error={errors.busId}
+            hint={
+              buses.length === 0 ? (
+                <>
+                  No bus is in service yet.{' '}
+                  <a className="st-link" href="/admin/buses">
+                    Go to Buses
+                  </a>
+                </>
+              ) : undefined
+            }
+          >
             {(c) => (
               <select {...c} className="st-select" value={v.busId} onChange={(e) => pickBus(e.target.value)}>
                 <option value="">Choose a bus</option>

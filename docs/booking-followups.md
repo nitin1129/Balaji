@@ -56,3 +56,50 @@ These are the items found along the way, so none get lost.
 - Tests to add: 404 and CSS isolation, the duplicate-key race mapping, date helpers, format edge cases.
 - `created_at` columns are TIMESTAMP (2038); move to DATETIME in a later migration.
 - Dead booking-form CSS in the radio stylesheet (remove when the radio is next unlocked).
+
+## Step 3 (schedules, trips, crew, routes and fares; from the task reviews and the final review, 2026-11-24)
+
+Deferred on purpose. The blocking and important findings of the whole-step review were fixed in the final fix
+round (extending for a bus out of service or a route not in use, the seed's borrowed conductor, longer route
+journeys checked against each bus and its crew, one lock order, switch-off counts and Trips tags, indexes).
+
+### Bookings step (decide when booking writes land)
+
+- Routes: `bookedReach` is a plain read; saving a route should lock what bookings rely on (the route row in
+  booking writes, or a locking read here) so a seat sold mid-save can't lose its stop.
+- `cancelTrip` ignores live holds; it should refuse, or release them, once holds are real.
+- `planTrips`: a cancelled trip of another route at the very same time is counted as "already there" (skipped).
+- Moving a schedule's time or a route's stops only refuses booked trips; decide how a held seat is treated.
+
+### Routes and fares
+
+- Fares are dropped without a warning or a log entry when a stop they use is removed or the order changes.
+- `copyReversedFares` locks the target route, then the source: saving A to B while B to A is copied the other
+  way can deadlock (MySQL picks one; the other gets "Not saved"). Lock both by ascending id.
+- A stale editor can remove a stop another admin just added (no version token).
+- Route name uniqueness is checked in code only; `tidyCity` capitalises after an apostrophe; `plural()` is
+  defined in several files; "Not saved" can show if `getRoute` throws after the commit.
+- A plain read of the route's duration at the start of a save (and in `updateSchedule`'s first look, before the
+  bus lock) fixes the transaction's snapshot early; other routes' journeys read later can be a moment stale.
+
+### Schedules and trips
+
+- Shortening a schedule's last day is refused (cancel single trips instead); the owner may want it later.
+- The schedule form's licence preview checks to the last day, not to the last arrival as the server does.
+- The aside's "trips still to come" counts cancelled trips; `aria-controls` is missing on the trip row buttons.
+- Single trips have no 180-day cap.
+- The bus page's Plan card week strip has no phone wrap rule; a duplicate `.pl-week__today` rule.
+
+### Crew, staff and files
+
+- A photo retried after a dropped-but-saved upload can be stored twice; `sendPhoto` doesn't stop when signed
+  out; failed photo tiles are lost on reload.
+- Seed: the crew insert is not in a transaction.
+- A corrupt image's thumbnail is a 404 (the broken image is tolerated); each thumbnail reads the whole file and
+  a PDF placeholder is drawn again each time; the placeholder's text needs a host font.
+- Forms: the unsaved bar can show after a save when the tidied value equals the stored one; the phone bar wraps
+  to two rows and can overlap a toast; `FareSummary`'s live region is chatty; Ctrl+S is swallowed with no dirty
+  form; fare `stopIds` are sliced at 200; `PasswordPanel` is not guarded; `SectionNav` uses
+  `aria-current="location"`.
+- Dev data: test rows (bus_105, bus_110, Durai Raj, Kannan T) in the dev database; one past trip of bus_105
+  still shares a conductor with bus_102.

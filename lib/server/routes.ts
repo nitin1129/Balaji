@@ -1,7 +1,8 @@
-import { and, asc, countDistinct, eq, gte, inArray, max, ne, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, gt, gte, inArray, max, ne, sql } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
-import { fares, routes, seatLegs, stops, trips } from '@/lib/db/schema';
+import { buses, fares, routes, seatLegs, stops, trips } from '@/lib/db/schema';
 import { logActivity } from '@/lib/server/activity';
+import { longerJourneyClash } from '@/lib/server/schedules';
 import { MAX_ROUTE_MINUTES, MAX_STOPS, defaultRouteName, formatDuration, tidyCity, tidyPoint } from '@/lib/domain/routes';
 import { mirrorFarePair, reverseStops } from '@/lib/domain/plan';
 
@@ -320,8 +321,9 @@ async function moveFares(routeId: number, newSeqOf: Map<number, number>, databas
 /**
  * Save a route as the editor sends it: name, in use or not, and every stop in order (existing ones
  * with their id). Stops are numbered again from 0; stops that booked seats rely on must stay where
- * they are (see checkBookedStops). Fares follow their stops. Logs `update_route` with what changed;
- * no change, no entry.
+ * they are (see checkBookedStops). Fares follow their stops. A longer journey is refused when one of
+ * the route's trips still to come would then run into its bus's next trip, or put its crew on two
+ * buses at once. Logs `update_route` with what changed; no change, no entry.
  */
 export async function saveRoute(
   id: number,
@@ -333,7 +335,30 @@ export async function saveRoute(
   const route = checkRoute(input ?? {});
   const isActive = input?.isActive !== false;
 
+  const duration = route.stops[route.stops.length - 1].minutesFromStart;
+  const now = new Date();
+
   await database.transaction(async (tx) => {
+    // a longer journey checks the route's trips still to come against their buses' other trips: the
+    // buses are locked first (ascending), the same order as every schedule change, then the route
+    const [was] = await tx.select({ m: max(stops.minutesFromStart) }).from(stops).where(eq(stops.routeId, id));
+    let lockedBuses: number[] = [];
+    if (duration > Number(was?.m ?? 0)) {
+      const running = await tx
+        .selectDistinct({ busId: trips.busId })
+        .from(trips)
+        .where(and(eq(trips.routeId, id), eq(trips.status, 'scheduled'), gt(trips.departAt, now)));
+      if (running.length > 0) {
+        const locked = await tx
+          .select({ id: buses.id })
+          .from(buses)
+          .where(inArray(buses.id, running.map((r) => r.busId)))
+          .orderBy(asc(buses.id))
+          .for('update');
+        lockedBuses = locked.map((b) => b.id);
+      }
+    }
+
     const [current] = await tx
       .select({ id: routes.id, name: routes.name, isActive: routes.isActive })
       .from(routes)
@@ -383,6 +408,12 @@ export async function saveRoute(
         const values = { seq, city: s.city, point: s.point, minutesFromStart: s.minutesFromStart };
         if (s.id !== null) await tx.update(stops).set(values).where(eq(stops.id, s.id));
         else await tx.insert(stops).values({ routeId: id, ...values });
+      }
+      // with the new stops written, every journey read from here is the new one
+      const before = old.length ? Math.max(...old.map((s) => s.minutesFromStart)) : 0;
+      if (duration > before) {
+        const clash = await longerJourneyClash(id, duration, lockedBuses, now, tx);
+        if (clash) fail('stops', clash);
       }
     }
 

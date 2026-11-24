@@ -368,6 +368,12 @@
   max-width: 520px;
 }
 
+/* what switching them off leaves behind: its own line under the question */
+.sf-confirm > .sf-confirm__note {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
 .sf-confirm__actions,
 .sf-newpass__actions {
   display: flex;

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useRef, useState, useTransition } from 'react';
 import { CheckIcon, PencilIcon } from '@/components/icons';
 import Button from './Button';
-import { useSavedFlash } from './formGuard';
+import { dirtyWithin, useSavedFlash } from './formGuard';
 
 /* A profile card that reads first and can turn into its own small form: Edit swaps the rows for
    the form, in the same card, with Cancel and Save at its foot. The form (passed as `form`) asks
@@ -84,6 +84,8 @@ export function EditCard({
   useEffect(() => {
     if (!closing || refreshing) return;
     setClosing(false);
+    // typed into again while the page refreshed: stay open with those changes
+    if (dirtyWithin(root.current)) return;
     moved.current = true;
     setOpen(false);
     markSaved();
@@ -97,6 +99,8 @@ export function EditCard({
         startRefresh(() => router.refresh());
         return;
       }
+      // Cancel: no refresh to wait for, and none still waiting can close it later
+      setClosing(false);
       moved.current = true;
       setOpen(false);
     },

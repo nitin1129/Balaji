@@ -1,14 +1,14 @@
-import { and, asc, eq, gt, gte, inArray, isNull, lt, max, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, lt, max, ne, notInArray, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { buses, crew, routes, schedules, seatLegs, stops, trips, users } from '@/lib/db/schema';
-import { addDays, daysBetween, formatDateKey } from '@/lib/domain/documents';
+import { addDays, daysBetween, formatDateKey, isDateKey } from '@/lib/domain/documents';
 import { formatDuration } from '@/lib/domain/routes';
 import { MAX_SCHEDULE_DAYS, expandSchedule } from '@/lib/domain/schedule';
 import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
 import { driverCanDrive } from '@/lib/server/crew-documents';
-import { listRoutes } from '@/lib/server/routes';
+import { listRoutes, type RouteSummary } from '@/lib/server/routes';
 import { duplicateKey } from '@/lib/server/users';
 
 /* Schedules: a bus put on a route at a time of day, on some days of the week, between two dates,
@@ -74,12 +74,8 @@ const TOO_LONG = `Keep it to ${MAX_SCHEDULE_DAYS} days at a time. You can extend
 export const isId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
 export const isTime = (t: unknown): t is string => typeof t === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(t);
 
-/** A real calendar day written YYYY-MM-DD. */
-export function isDateKey(key: unknown): key is string {
-  if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
-  const d = new Date(`${key}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === key;
-}
+/** A real calendar day written YYYY-MM-DD: the one check, from lib/domain/documents (2026-02-30 is not one). */
+export { isDateKey };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -95,8 +91,8 @@ export async function checkCrew(
   onDate: string,
   database: DbOrTx,
   lastDate?: string,
-  /** How the last day reads in the refusal: "the last trip on" (a schedule) or "the trip arrives on" (one trip). */
-  lastWords = 'the last trip on',
+  /** How the last day reads in the refusal: "the last trip arrives on" (a schedule) or "the trip arrives on" (one trip). */
+  lastWords = 'the last trip arrives on',
 ): Promise<{ driverId: number; conductorId: number; cleanerId: number | null }> {
   const errors: ScheduleErrors = {};
   // their rows locked, in one order everywhere (after the bus): two saves can't book one person twice
@@ -163,15 +159,29 @@ export async function routeDurations(routeIds: number[], database: DbOrTx): Prom
   return out;
 }
 
+/**
+ * A route, share-locked (after the bus), with its stops read as they stand now: a route edit that
+ * makes the journey longer waits for this save, or this save waits for it and sees the new times.
+ */
+export async function lockRoute(routeId: number, database: DbOrTx) {
+  const [route] = isId(routeId)
+    ? await database.select({ id: routes.id, name: routes.name, isActive: routes.isActive }).from(routes).where(eq(routes.id, routeId)).for('share')
+    : [];
+  if (!route) return null;
+  const minutes = (await database.select({ m: stops.minutesFromStart }).from(stops).where(eq(stops.routeId, routeId)).for('share')).map((r) => r.m);
+  return { id: route.id, name: route.name, isActive: Boolean(route.isActive), stops: minutes.length, duration: minutes.length ? Math.max(...minutes) : 0 };
+}
+
+export const NOT_IN_SERVICE = (code: string) => `${code} is not in service. Put it back in service on its page first.`;
+export const NOT_IN_USE = (name: string) => `${name} is not in use. Switch it on from its page first.`;
+
 export async function usableRoute(routeId: number, database: DbOrTx) {
   if (!isId(routeId)) failSchedule('routeId', 'Choose the route');
-  const [route] = await database.select({ id: routes.id, name: routes.name, isActive: routes.isActive }).from(routes).where(eq(routes.id, routeId)).limit(1);
+  const route = await lockRoute(routeId, database);
   if (!route) failSchedule('routeId', 'That route is no longer there. Choose another.');
-  if (!route!.isActive) failSchedule('routeId', `${route!.name} is not in use. Switch it on from its page first.`);
-  const [{ n }] = await database.select({ n: sql<number>`count(*)` }).from(stops).where(eq(stops.routeId, routeId));
-  if (Number(n) < 2) failSchedule('routeId', `${route!.name} needs at least two stops first`);
-  const duration = (await routeDurations([routeId], database)).get(routeId) ?? 0;
-  return { id: route!.id, name: route!.name, duration };
+  if (!route!.isActive) failSchedule('routeId', NOT_IN_USE(route!.name));
+  if (route!.stops < 2) failSchedule('routeId', `${route!.name} needs at least two stops first`);
+  return { id: route!.id, name: route!.name, duration: route!.duration };
 }
 
 /* ---------- a bus in two places ---------- */
@@ -195,11 +205,11 @@ export async function planTrips(busId: number, busCode: string, planned: Planned
 
   const where: SQL[] = [eq(trips.busId, busId), gt(trips.departAt, new Date(first - LONGEST_MS)), lt(trips.departAt, new Date(last))];
   if (ignore.length) where.push(notInArray(trips.id, ignore));
-  // a locking read: it sees what another admin committed while this one waited for the bus
+  // a locking read of the trips alone: it sees what another admin committed while this one waited
+  // for the bus. Route names and journeys are plain reads, so no route row is locked here.
   const existing = await database
-    .select({ id: trips.id, at: trips.departAt, routeId: trips.routeId, status: trips.status, routeName: routes.name })
+    .select({ id: trips.id, at: trips.departAt, routeId: trips.routeId, status: trips.status })
     .from(trips)
-    .innerJoin(routes, eq(routes.id, trips.routeId))
     .where(and(...where))
     .orderBy(asc(trips.departAt))
     .for('share');
@@ -231,7 +241,10 @@ export async function planTrips(busId: number, busCode: string, planned: Planned
       const eEnd = eStart + (durations.get(e.routeId) ?? 0) * MINUTE;
       return start < eEnd && eStart < end;
     });
-    if (clash) failSchedule('form', `${busCode} is already on ${clash.routeName} at ${formatIstTime(clash.at)} on ${formatIstDate(clash.at)}`);
+    if (clash) {
+      const [r] = await database.select({ name: routes.name }).from(routes).where(eq(routes.id, clash.routeId)).limit(1);
+      failSchedule('form', `${busCode} is already on ${r?.name ?? 'another route'} at ${formatIstTime(clash.at)} on ${formatIstDate(clash.at)}`);
+    }
     fresh.push(p);
   }
   return { fresh, skipped };
@@ -240,72 +253,172 @@ export async function planTrips(busId: number, busCode: string, planned: Planned
 /* ---------- a person in two places ---------- */
 
 export type Slot = { at: Date; duration: number };
+type Team = { driverId: number | null; conductorId: number | null; cleanerId: number | null };
+type CrewColumn = 'driverId' | 'conductorId' | 'cleanerId';
+const crewColumn = { driverId: trips.driverId, conductorId: trips.conductorId, cleanerId: trips.cleanerId } as const;
+
+export type CrewClash = {
+  role: CrewColumn;
+  personId: number;
+  /** Their name, for the message. */
+  name: string;
+  /** The slot of `slots` that runs into it. */
+  slot: Slot;
+  /** The trip of another bus they are already on. */
+  trip: { id: number; at: Date; busCode: string };
+};
+
+/**
+ * For each of the driver, conductor and cleaner, the first trip of another bus (not cancelled)
+ * they are already on that overlaps one of `slots` by [depart, depart + journey). `ignore` are
+ * trips being changed. One locking read per person, each on its (person, depart_at) index, so only
+ * their own trips in the window are locked. Run after their rows are locked (checkCrew).
+ */
+export async function findCrewClashes(team: Team, busId: number, slots: Slot[], ignore: number[], database: DbOrTx): Promise<CrewClash[]> {
+  if (slots.length === 0) return [];
+  const first = Math.min(...slots.map((s) => s.at.getTime()));
+  const last = Math.max(...slots.map((s) => s.at.getTime() + s.duration * MINUTE));
+  const sorted = [...slots].sort((a, b) => a.at.getTime() - b.at.getTime());
+  const out: CrewClash[] = [];
+  for (const role of ['driverId', 'conductorId', 'cleanerId'] as const) {
+    const personId = team[role];
+    if (!isId(personId)) continue;
+    const where: SQL[] = [
+      eq(crewColumn[role], personId),
+      gt(trips.departAt, new Date(first - LONGEST_MS)),
+      lt(trips.departAt, new Date(last)),
+      ne(trips.busId, busId),
+      ne(trips.status, 'cancelled'),
+    ];
+    if (ignore.length) where.push(notInArray(trips.id, ignore));
+    // the trips alone: joining buses here would share-lock other buses' rows, and two saves on two
+    // buses could then wait on each other
+    const rows = await database
+      .select({ id: trips.id, at: trips.departAt, routeId: trips.routeId, busId: trips.busId })
+      .from(trips)
+      .where(and(...where))
+      .orderBy(asc(trips.departAt))
+      .for('share');
+    if (rows.length === 0) continue;
+    const durations = await routeDurations(rows.map((r) => r.routeId), database);
+    let found: { slot: Slot; row: (typeof rows)[number] } | null = null;
+    for (const slot of sorted) {
+      const start = slot.at.getTime();
+      const end = start + slot.duration * MINUTE;
+      const row = rows.find((r) => start < r.at.getTime() + (durations.get(r.routeId) ?? 0) * MINUTE && r.at.getTime() < end);
+      if (row) {
+        found = { slot, row };
+        break;
+      }
+    }
+    if (!found) continue;
+    // their name and the bus number, for the message: plain reads, no lock
+    const [b] = await database.select({ code: buses.code }).from(buses).where(eq(buses.id, found.row.busId)).limit(1);
+    const [who] =
+      role === 'conductorId'
+        ? await database.select({ name: users.name }).from(users).where(eq(users.id, personId)).limit(1)
+        : await database.select({ name: crew.name }).from(crew).where(eq(crew.id, personId)).limit(1);
+    out.push({ role, personId, name: who?.name ?? 'They', slot: found.slot, trip: { id: found.row.id, at: found.row.at, busCode: b?.code ?? 'another bus' } });
+  }
+  return out;
+}
+
+/** What they are already doing: "driving", "the conductor of", "the cleaner of". */
+export const crewDoing = (role: CrewColumn) => (role === 'driverId' ? 'driving' : role === 'conductorId' ? 'the conductor of' : 'the cleaner of');
 
 /**
  * Nobody works two buses at once: refuse when the driver, conductor or cleaner is already on a
  * trip of another bus (not cancelled) whose [depart, depart + duration) overlaps one of `slots`,
  * naming that trip. `ignore` are trips being changed. Run after checkCrew has locked their rows.
  */
-export async function checkCrewFree(
-  team: { driverId: number; conductorId: number; cleanerId: number | null },
-  busId: number,
-  slots: Slot[],
-  ignore: number[],
-  database: DbOrTx,
-): Promise<void> {
-  if (slots.length === 0) return;
-  const first = Math.min(...slots.map((s) => s.at.getTime()));
-  const last = Math.max(...slots.map((s) => s.at.getTime() + s.duration * MINUTE));
-  const who: SQL[] = [eq(trips.driverId, team.driverId), eq(trips.conductorId, team.conductorId)];
-  if (team.cleanerId !== null) who.push(eq(trips.cleanerId, team.cleanerId));
-  const where: SQL[] = [
-    ne(trips.busId, busId),
-    ne(trips.status, 'cancelled'),
-    gt(trips.departAt, new Date(first - LONGEST_MS)),
-    lt(trips.departAt, new Date(last)),
-    or(...who) as SQL,
-  ];
-  if (ignore.length) where.push(notInArray(trips.id, ignore));
-  // a locking read of the trips alone: joining buses here would share-lock other buses' rows, and
-  // two saves on two buses could then wait on each other
-  const rows = await database
-    .select({ id: trips.id, at: trips.departAt, routeId: trips.routeId, busId: trips.busId, driverId: trips.driverId, conductorId: trips.conductorId, cleanerId: trips.cleanerId })
+export async function checkCrewFree(team: Team, busId: number, slots: Slot[], ignore: number[], database: DbOrTx): Promise<void> {
+  const clashes = await findCrewClashes(team, busId, slots, ignore, database);
+  if (clashes.length === 0) return;
+  const errors: ScheduleErrors = {};
+  for (const c of clashes) {
+    errors[c.role] = `${c.name} is already ${crewDoing(c.role)} ${c.trip.busCode} at ${formatIstTime(c.trip.at)} on ${formatIstDate(c.trip.at)}`;
+  }
+  throw new ScheduleError(errors);
+}
+
+/* ---------- a route made longer ---------- */
+
+const TRIPS_MOVED = 'Trips on this route changed while saving. Try again.';
+
+/**
+ * A route's journey made longer (`duration` minutes now): its scheduled trips still to come arrive
+ * later. The first of them, by departure, that would run its bus into the bus's next trip, or put
+ * one of its crew on another bus at the same time, as a refusal ("bus_101's 9:30 PM trip on Tue,
+ * 24 Nov would now arrive at 12:30 PM, after its 12:00 PM trip leaves."); null when none does.
+ * Run inside the route save after the new stops are written, so every journey read here is the new
+ * one, with the buses of those trips already locked (`lockedBuses`). Locks the people, then the trips.
+ */
+export async function longerJourneyClash(routeId: number, duration: number, lockedBuses: number[], now: Date, database: DbOrTx): Promise<string | null> {
+  const ahead = and(eq(trips.routeId, routeId), eq(trips.status, 'scheduled'), gt(trips.departAt, now));
+  // who works them, read plainly: their rows are locked before any trip
+  const seen = await database.select({ driverId: trips.driverId, conductorId: trips.conductorId, cleanerId: trips.cleanerId }).from(trips).where(ahead);
+  if (seen.length === 0) return null;
+  const ids = (list: (number | null)[]) => [...new Set(list.filter(isId))].sort((a, b) => a - b);
+  const crewIds = ids(seen.flatMap((t) => [t.driverId, t.cleanerId]));
+  const userIds = ids(seen.map((t) => t.conductorId));
+  if (crewIds.length) await database.select({ id: crew.id }).from(crew).where(inArray(crew.id, crewIds)).orderBy(asc(crew.id)).for('update');
+  if (userIds.length) await database.select({ id: users.id }).from(users).where(inArray(users.id, userIds)).orderBy(asc(users.id)).for('update');
+
+  // then the trips, last
+  const list = await database
+    .select({ id: trips.id, busId: trips.busId, at: trips.departAt, driverId: trips.driverId, conductorId: trips.conductorId, cleanerId: trips.cleanerId })
     .from(trips)
-    .where(and(...where))
-    .orderBy(asc(trips.departAt))
+    .where(ahead)
+    .orderBy(asc(trips.departAt), asc(trips.id))
     .for('share');
-  if (rows.length === 0) return;
-  // their bus numbers, for the message: a plain read, no lock
-  const codes = new Map(
-    (await database.select({ id: buses.id, code: buses.code }).from(buses).where(inArray(buses.id, [...new Set(rows.map((r) => r.busId))]))).map((b) => [b.id, b.code]),
-  );
-  const busy = rows.map((r) => ({ ...r, busCode: codes.get(r.busId) ?? 'another bus' }));
-  const durations = await routeDurations(busy.map((b) => b.routeId), database);
-  const sorted = [...slots].sort((a, b) => a.at.getTime() - b.at.getTime());
-  const clashFor = (column: 'driverId' | 'conductorId' | 'cleanerId', id: number | null) => {
-    if (id === null) return null;
-    for (const s of sorted) {
-      const start = s.at.getTime();
-      const end = start + s.duration * MINUTE;
-      const hit = busy.find((b) => b[column] === id && start < b.at.getTime() + (durations.get(b.routeId) ?? 0) * MINUTE && b.at.getTime() < end);
-      if (hit) return hit;
-    }
-    return null;
+  const outside = (id: number | null, locked: number[]) => id !== null && !locked.includes(id);
+  if (list.some((t) => !lockedBuses.includes(t.busId) || outside(t.driverId, crewIds) || outside(t.cleanerId, crewIds) || outside(t.conductorId, userIds))) {
+    return TRIPS_MOVED;
+  }
+  if (list.length === 0) return null;
+
+  const busIds = [...new Set(list.map((t) => t.busId))];
+  const codes = new Map((await database.select({ id: buses.id, code: buses.code }).from(buses).where(inArray(buses.id, busIds))).map((b) => [b.id, b.code]));
+  const arrives = (at: Date) => new Date(at.getTime() + duration * MINUTE);
+  const tripWords = (t: { busId: number; at: Date }) =>
+    `${codes.get(t.busId) ?? 'The bus'}’s ${formatIstTime(t.at)} trip on ${formatIstDate(t.at)} would now arrive at ${formatIstTime(arrives(t.at))}`;
+  let first: { at: number; message: string } | null = null;
+  const note = (at: Date, message: string) => {
+    if (!first || at.getTime() < first.at) first = { at: at.getTime(), message };
   };
 
-  const errors: ScheduleErrors = {};
-  const when = (b: { busCode: string; at: Date }) => `${b.busCode} at ${formatIstTime(b.at)} on ${formatIstDate(b.at)}`;
-  const crewName = async (id: number) => (await database.select({ name: crew.name }).from(crew).where(eq(crew.id, id)).limit(1))[0]?.name ?? 'They';
-  const d = clashFor('driverId', team.driverId);
-  if (d) errors.driverId = `${await crewName(team.driverId)} is already driving ${when(d)}`;
-  const c = clashFor('conductorId', team.conductorId);
-  if (c) {
-    const [u] = await database.select({ name: users.name }).from(users).where(eq(users.id, team.conductorId)).limit(1);
-    errors.conductorId = `${u?.name ?? 'They'} is already the conductor of ${when(c)}`;
+  // the bus: each trip against the bus's next trips (any route, not cancelled) leaving before it is in
+  for (const busId of busIds) {
+    const own = list.filter((t) => t.busId === busId);
+    const next = await database
+      .select({ id: trips.id, at: trips.departAt })
+      .from(trips)
+      .where(and(eq(trips.busId, busId), ne(trips.status, 'cancelled'), gt(trips.departAt, own[0].at), lt(trips.departAt, arrives(own[own.length - 1].at))))
+      .orderBy(asc(trips.departAt))
+      .for('share');
+    for (const t of own) {
+      const hit = next.find((n) => n.id !== t.id && n.at > t.at && n.at < arrives(t.at));
+      if (hit) {
+        note(t.at, `${tripWords(t)}, after its ${formatIstTime(hit.at)} trip leaves.`);
+        break;
+      }
+    }
   }
-  const k = clashFor('cleanerId', team.cleanerId);
-  if (k) errors.cleanerId = `${await crewName(team.cleanerId!)} is already the cleaner of ${when(k)}`;
-  if (Object.keys(errors).length > 0) throw new ScheduleError(errors);
+
+  // the crew: each team's trips against what they work on other buses
+  const teams = new Map<string, typeof list>();
+  for (const t of list) {
+    const key = `${t.busId}|${t.driverId}|${t.conductorId}|${t.cleanerId}`;
+    teams.set(key, [...(teams.get(key) ?? []), t]);
+  }
+  for (const group of teams.values()) {
+    const [one] = group;
+    const clashes = await findCrewClashes(one, one.busId, group.map((t) => ({ at: t.at, duration })), [], database);
+    for (const c of clashes) {
+      note(c.slot.at, `${tripWords({ busId: one.busId, at: c.slot.at })}, while ${c.name} is ${crewDoing(c.role)} ${c.trip.busCode} at ${formatIstTime(c.trip.at)} on ${formatIstDate(c.trip.at)}.`);
+    }
+  }
+  return (first as { at: number; message: string } | null)?.message ?? null;
 }
 
 /* ---------- checking what was typed ---------- */
@@ -353,10 +466,10 @@ export async function createSchedule(
     return await database.transaction(async (tx) => {
       const bus = await lockBus(input.busId, tx);
       if (!bus) failSchedule('busId', 'That bus is no longer there. Choose another.');
-      if (!bus!.isActive) failSchedule('busId', `${bus!.code} is not in service. Put it back in service on its page first.`);
+      if (!bus!.isActive) failSchedule('busId', NOT_IN_SERVICE(bus!.code));
       const route = await usableRoute(input.routeId, tx);
-      // the licence must cover every trip, the first to the last
-      const team = await checkCrew(input, istDateKey(times[0]), tx, istDateKey(times[times.length - 1]));
+      // the licence must cover every trip, the first to the last, until it arrives (maybe the next day)
+      const team = await checkCrew(input, istDateKey(times[0]), tx, istDateKey(new Date(times[times.length - 1].getTime() + route.duration * MINUTE)));
 
       const { fresh, skipped } = await planTrips(bus!.id, bus!.code, times.map((at) => ({ at, routeId: route.id, duration: route.duration })), [], tx);
 
@@ -461,13 +574,25 @@ export async function updateSchedule(
       const from = s.dateFrom > today ? s.dateFrom : today;
       if (daysBetween(from, input.dateTo) + 1 > MAX_SCHEDULE_DAYS) failSchedule('dateTo', TOO_LONG);
 
-      // the licence must last to the final trip still to come once this is saved
+      // the route after the bus (the same order as createSchedule), then the people
+      const route = await lockRoute(s.routeId, tx);
+      const routeName = route?.name ?? 'its route';
+      const duration = route?.duration ?? 0;
+
+      // the days added at the end, at the (new) time: only for a bus in service on a route in use
+      const added =
+        input.dateTo > s.dateTo
+          ? expandSchedule({ departTime: input.departTime, weekdays: s.weekdays, dateFrom: addDays(s.dateTo, 1), dateTo: input.dateTo }).filter((t) => t > now)
+          : [];
+      if (added.length > 0) {
+        if (!bus!.isActive) failSchedule('dateTo', NOT_IN_SERVICE(bus!.code));
+        if (!route?.isActive) failSchedule('dateTo', NOT_IN_USE(routeName));
+      }
+
+      // the licence must last until the final trip still to come arrives, once this is saved
       const plannedDays = expandSchedule({ departTime: input.departTime, weekdays: s.weekdays, dateFrom: from, dateTo: input.dateTo }).filter((t) => t > now);
-      const lastDay = plannedDays.length ? istDateKey(plannedDays[plannedDays.length - 1]) : undefined;
+      const lastDay = plannedDays.length ? istDateKey(new Date(plannedDays[plannedDays.length - 1].getTime() + duration * MINUTE)) : undefined;
       const team = await checkCrew(input, from, tx, lastDay);
-      const route = await tx.select({ name: routes.name }).from(routes).where(eq(routes.id, s.routeId)).limit(1);
-      const routeName = route[0]?.name ?? 'its route';
-      const duration = (await routeDurations([s.routeId], tx)).get(s.routeId) ?? 0;
 
       const ahead = await tx
         .select({ id: trips.id, at: trips.departAt })
@@ -488,11 +613,6 @@ export async function updateSchedule(
         }
       }
 
-      // the days added at the end, at the (new) time
-      const added =
-        input.dateTo > s.dateTo
-          ? expandSchedule({ departTime: input.departTime, weekdays: s.weekdays, dateFrom: addDays(s.dateTo, 1), dateTo: input.dateTo }).filter((t) => t > now)
-          : [];
       const moved = timeChanged ? ahead.map((t) => ({ id: t.id, at: sameDayAt(t.at, input.departTime), was: t.at })) : [];
       // a trip still to come never lands in the past
       const lapsed = moved.find((m) => m.at <= now);
@@ -651,11 +771,12 @@ export type ScheduleChoices = {
   cleaners: { id: number; name: string; phone: string; note: string | null }[];
 };
 
-/** Buses in service (with their usual conductors), routes in use with stops, and the active crew. */
-export async function scheduleChoices(database: DbOrTx = appDb): Promise<ScheduleChoices> {
-  const [busRows, routeRows, crewRows, conductorRows] = await Promise.all([
+export type CrewChoices = Omit<ScheduleChoices, 'routes'>;
+
+/** Buses in service (with their usual conductors) and the active crew: who can be put on a trip. */
+export async function crewChoices(database: DbOrTx = appDb): Promise<CrewChoices> {
+  const [busRows, crewRows, conductorRows] = await Promise.all([
     database.select({ id: buses.id, code: buses.code, name: buses.name }).from(buses).where(eq(buses.isActive, true)).orderBy(asc(buses.code)),
-    listRoutes(database),
     database
       .select({ id: crew.id, role: crew.role, name: crew.name, phone: crew.phone, licenceNo: crew.licenceNo })
       .from(crew)
@@ -674,11 +795,18 @@ export async function scheduleChoices(database: DbOrTx = appDb): Promise<Schedul
       const usual = conductorRows.filter((u) => u.busId === b.id);
       return { ...b, conductorId: usual[0]?.id ?? null, conductorNames: usual.map((u) => u.name) };
     }),
-    routes: routeRows
-      .filter((r) => r.isActive && r.stops >= 2)
-      .map((r) => ({ id: r.id, name: r.name, fromCity: r.fromCity, toCity: r.toCity, durationMin: r.durationMin })),
     drivers: crewRows.filter((c) => c.role === 'driver').map((c) => ({ id: c.id, name: c.name, phone: c.phone, note: c.licenceNo })),
     cleaners: crewRows.filter((c) => c.role === 'cleaner').map((c) => ({ id: c.id, name: c.name, phone: c.phone, note: null })),
     conductors: conductorRows.map((c) => ({ id: c.id, name: c.name, phone: c.phone, note: c.busCode ? `usually ${c.busCode}` : null })),
   };
+}
+
+/** The routes a schedule or trip can use: in use, with two stops or more. */
+export const routeChoices = (list: RouteSummary[]): ScheduleChoices['routes'] =>
+  list.filter((r) => r.isActive && r.stops >= 2).map((r) => ({ id: r.id, name: r.name, fromCity: r.fromCity, toCity: r.toCity, durationMin: r.durationMin }));
+
+/** Buses in service (with their usual conductors), routes in use with stops, and the active crew. */
+export async function scheduleChoices(database: DbOrTx = appDb): Promise<ScheduleChoices> {
+  const [people, routeRows] = await Promise.all([crewChoices(database), listRoutes(database)]);
+  return { ...people, routes: routeChoices(routeRows) };
 }

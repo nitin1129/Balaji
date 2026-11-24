@@ -6,7 +6,7 @@ import { requireRole } from '@/lib/server/guard';
 import { logError } from '@/lib/server/log';
 import { ScheduleError, createSchedule, updateSchedule, type ScheduleErrors } from '@/lib/server/schedules';
 import { cancelTrip, createSingleTrip, planWarnings, scheduleWarnings, setTripCrew, whereabouts } from '@/lib/server/trips';
-import { daysBetween } from '@/lib/domain/documents';
+import { daysBetween, isDateKey } from '@/lib/domain/documents';
 import { MAX_SCHEDULE_DAYS, expandSchedule } from '@/lib/domain/schedule';
 
 /* The /admin/schedules and /admin/trips screens call these straight from the client. Each one
@@ -116,11 +116,11 @@ export async function checkDriverAction(driverId: unknown, onDate: unknown, unti
   await requireRole('admin');
   const id = whole(driverId);
   const from = text(onDate);
-  if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return { ok: true, problems: [] };
+  if (!id || !isDateKey(from)) return { ok: true, problems: [] };
   try {
     const first = await driverCanDrive(id, from);
     const last = text(until);
-    if (!first.ok || !/^\d{4}-\d{2}-\d{2}$/.test(last) || last <= from) return first;
+    if (!first.ok || !isDateKey(last) || last <= from) return first;
     // in date on the first day but not by the last: say so, without refusing
     const end = await driverCanDrive(id, last);
     const later = end.problems.filter((p) => !first.problems.includes(p)).map((p) => `${p.replace(' expired on ', ' expires on ')}, before the last trip`);
@@ -162,12 +162,11 @@ export async function planCheckAction(input: unknown): Promise<PlanCheck> {
   const busId = whole(f.busId);
   const routeId = whole(f.routeId);
   const time = text(f.departTime);
-  const key = /^\d{4}-\d{2}-\d{2}$/;
   const scheduleId = whole(f.scheduleId);
   if (scheduleId) {
     // a schedule being changed: its trips still to come at the new time, its own trips left out
     try {
-      const r = await scheduleWarnings(scheduleId, { departTime: time, dateTo: key.test(text(f.dateTo)) ? text(f.dateTo) : undefined });
+      const r = await scheduleWarnings(scheduleId, { departTime: time, dateTo: isDateKey(text(f.dateTo)) ? text(f.dateTo) : undefined });
       return { problems: r.problems, total: r.total, before: r.before ? { city: r.before.city, at: r.before.at.toISOString() } : null };
     } catch (error) {
       logError('Plan check failed', error);
@@ -177,8 +176,8 @@ export async function planCheckAction(input: unknown): Promise<PlanCheck> {
   if (!busId || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(time)) return NO_CHECK;
   try {
     let at: Date[] = [];
-    if (key.test(text(f.istDate))) at = expandSchedule({ departTime: time, weekdays: 127, dateFrom: text(f.istDate), dateTo: text(f.istDate) });
-    else if (key.test(text(f.dateFrom)) && key.test(text(f.dateTo)) && text(f.dateTo) >= text(f.dateFrom)) {
+    if (isDateKey(text(f.istDate))) at = expandSchedule({ departTime: time, weekdays: 127, dateFrom: text(f.istDate), dateTo: text(f.istDate) });
+    else if (isDateKey(text(f.dateFrom)) && isDateKey(text(f.dateTo)) && text(f.dateTo) >= text(f.dateFrom)) {
       const days = daysBetween(text(f.dateFrom), text(f.dateTo)) + 1;
       if (days <= MAX_SCHEDULE_DAYS) at = expandSchedule({ departTime: time, weekdays: mask(f.weekdays) & 127, dateFrom: text(f.dateFrom), dateTo: text(f.dateTo) });
     }

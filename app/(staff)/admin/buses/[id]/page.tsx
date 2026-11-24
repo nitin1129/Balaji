@@ -16,7 +16,7 @@ import { BusIcon, CalendarIcon, PinIcon, PlusIcon, SeatIcon } from '@/components
 import { continuityProblems } from '@/lib/domain/plan';
 import { addDays } from '@/lib/domain/documents';
 import { andMore, formatIstDate, formatIstTime, istDateKey, nameList } from '@/lib/format';
-import { busPlan, upcomingTrips, whereabouts } from '@/lib/server/trips';
+import { busPlan, tripsAhead, upcomingTrips, whereabouts } from '@/lib/server/trips';
 import { seatSummary } from '@/lib/domain/layout';
 import { currentUser, requireRole } from '@/lib/server/guard';
 import { getBus } from '@/lib/server/buses';
@@ -51,12 +51,13 @@ export default async function BusPage({ params, searchParams }: Params) {
   const now = new Date();
   const today = istDateKey(now);
   // the header's figures need the week and where it is; the Details tab's lists only on that tab
-  const [plan, where, usual, trips, activity] = await Promise.all([
+  const [plan, where, usual, trips, activity, ahead] = await Promise.all([
     busPlan(bus.id, { fromDate: today, days: 7 }),
     whereabouts(bus.id, now),
     conductorsOf(bus.id),
     onLayout ? Promise.resolve([]) : upcomingTrips({ busId: bus.id }, { now, limit: 5 }),
     onLayout ? Promise.resolve([]) : activityFor('bus', bus.id, 20),
+    onLayout ? Promise.resolve(0) : tripsAhead({ busId: bus.id }),
   ]);
   const problems = new Set(continuityProblems(plan.before ? [plan.before, ...plan.trips] : plan.trips).map((p) => p.tripId));
   const week = Array.from({ length: 7 }, (_, i) => {
@@ -178,6 +179,7 @@ export default async function BusPage({ params, searchParams }: Params) {
                       amenities: bus.amenities,
                       isActive: bus.isActive,
                     }}
+                    tripsAhead={ahead}
                   />
                 }
               />

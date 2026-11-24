@@ -40,6 +40,11 @@ export function expandSchedule(s: {
   return out;
 }
 
+/** Midnight in India at the start of a YYYY-MM-DD day, as a UTC instant. */
+export function istMidnight(day: string): Date {
+  return expandSchedule({ departTime: '00:00', weekdays: 127, dateFrom: day, dateTo: day })[0];
+}
+
 /** Every day of the week, and Monday to Saturday: the two shortcuts on the schedule form. */
 export const EVERY_DAY = 127;
 export const MON_TO_SAT = 126;

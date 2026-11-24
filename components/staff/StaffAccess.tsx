@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AlertIcon, KeyIcon, LockIcon } from '@/components/icons';
+import { crewTripsAheadNote } from '@/lib/format';
 import { resetStaffPasswordAction, setStaffStatusAction } from '@/lib/server/staff-actions';
 import Badge from './Badge';
 import Button from './Button';
@@ -117,8 +118,9 @@ export function PasswordPanel({ member, isSelf = false }: { member: Member; isSe
 /**
  * Disable or enable the account. Disabling shows an inline confirmation first; it is refused
  * for your own account and for the only active admin, with the reason shown instead of a button.
+ * A conductor's `tripsAhead` (trips still to come they are on) is said in the confirmation.
  */
-export function AccessPanel({ member, isSelf, onlyAdmin }: { member: Member; isSelf: boolean; onlyAdmin: boolean }) {
+export function AccessPanel({ member, isSelf, onlyAdmin, tripsAhead = 0 }: { member: Member; isSelf: boolean; onlyAdmin: boolean; tripsAhead?: number }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
@@ -192,6 +194,7 @@ export function AccessPanel({ member, isSelf, onlyAdmin }: { member: Member; isS
             <p id="sf-confirm-text">
               <strong>Disable {first}’s account?</strong> They are signed out at once and can’t sign in until an admin enables it again.
             </p>
+            {crewTripsAheadNote(tripsAhead, first) ? <p className="sf-confirm__note">{crewTripsAheadNote(tripsAhead, first)}</p> : null}
             <div className="sf-confirm__actions">
               <Button variant="danger" className="st-btn--danger-solid" loading={pending} onClick={() => change('disabled')}>
                 {pending ? 'Disabling' : 'Disable account'}

@@ -22,6 +22,15 @@ let leaving = false;
 
 const anyDirty = () => [...entries].some((e) => e.dirty);
 
+/** Whether a form inside `el` holds changes not saved yet (an edit card checks before it closes). */
+export function dirtyWithin(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  return [...entries].some((e) => {
+    const root = e.root();
+    return e.dirty && root !== null && el.contains(root);
+  });
+}
+
 /** For code that navigates by itself: true when there is nothing to lose or the person agrees. */
 export function confirmLeave(): boolean {
   if (!anyDirty()) return true;

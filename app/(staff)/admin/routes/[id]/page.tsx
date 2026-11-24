@@ -113,7 +113,7 @@ export default async function RoutePage({
               <RouteEditor
                 key={route.id}
                 cities={cities}
-                existing={{ id: route.id, name: route.name, isActive: route.isActive, stops: route.stops, bookedUpTo: route.bookedUpTo }}
+                existing={{ id: route.id, name: route.name, isActive: route.isActive, stops: route.stops, bookedUpTo: route.bookedUpTo, upcomingTrips: route.upcomingTrips }}
               />
             }
           />

@@ -613,7 +613,7 @@ describe('deleteBus', () => {
 
     const withConductor = await mixedBus(owner, 'bus_102');
     await db.insert(users).values({ role: 'conductor', name: 'Suresh', phone: '9840012345', busId: withConductor, status: 'active' });
-    await expect(deleteBus(withConductor, owner, db)).rejects.toThrow(/conductor/i);
+    await expect(deleteBus(withConductor, owner, db)).rejects.toThrow('Suresh has this as their usual bus. Change it on their page first.');
 
     const withSchedule = await mixedBus(owner, 'bus_103');
     await db

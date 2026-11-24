@@ -138,11 +138,14 @@ export function currentNav(section: StaffSection, pathname: string): { group: Na
 
 /**
  * Where the back arrow at the top of a page leads: from a page inside a section (Buses > bus_101,
- * Staff > Add staff) to that section's list; from a section's list (or a page no section owns) to
- * the area's home (Overview); and nowhere from the home itself.
+ * Staff > Add staff) to that section's list; from a bus's plan to that bus; from a section's list
+ * (or a page no section owns) to the area's home (Overview); and nowhere from the home itself.
  */
 export function backLink(section: StaffSection, pathname: string): { href: string; label: string } | null {
   const path = pathname.replace(/\/+$/, '') || '/';
+  // a bus's plan goes back to that bus, the same place as its "Bus page" button
+  const plan = /^\/admin\/buses\/(\d+)\/plan$/.exec(path);
+  if (section === 'admin' && plan) return { href: `/admin/buses/${plan[1]}`, label: 'Bus page' };
   const home = NAV[section][0]?.items.find((i) => i.href);
   if (!home?.href || path === home.href) return null;
   const current = currentNav(section, path);

@@ -2,8 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { CheckIcon } from '@/components/icons';
+import { AlertIcon, CheckIcon } from '@/components/icons';
 import { AMENITY_CHOICES } from '@/lib/domain/amenities';
+import { busTripsAheadNote } from '@/lib/format';
 import { updateBusAction, type BusActionResult, type BusErrors } from '@/lib/server/bus-actions';
 import Button from '../Button';
 import { ErrorSummary, Field, Switch } from '../Field';
@@ -29,7 +30,8 @@ export type BusDetails = {
   isActive: boolean;
 };
 
-export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
+/** `tripsAhead`: its scheduled trips still to come, said before it is switched off. */
+export default function BusDetailsForm({ bus, tripsAhead = 0 }: { bus: BusDetails; tripsAhead?: number }) {
   const router = useRouter();
   const card = useEditCard();
   const [name, setName] = useState(bus.name);
@@ -229,6 +231,13 @@ export default function BusDetailsForm({ bus }: { bus: BusDetails }) {
           }}
           hint={isActive ? 'Passengers can book it on its trips.' : 'Kept here, but not offered to passengers.'}
         />
+        {/* switching it off with trips still to come: say what happens to them before Save */}
+        {base.isActive && !isActive && busTripsAheadNote(tripsAhead) ? (
+          <p className="st-callout st-callout--warning bx-off-note" role="status">
+            <AlertIcon />
+            <span>{busTripsAheadNote(tripsAhead)}</span>
+          </p>
+        ) : null}
 
         </div>
         <FormBar float="never" state={barState({ pending, saved, dirty })} idle="Change what you need, then save">

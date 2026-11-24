@@ -10,21 +10,18 @@ import CrewPhoto, { CrewAvatar } from '@/components/staff/crew/CrewPhoto';
 import CrewProfileForm from '@/components/staff/crew/CrewProfileForm';
 import CrewStatus from '@/components/staff/crew/CrewStatus';
 import { CalendarIcon, FileIcon, PersonIcon, PhoneIcon, PlusIcon, ShieldIcon } from '@/components/icons';
-import { documentStatus, documentTitle, documentTypesFor } from '@/lib/domain/documents';
+import { documentStatus, documentTitle, documentTypesFor, formatDateKey, isDateKey } from '@/lib/domain/documents';
 import { formatIstDate, formatPhone, istDateKey } from '@/lib/format';
 import { crewRoleTitle, getCrew } from '@/lib/server/crew';
 import { listCrewDocuments } from '@/lib/server/crew-documents';
 import { requireRole } from '@/lib/server/guard';
 import { activityFor } from '@/lib/server/overview';
-import { upcomingTrips } from '@/lib/server/trips';
+import { tripsAhead, upcomingTrips } from '@/lib/server/trips';
 
 export const metadata: Metadata = { title: 'Crew member · Bus Radio admin' };
 
 /** A date key as "5 Dec 2026". */
-const longDate = (key: string) => {
-  const d = new Date(`${key}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? key : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-};
+const longDate = (key: string) => (isDateKey(key) ? formatDateKey(key) : key);
 
 /**
  * A driver's or cleaner's file, view first: who they are at a glance (their livery header with
@@ -39,10 +36,11 @@ export default async function CrewMemberPage({ params }: { params: Promise<{ id:
   const member = await getCrew(/^\d{1,15}$/.test(id) ? Number(id) : 0);
   if (!member) notFound();
   const now = new Date();
-  const [documents, activity, trips] = await Promise.all([
+  const [documents, activity, trips, ahead] = await Promise.all([
     listCrewDocuments(member.id),
     activityFor('crew', member.id, 20),
     upcomingTrips(member.role === 'driver' ? { driverId: member.id } : { cleanerId: member.id }, { now, limit: 5 }),
+    tripsAhead(member.role === 'driver' ? { driverId: member.id } : { cleanerId: member.id }),
   ]);
   const today = istDateKey(now);
 
@@ -133,7 +131,7 @@ export default async function CrewMemberPage({ params }: { params: Promise<{ id:
               form={<CrewProfileForm key={member.id} crewId={member.id} role={member.role} profile={member} today={today} />}
             />
             <CrewPhoto crewId={member.id} name={member.name} photoPath={member.photoPath} />
-            <CrewStatus member={{ id: member.id, name: member.name, role: member.role, status: member.status }} />
+            <CrewStatus member={{ id: member.id, name: member.name, role: member.role, status: member.status }} tripsAhead={ahead} />
           </>
         }
         side={

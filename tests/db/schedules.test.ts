@@ -3,7 +3,8 @@ import { and, asc, eq } from 'drizzle-orm';
 import { activityLog, buses, crew, crewDocuments, schedules, seatLegs, seats, stops, routes, trips, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { ScheduleError, createSchedule, getSchedule, listSchedules, scheduleChoices, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
-import { busPlan, cancelTrip, createSingleTrip, listTrips, planWarnings, scheduleWarnings, setTripCrew, type SingleTripInput } from '@/lib/server/trips';
+import { RouteError, saveRoute } from '@/lib/server/routes';
+import { busPlan, cancelTrip, createSingleTrip, listTrips, planWarnings, scheduleWarnings, setTripCrew, tripsAhead, type SingleTripInput } from '@/lib/server/trips';
 import { continuityProblems } from '@/lib/domain/plan';
 import { recentActivity } from '@/lib/server/overview';
 import { createStaff } from '@/lib/server/staff';
@@ -386,14 +387,14 @@ describe('conductors, crew in two places, licences over the whole range', () => 
   it('refuses a driver whose licence runs out before the last trip, on create, on extend and for one trip', async () => {
     await db.insert(crewDocuments).values({ crewId: selvam, type: 'licence', number: 'TN09 1', expiresOn: '2099-03-03' });
     expect((await fieldsOf(createSchedule(daily({ driverId: selvam }), admin, db))).driverId).toBe(
-      'Driving licence runs out on 3 Mar 2099, before the last trip on 7 Mar 2099',
+      'Driving licence runs out on 3 Mar 2099, before the last trip arrives on 8 Mar 2099',
     );
 
     await db.insert(crewDocuments).values({ crewId: ravi, type: 'licence', number: 'TN01 1', expiresOn: '2099-03-08' });
     const { scheduleId } = await createSchedule(daily(), admin, db);
     expect(
       (await fieldsOf(updateSchedule(scheduleId, { departTime: '21:30', dateTo: '2099-03-10', driverId: ravi, conductorId: suresh, cleanerId: null }, admin, db))).driverId,
-    ).toBe('Driving licence runs out on 8 Mar 2099, before the last trip on 10 Mar 2099');
+    ).toBe('Driving licence runs out on 8 Mar 2099, before the last trip arrives on 11 Mar 2099');
 
     const late = (await tripsOf(scheduleId)).find((t) => t.departAt.toISOString().startsWith('2099-03-05'))!;
     expect((await fieldsOf(setTripCrew(late.id, { driverId: selvam, conductorId: suresh, cleanerId: null }, admin, db))).driverId).toBe(
@@ -542,5 +543,130 @@ describe('createSingleTrip', () => {
     expect(w.before).toEqual({ city: 'Trichy', at: new Date('2099-03-02T09:40:00Z') });
     await createSingleTrip(one({ routeId: ct, departTime: '18:00' }), admin, db);
     expect((await busPlan(bus, { fromDate: '2099-03-03', days: 1 }, db)).before?.toCity).toBe('Trichy');
+  });
+});
+
+/* ---------- step 3 final fixes ---------- */
+
+describe('extending, licences to the arrival, and routes made longer', () => {
+  it('refuses to extend a schedule of a bus out of service or a route not in use; the crew can still change', async () => {
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    await db.update(buses).set({ isActive: false }).where(eq(buses.id, bus));
+    const longer = { departTime: '21:30', dateTo: '2099-03-10', driverId: ravi, conductorId: suresh, cleanerId: null };
+    expect((await fieldsOf(updateSchedule(scheduleId, longer, admin, db))).dateTo).toBe('bus_101 is not in service. Put it back in service on its page first.');
+    // no days added: the crew of the trips already made can still change
+    await updateSchedule(scheduleId, { ...longer, dateTo: WEEK.dateTo, driverId: selvam }, admin, db);
+
+    await db.update(buses).set({ isActive: true }).where(eq(buses.id, bus));
+    await db.update(routes).set({ isActive: false }).where(eq(routes.id, chennaiMadurai));
+    expect((await fieldsOf(updateSchedule(scheduleId, { ...longer, driverId: selvam }, admin, db))).dateTo).toBe(
+      'Chennai to Madurai is not in use. Switch it on from its page first.',
+    );
+    expect(await tripsOf(scheduleId)).toHaveLength(7);
+  });
+
+  it('wants the licence to last until the last trip arrives, on create, on edit and for one trip', async () => {
+    // Selvam's licence runs to 7 Mar; the 9:30 PM trip of the 7th arrives at 6:00 AM on the 8th
+    await db.insert(crewDocuments).values({ crewId: selvam, type: 'licence', number: 'TN09 7', expiresOn: '2099-03-07' });
+    expect((await fieldsOf(createSchedule(daily({ driverId: selvam }), admin, db))).driverId).toBe(
+      'Driving licence runs out on 7 Mar 2099, before the last trip arrives on 8 Mar 2099',
+    );
+    const { scheduleId } = await createSchedule(daily(), admin, db);
+    expect((await fieldsOf(updateSchedule(scheduleId, { departTime: '21:30', dateTo: WEEK.dateTo, driverId: selvam, conductorId: suresh, cleanerId: null }, admin, db))).driverId).toBe(
+      'Driving licence runs out on 7 Mar 2099, before the last trip arrives on 8 Mar 2099',
+    );
+    const last = (await tripsOf(scheduleId)).at(-1)!;
+    expect((await fieldsOf(setTripCrew(last.id, { driverId: selvam, conductorId: suresh, cleanerId: null }, admin, db))).driverId).toBe(
+      'Driving licence runs out on 7 Mar 2099, before the trip arrives on 8 Mar 2099',
+    );
+    // a day trip on the 7th is in before the licence runs out
+    const other = await addBus('bus_102');
+    expect((await createSchedule(daily({ busId: other, departTime: '07:00', driverId: selvam, conductorId: murugan }), admin, db)).created).toBe(7);
+  });
+
+  describe('a route made longer', () => {
+    async function stopsInput(routeId: number) {
+      const rows = await db.select().from(stops).where(eq(stops.routeId, routeId)).orderBy(asc(stops.seq));
+      return rows.map((s) => ({ id: s.id, city: s.city, point: s.point, minutesFromStart: s.minutesFromStart }));
+    }
+    /** Chennai to Madurai with its last stop at `minutes`. */
+    async function lastStopAt(minutes: number) {
+      const list = await stopsInput(chennaiMadurai);
+      list[list.length - 1] = { ...list[list.length - 1], minutesFromStart: minutes };
+      return saveRoute(chennaiMadurai, { name: 'Chennai to Madurai', isActive: true, stops: list }, admin, db);
+    }
+    const routeError = async (p: Promise<unknown>) => {
+      const e = await p.then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(e).toBeInstanceOf(RouteError);
+      return e as RouteError;
+    };
+    const lastMinutes = async () => (await stopsInput(chennaiMadurai)).at(-1)!.minutesFromStart;
+
+    it('refuses a longer journey that runs a bus into its next trip, naming the first clash', async () => {
+      // 9:30 PM, in at 6:00 AM; then a 7:00 AM trip of the same bus on the 2nd
+      await createSchedule(daily({ dateTo: '2099-03-03' }), admin, db);
+      const short = await addRoute('Madurai to Trichy', [0, 150]);
+      await createSingleTrip({ busId: bus, routeId: short, istDate: '2099-03-02', departTime: '07:00', driverId: selvam, conductorId: murugan }, admin, db);
+
+      const e = await routeError(lastStopAt(600));
+      expect(e.message).toBe('bus_101’s 9:30 PM trip on Sun, 1 Mar would now arrive at 7:30 AM, after its 7:00 AM trip leaves.');
+      expect(await lastMinutes()).toBe(510);
+      // 9 h 30 min: in at 7:00 AM, just as the next one leaves
+      await lastStopAt(570);
+      expect(await lastMinutes()).toBe(570);
+    });
+
+    it('refuses a longer journey that puts the crew on two buses at once', async () => {
+      await createSchedule(daily({ dateTo: '2099-03-03' }), admin, db);
+      const other = await addBus('bus_102');
+      // Ravi drives bus_102 at 6:30 AM on the 2nd, half an hour after bus_101 gets in
+      await createSingleTrip({ busId: other, routeId: await addRoute('Madurai to Trichy', [0, 150]), istDate: '2099-03-02', departTime: '06:30', driverId: ravi, conductorId: murugan }, admin, db);
+
+      const e = await routeError(lastStopAt(550));
+      expect(e.message).toBe('bus_101’s 9:30 PM trip on Sun, 1 Mar would now arrive at 6:40 AM, while Ravi Kumar is driving bus_102 at 6:30 AM on Mon, 2 Mar.');
+      expect(await lastMinutes()).toBe(510);
+      await lastStopAt(540);
+      expect(await lastMinutes()).toBe(540);
+    });
+
+    it('always saves a shorter journey, and a longer one with no trips to come', async () => {
+      await createSchedule(daily({ dateTo: '2099-03-03' }), admin, db);
+      const short = await addRoute('Madurai to Trichy', [0, 150]);
+      await createSingleTrip({ busId: bus, routeId: short, istDate: '2099-03-02', departTime: '07:00', driverId: selvam, conductorId: murugan }, admin, db);
+      await lastStopAt(400);
+      expect(await lastMinutes()).toBe(400);
+      // cancelled trips hold nothing
+      await db.update(trips).set({ status: 'cancelled' }).where(eq(trips.routeId, chennaiMadurai));
+      await lastStopAt(900);
+      expect(await lastMinutes()).toBe(900);
+    });
+  });
+});
+
+describe('a bus or person switched off with trips still to come', () => {
+  it('counts the trips still to come of a bus, a driver, a conductor and a cleaner', async () => {
+    const { scheduleId } = await createSchedule(daily({ cleanerId: mani }), admin, db);
+    const [first] = await tripsOf(scheduleId);
+    await cancelTrip(first.id, admin, db);
+    // one that has left does not count
+    await db.insert(trips).values({ busId: bus, routeId: chennaiMadurai, departAt: new Date('2001-01-01T16:00:00Z'), status: 'departed', driverId: ravi, conductorId: suresh });
+    expect(await tripsAhead({ busId: bus }, db)).toBe(6);
+    expect(await tripsAhead({ driverId: ravi }, db)).toBe(6);
+    expect(await tripsAhead({ conductorId: suresh }, db)).toBe(6);
+    expect(await tripsAhead({ cleanerId: mani }, db)).toBe(6);
+    expect(await tripsAhead({ driverId: selvam }, db)).toBe(0);
+  });
+
+  it('marks trips on the Trips page whose bus is out of service or whose crew is disabled', async () => {
+    await createSchedule(daily({ cleanerId: mani }), admin, db);
+    expect((await listTrips({ istDate: '2099-03-02' }, db))[0].problems).toEqual([]);
+    await db.update(buses).set({ isActive: false }).where(eq(buses.id, bus));
+    await db.update(crew).set({ status: 'disabled' }).where(eq(crew.id, ravi));
+    await db.update(users).set({ status: 'disabled' }).where(eq(users.id, suresh));
+    await db.update(crew).set({ status: 'disabled' }).where(eq(crew.id, mani));
+    expect((await listTrips({ istDate: '2099-03-02' }, db))[0].problems).toEqual(['Bus out of service', 'Driver disabled', 'Conductor disabled', 'Cleaner disabled']);
   });
 });

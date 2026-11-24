@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { AlertIcon } from '@/components/icons';
+import { crewTripsAheadNote } from '@/lib/format';
 import { setCrewStatusAction } from '@/lib/server/crew-actions';
 import Badge from '../Badge';
 import Button from '../Button';
@@ -14,7 +15,8 @@ import { callCrewAction, firstName } from './CrewForm';
 
 type Member = { id: number; name: string; role: 'driver' | 'cleaner'; status: 'active' | 'disabled' };
 
-export default function CrewStatus({ member }: { member: Member }) {
+/** `tripsAhead`: the trips still to come they are on, said before they are disabled. */
+export default function CrewStatus({ member, tripsAhead = 0 }: { member: Member; tripsAhead?: number }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
@@ -80,6 +82,7 @@ export default function CrewStatus({ member }: { member: Member }) {
               <strong>Disable {first}?</strong> They are no longer offered when you allocate a bus or change a trip’s crew. You can
               enable them again at any time.
             </p>
+            {crewTripsAheadNote(tripsAhead, first) ? <p className="sf-confirm__note">{crewTripsAheadNote(tripsAhead, first)}</p> : null}
             <div className="sf-confirm__actions">
               <Button variant="danger" className="st-btn--danger-solid" loading={pending} onClick={() => change('disabled')}>
                 {pending ? 'Disabling' : `Disable ${member.role}`}

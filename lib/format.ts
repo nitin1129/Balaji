@@ -99,6 +99,18 @@ export function andMore(names: string[]): string {
 }
 
 /** Every name, joined as a sentence would: "Suresh, Murugan K and Bala". */
+/** What switching a bus off leaves behind: "4 trips still to come use this bus. ..." (null for none). */
+export function busTripsAheadNote(n: number): string | null {
+  if (n <= 0) return null;
+  return `${n} ${n === 1 ? 'trip' : 'trips'} still to come ${n === 1 ? 'uses' : 'use'} this bus. They stay on the Trips page and passengers stop seeing them.`;
+}
+
+/** What switching a person off leaves behind: "4 trips still to come have Ravi. ..." (null for none). */
+export function crewTripsAheadNote(n: number, first: string): string | null {
+  if (n <= 0) return null;
+  return `${n} ${n === 1 ? 'trip' : 'trips'} still to come ${n === 1 ? 'has' : 'have'} ${first}. Change the crew on those trips.`;
+}
+
 export function nameList(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;

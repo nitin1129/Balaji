@@ -1122,3 +1122,16 @@
     padding: var(--st-4);
   }
 }
+
+/* the In service switch turned off while trips are still to come */
+.bx-off-note {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.bx-off-note > .st-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+}

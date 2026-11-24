@@ -711,7 +711,10 @@ export async function deleteBus(busId: number, actorId: number, database: DbOrTx
     throw new BusError(`This bus has ${tripCount === 1 ? 'a trip' : `${tripCount} trips`}. Take it out of service instead of deleting it.`);
   }
   if (scheduleCount) throw new BusError('This bus is on a schedule. Remove the schedule first.');
-  if (peopleCount) throw new BusError('A conductor is tied to this bus. Move them to another bus first.');
+  if (peopleCount) {
+    const [who] = await database.select({ name: users.name }).from(users).where(eq(users.busId, busId)).orderBy(asc(users.name)).limit(1);
+    throw new BusError(`${who?.name ?? 'A conductor'} has this as their usual bus. Change it on their page first.`);
+  }
   if (surchargeCount) throw new BusError('A surcharge is set for this bus. Remove it first.');
 
   const [bus] = await database.select({ code: buses.code, name: buses.name }).from(buses).where(eq(buses.id, busId));

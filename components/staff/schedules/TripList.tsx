@@ -35,6 +35,8 @@ export type TripItem = {
   seatsTotal: number;
   seatsBooked: number;
   seatsFree: number;
+  /** "Bus out of service", "Driver disabled" and so on: shown as amber tags on a trip still to come. */
+  problems: string[];
 };
 
 type People = { drivers: PickPerson[]; conductors: PickPerson[]; cleaners: PickPerson[]; buses: BusOption[] };
@@ -90,7 +92,15 @@ export default function TripList({ trips, people, highlight }: { trips: TripItem
 function statusOf(t: TripItem) {
   if (t.status === 'cancelled') return <Badge tone="neutral">Cancelled</Badge>;
   if (t.isPast) return <Badge tone="neutral">Left</Badge>;
-  if (!t.driver || !t.conductor) return <Badge tone="warning">Crew missing</Badge>;
+  // what needs sorting out before it leaves: nobody set, someone switched off, or the bus out of service
+  const tags = [...(!t.driver || !t.conductor ? ['Crew missing'] : []), ...t.problems];
+  if (tags.length > 0) {
+    return tags.map((tag) => (
+      <Badge key={tag} tone="warning">
+        {tag}
+      </Badge>
+    ));
+  }
   return <Badge tone="success">Scheduled</Badge>;
 }
 

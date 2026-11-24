@@ -137,7 +137,10 @@ const SCHEDULES = [
   { bus: 'bus_103', route: 5, time: '15:00', weekdays: 127 }, // Chennai 3:00 PM, Bengaluru 9:30 PM
 ];
 
+// one usual conductor per sample bus: a bus with none gets no crew rather than borrowing another's
+// (bus_101 and bus_102 both run at night, so one conductor can't work both)
 const CONDUCTORS = [
+  { name: 'Dinesh Kumar', phone: '9840023454', bus: 'bus_101' },
   { name: 'Murugan K', phone: '9840023451', bus: 'bus_102' },
   { name: 'Karthik R', phone: '9840023452', bus: 'bus_103' },
   { name: 'Vijay S', phone: '9840023453', bus: 'bus_104' },
@@ -320,8 +323,9 @@ async function main() {
       made.push(`${c.role} ${c.name}`);
     }
 
-    // crew on the sample schedules (a driver, the bus's usual conductor or another, and a cleaner on two),
-    // then copied onto their trips still to come that have no crew yet; a schedule or trip given crew by hand keeps it
+    // crew on the sample schedules (a driver, the bus's usual conductor, and a cleaner on two), then copied
+    // onto their trips still to come that have no crew yet; a schedule or trip given crew by hand keeps it.
+    // A bus with no usual conductor gets no crew: borrowing another bus's would put one person on two buses.
     const crewIdOf = new Map((await db.select({ id: crew.id, role: crew.role, phone: crew.phone }).from(crew)).map((c) => [`${c.role}:${c.phone}`, c.id]));
     const conductorRows = await db
       .select({ id: users.id, busId: users.busId })
@@ -345,10 +349,13 @@ async function main() {
         const pick = SCHEDULE_CREW[i];
         team = {
           driverId: crewIdOf.get(`driver:${pick.driver}`) ?? null,
-          conductorId: (conductorRows.find((c) => c.busId === bus) ?? conductorRows[0])?.id ?? null,
+          conductorId: conductorRows.find((c) => c.busId === bus)?.id ?? null,
           cleanerId: pick.cleaner ? (crewIdOf.get(`cleaner:${pick.cleaner}`) ?? null) : null,
         };
-        if (!team.driverId) continue;
+        if (!team.driverId || !team.conductorId) {
+          made.push(`no crew for ${s.bus} at ${s.time}: it has no usual conductor`);
+          continue;
+        }
         await db.update(schedules).set(team).where(eq(schedules.id, sched.id));
         crewed++;
       }

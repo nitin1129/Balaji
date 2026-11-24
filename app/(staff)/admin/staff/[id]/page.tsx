@@ -12,7 +12,7 @@ import { roleTitle } from '@/lib/roles';
 import { requireRole } from '@/lib/server/guard';
 import { activityFor } from '@/lib/server/overview';
 import { activeAdminCount, busChoices, getStaff } from '@/lib/server/staff';
-import { upcomingTrips } from '@/lib/server/trips';
+import { tripsAhead, upcomingTrips } from '@/lib/server/trips';
 
 export const metadata: Metadata = { title: 'Staff member · Bus Radio admin' };
 
@@ -31,9 +31,10 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
 
   const now = new Date();
   const isConductor = member.role === 'conductor';
-  const [activity, trips] = await Promise.all([
+  const [activity, trips, ahead] = await Promise.all([
     activityFor('user', member.id, 20, undefined, { exclude: ['sign_in'] }),
     isConductor ? upcomingTrips({ conductorId: member.id }, { now, limit: 5 }) : Promise.resolve([]),
+    isConductor ? tripsAhead({ conductorId: member.id }) : Promise.resolve(0),
   ]);
 
   const onlyAdmin = member.role === 'admin' && member.status === 'active' && admins <= 1;
@@ -124,7 +125,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ id
               }
             />
             <PasswordPanel member={{ id: member.id, name: member.name, status: member.status }} isSelf={isSelf} />
-            <AccessPanel member={{ id: member.id, name: member.name, status: member.status }} isSelf={isSelf} onlyAdmin={onlyAdmin} />
+            <AccessPanel member={{ id: member.id, name: member.name, status: member.status }} isSelf={isSelf} onlyAdmin={onlyAdmin} tripsAhead={ahead} />
           </>
         }
         side={

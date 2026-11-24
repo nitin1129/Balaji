@@ -5,12 +5,12 @@ import PageHeader from '@/components/staff/PageHeader';
 import TripFilters, { tripsHref } from '@/components/staff/schedules/TripFilters';
 import TripList from '@/components/staff/schedules/TripList';
 import { PlusIcon, ScheduleIcon, TripIcon } from '@/components/icons';
-import { addDays } from '@/lib/domain/documents';
+import { addDays, isDateKey } from '@/lib/domain/documents';
 import { formatIstDate, istDateKey } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
-import { fleetList } from '@/lib/server/overview';
 import { listRoutes } from '@/lib/server/routes';
-import { scheduleChoices } from '@/lib/server/schedules';
+import { crewChoices } from '@/lib/server/schedules';
+import { busChoices } from '@/lib/server/staff';
 import { listTrips } from '@/lib/server/trips';
 
 export const metadata: Metadata = { title: 'Trips · Bus Radio admin' };
@@ -34,19 +34,21 @@ export default async function TripsPage({
   const sp = await searchParams;
   const today = istDateKey(new Date());
   const asked = one(sp.date);
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(asked) && !Number.isNaN(new Date(`${asked}T00:00:00Z`).getTime()) ? asked : today;
+  const date = isDateKey(asked) ? asked : today;
   const filter = { date, route: idOf(one(sp.route)), bus: idOf(one(sp.bus)) };
 
+  // the routes once (for the filter), the people who can be put on a trip, and every bus by code
   const [trips, choices, routes, buses] = await Promise.all([
     listTrips({ istDate: date, routeId: filter.route, busId: filter.bus }),
-    scheduleChoices(),
+    crewChoices(),
     listRoutes(),
-    fleetList(),
+    busChoices(),
   ]);
 
   const live = trips.filter((t) => t.status === 'scheduled');
   const seatsBooked = live.reduce((n, t) => n + t.seatsBooked, 0);
-  const missing = live.filter((t) => !t.isPast && (!t.driver || !t.conductor)).length;
+  // a trip with nobody set, a disabled person on it, or a bus out of service still needs sorting out
+  const missing = live.filter((t) => !t.isPast && (!t.driver || !t.conductor || t.problems.length > 0)).length;
   const label = date === today ? 'Today' : date === addDays(today, 1) ? 'Tomorrow' : date === addDays(today, -1) ? 'Yesterday' : null;
   const filtered = Boolean(filter.route || filter.bus);
 
@@ -121,6 +123,7 @@ export default async function TripsPage({
               seatsTotal: t.seatsTotal,
               seatsBooked: t.seatsBooked,
               seatsFree: t.seatsFree,
+              problems: t.problems,
             }))}
             people={{ drivers: choices.drivers, conductors: choices.conductors, cleaners: choices.cleaners, buses: choices.buses }}
           />

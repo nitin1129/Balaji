@@ -261,7 +261,14 @@ export const trips = mysqlTable(
     cleanerId: idRef('cleaner_id').references(() => crew.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('trips_bus_depart_unique').on(t.busId, t.departAt)],
+  (t) => [
+    uniqueIndex('trips_bus_depart_unique').on(t.busId, t.departAt),
+    // a day's trips (the Trips page, search), and each person's trips in a window (nobody on two buses)
+    index('trips_depart_idx').on(t.departAt),
+    index('trips_driver_depart_idx').on(t.driverId, t.departAt),
+    index('trips_conductor_depart_idx').on(t.conductorId, t.departAt),
+    index('trips_cleaner_depart_idx').on(t.cleanerId, t.departAt),
+  ],
 );
 
 export const seatLegs = mysqlTable(
@@ -285,15 +292,20 @@ export const seatLegs = mysqlTable(
   (t) => [index('seat_legs_trip_seat_idx').on(t.tripId, t.seatId)],
 );
 
-export const activityLog = mysqlTable('activity_log', {
-  id: id(),
-  userId: idRef('user_id'),
-  action: varchar('action', { length: 64 }).notNull(),
-  entity: varchar('entity', { length: 64 }).notNull(),
-  entityId: idRef('entity_id'),
-  data: json('data'),
-  createdAt: createdAt(),
-});
+export const activityLog = mysqlTable(
+  'activity_log',
+  {
+    id: id(),
+    userId: idRef('user_id'),
+    action: varchar('action', { length: 64 }).notNull(),
+    entity: varchar('entity', { length: 64 }).notNull(),
+    entityId: idRef('entity_id'),
+    data: json('data'),
+    createdAt: createdAt(),
+  },
+  // one bus's, person's or route's history on its profile, newest first
+  (t) => [index('activity_log_entity_idx').on(t.entity, t.entityId, t.createdAt)],
+);
 
 export const settings = mysqlTable('settings', {
   key: varchar('key', { length: 128 }).primaryKey(),

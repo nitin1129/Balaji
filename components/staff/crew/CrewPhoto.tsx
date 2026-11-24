@@ -30,7 +30,7 @@ export function CrewAvatar({ name, photoPath, size = 'md' }: { name: string; pho
     <span className={`cw-avatar cw-avatar--${size}`} aria-hidden={photoPath ? undefined : true}>
       {photoPath ? (
         // eslint-disable-next-line @next/next/no-img-element -- private file, admin-only route
-        <img src={`/admin/files/${photoPath}`} alt={`Photo of ${name}`} />
+        <img src={`/admin/files/${photoPath}?thumb=1`} alt={`Photo of ${name}`} />
       ) : (
         initials(name)
       )}

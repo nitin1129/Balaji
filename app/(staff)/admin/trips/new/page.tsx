@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import PageHeader from '@/components/staff/PageHeader';
 import TripForm from '@/components/staff/schedules/TripForm';
+import { isDateKey } from '@/lib/domain/documents';
 import { istDateKey } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
 import { listRoutes, routesStartingAt } from '@/lib/server/routes';
-import { scheduleChoices } from '@/lib/server/schedules';
+import { crewChoices } from '@/lib/server/schedules';
 
 export const metadata: Metadata = { title: 'Add one trip · Bus Radio admin' };
 
@@ -21,7 +22,7 @@ export default async function NewTripPage({ searchParams }: { searchParams: Prom
   await requireRole('admin');
   const sp = await searchParams;
   const from = one(sp.from).slice(0, 128);
-  const [choices, all, starting] = await Promise.all([scheduleChoices(), listRoutes(), from ? routesStartingAt(from) : Promise.resolve([])]);
+  const [choices, all, starting] = await Promise.all([crewChoices(), listRoutes(), from ? routesStartingAt(from) : Promise.resolve([])]);
   const routes = all
     .filter((r) => r.isActive && r.stops >= 2)
     .map((r) => ({ id: r.id, name: r.name, fromCity: r.fromCity, toCity: r.toCity, durationMin: r.durationMin, cities: r.cities }));
@@ -44,7 +45,7 @@ export default async function NewTripPage({ searchParams }: { searchParams: Prom
         prefill={{
           busId: idOf(one(sp.bus)),
           routeId: idOf(one(sp.route)) ?? starting[0]?.id,
-          istDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
+          istDate: isDateKey(date) ? date : undefined,
           departTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : undefined,
           driverId: idOf(one(sp.driver)),
           conductorId: idOf(one(sp.conductor)),

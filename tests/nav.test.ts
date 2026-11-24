@@ -51,6 +51,8 @@ describe('one trip and a bus’s plan', () => {
     expect(currentNav('admin', '/admin/trips/new')?.item.key).toBe('trips');
     expect(backLink('admin', '/admin/trips/new')).toEqual({ href: '/admin/trips', label: 'Trips' });
     expect(currentNav('admin', '/admin/buses/3/plan')?.item.key).toBe('buses');
-    expect(backLink('admin', '/admin/buses/3/plan')).toEqual({ href: '/admin/buses', label: 'Buses' });
+    // the plan goes back to its bus, like its Bus page button
+    expect(backLink('admin', '/admin/buses/3/plan')).toEqual({ href: '/admin/buses/3', label: 'Bus page' });
+    expect(backLink('admin', '/admin/buses/3/plan/')).toEqual({ href: '/admin/buses/3', label: 'Bus page' });
   });
 });

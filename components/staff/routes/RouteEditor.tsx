@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CheckIcon, LockIcon, PlusIcon, TrashIcon } from '@/components/icons';
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, CheckIcon, LockIcon, PlusIcon, ScheduleIcon, TrashIcon } from '@/components/icons';
 import { MAX_STOPS, defaultRouteName, formatDuration, joinMinutes, splitMinutes, tidyCity } from '@/lib/domain/routes';
 import { createRouteAction, saveRouteAction, type RouteActionResult } from '@/lib/server/route-actions';
 import type { RouteErrors, RouteStop } from '@/lib/server/routes';
@@ -66,6 +66,8 @@ export type ExistingRoute = {
   isActive: boolean;
   stops: RouteStop[];
   bookedUpTo: number | null;
+  /** Its scheduled trips still to come: their times follow these stops. */
+  upcomingTrips?: number;
 };
 
 export default function RouteEditor({ existing, cities }: { existing?: ExistingRoute; cities: string[] }) {
@@ -346,6 +348,14 @@ export default function RouteEditor({ existing, cities }: { existing?: ExistingR
               <LockIcon />
               <span>
                 {`Bookings on ${plural(bookedTripsAll, 'trip')} use the stops up to ${lastHeld.city || `stop ${bookedUpTo + 1}`}, so those stay in place. You can still change their names and times. New stops go after ${lastHeld.city || 'them'}.`}
+              </span>
+            </p>
+          ) : null}
+          {existing?.upcomingTrips ? (
+            <p className="st-callout st-callout--info rt-callout">
+              <ScheduleIcon />
+              <span>
+                {`${plural(existing.upcomingTrips, 'trip')} coming up ${existing.upcomingTrips === 1 ? 'uses' : 'use'} these times. A longer journey is checked against each bus’s next trip and its crew.`}
               </span>
             </p>
           ) : null}
