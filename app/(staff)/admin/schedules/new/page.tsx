@@ -4,7 +4,7 @@ import ScheduleForm from '@/components/staff/schedules/ScheduleForm';
 import { isDateKey } from '@/lib/domain/documents';
 import { istDateKey } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
-import { scheduleChoices } from '@/lib/server/schedules';
+import { scheduleChoices } from '@/lib/server/choices';
 
 export const metadata: Metadata = { title: 'Allocate a bus · Bus Radio admin' };
 

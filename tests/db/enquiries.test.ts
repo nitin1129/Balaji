@@ -161,9 +161,9 @@ describe('createEnquiry', () => {
     const log = await db.select().from(activityLog).where(eq(activityLog.entity, 'enquiry'));
     expect(log).toHaveLength(1);
     expect(log[0].userId).toBe(meena);
-    expect(log[0].action).toBe('create');
+    expect(log[0].action).toBe('send_enquiry');
     expect(log[0].entityId).toBe(id);
-    expect(parseActivityData(log[0].data)).toMatchObject({ tripId, seats: ['L1', 'S1'] });
+    expect(parseActivityData(log[0].data)).toMatchObject({ tripId, seats: ['L1', 'S1'], seatCount: 2, busCode: 'bus_101' });
   });
 
   it('never holds a seat: the seat map still shows the asked seats free', async () => {
@@ -301,10 +301,26 @@ describe('createEnquiry', () => {
     expect(lost.reason).toBeInstanceOf(EnquiryError);
   });
 
+  it('never locks two different customers against each other: both send at the same moment', async () => {
+    const { tripId, meena, ravi } = await world();
+    const asha = await addUser('Asha V');
+    const vel = await addUser('Vel M');
+    const t = new Date(NOW.getTime() + 20 * MIN);
+    // a few rounds: a deadlock between them would fail one of each pair
+    for (const [i, seat] of ['S1', 'S2', 'S3'].entries()) {
+      const at = new Date(t.getTime() + i * 2 * MIN);
+      const all = await Promise.allSettled(
+        [meena, ravi, asha, vel].map((who) => createEnquiry(input(tripId, { seats: [seat], passengers: [passenger()] }), who, at, db)),
+      );
+      expect(all.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'fulfilled']);
+    }
+    expect(await db.select().from(enquiries)).toHaveLength(12);
+  });
+
   it('lets a cancelled enquiry be sent again at once', async () => {
     const { tripId, meena } = await world();
     const { id } = await createEnquiry(input(tripId), meena, NOW, db);
-    await cancelMyEnquiry(id, meena, new Date(NOW.getTime() + 10_000), db);
+    await cancelMyEnquiry(id, meena, db, new Date(NOW.getTime() + 10_000));
     await expect(createEnquiry(input(tripId), meena, new Date(NOW.getTime() + 20_000), db)).resolves.toBeTruthy();
   });
 });
@@ -366,17 +382,18 @@ describe('cancelMyEnquiry', () => {
   it('cancels the customer’s own enquiry before it is ticketed, with an event and a log line', async () => {
     const { tripId, meena } = await world();
     const { id } = await createEnquiry(input(tripId), meena, NOW, db);
-    await cancelMyEnquiry(id, meena, new Date(NOW.getTime() + MIN), db);
+    await cancelMyEnquiry(id, meena, db, new Date(NOW.getTime() + MIN));
     const after = await getMyEnquiry(id, meena, db);
     expect(after!.status).toBe('cancelled');
     expect(after!.events.map((e) => [e.kind, e.byUser])).toEqual([
       ['sent', meena],
       ['cancelled', meena],
     ]);
-    const log = await db.select().from(activityLog).where(eq(activityLog.action, 'cancel'));
+    const log = await db.select().from(activityLog).where(eq(activityLog.action, 'cancel_enquiry'));
     expect(log.map((l) => [l.userId, l.entity, l.entityId])).toEqual([[meena, 'enquiry', id]]);
+    expect(parseActivityData(log[0].data)).toMatchObject({ seatCount: 2, busCode: 'bus_101' });
     // twice: refused, nothing more written
-    expect((await refusal(cancelMyEnquiry(id, meena, NOW, db))).form).toMatch(/already cancelled/);
+    expect((await refusal(cancelMyEnquiry(id, meena, db, NOW))).form).toMatch(/already cancelled/);
     expect(await db.select().from(enquiryEvents)).toHaveLength(2);
   });
 
@@ -385,7 +402,7 @@ describe('cancelMyEnquiry', () => {
     for (const status of ['claimed', 'seats_held', 'payment_check'] as const) {
       const { id } = await createEnquiry(input(tripId, { seats: ['S7'], passengers: [passenger()] }), meena, NOW, db);
       await db.update(enquiries).set({ status }).where(eq(enquiries.id, id));
-      await cancelMyEnquiry(id, meena, NOW, db);
+      await cancelMyEnquiry(id, meena, db, NOW);
       expect((await getMyEnquiry(id, meena, db))!.status).toBe('cancelled');
       await db.delete(enquiryEvents);
       await db.delete(activityLog);
@@ -393,18 +410,18 @@ describe('cancelMyEnquiry', () => {
     }
     const { id } = await createEnquiry(input(tripId), meena, NOW, db);
     await db.update(enquiries).set({ status: 'ticketed' }).where(eq(enquiries.id, id));
-    expect((await refusal(cancelMyEnquiry(id, meena, NOW, db))).form).toMatch(/ticket is issued/);
+    expect((await refusal(cancelMyEnquiry(id, meena, db, NOW))).form).toMatch(/ticket is issued/);
     await db.update(enquiries).set({ status: 'expired' }).where(eq(enquiries.id, id));
-    expect((await refusal(cancelMyEnquiry(id, meena, NOW, db))).form).toMatch(/closed/);
+    expect((await refusal(cancelMyEnquiry(id, meena, db, NOW))).form).toMatch(/closed/);
   });
 
   it('refuses someone else’s enquiry as if it were not there, and an enquiry whose bus has left', async () => {
     const { tripId, meena, ravi } = await world();
     const { id } = await createEnquiry(input(tripId), meena, NOW, db);
-    expect((await refusal(cancelMyEnquiry(id, ravi, NOW, db))).form).toMatch(/could not find/);
-    expect((await refusal(cancelMyEnquiry(999_999, meena, NOW, db))).form).toMatch(/could not find/);
+    expect((await refusal(cancelMyEnquiry(id, ravi, db, NOW))).form).toMatch(/could not find/);
+    expect((await refusal(cancelMyEnquiry(999_999, meena, db, NOW))).form).toMatch(/could not find/);
     expect((await getMyEnquiry(id, meena, db))!.status).toBe('sent');
-    expect((await refusal(cancelMyEnquiry(id, meena, new Date(NIGHT_BUS.getTime() + MIN), db))).form).toMatch(/already left/);
+    expect((await refusal(cancelMyEnquiry(id, meena, db, new Date(NIGHT_BUS.getTime() + MIN)))).form).toMatch(/already left/);
   });
 });
 

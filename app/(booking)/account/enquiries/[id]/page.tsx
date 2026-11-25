@@ -4,7 +4,7 @@ import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
 import CancelEnquiry from '@/components/booking/CancelEnquiry';
 import { CheckIcon } from '@/components/booking/icons';
-import { canCancel, enquiryTimeline, GENDERS, STATUS_CHIP } from '@/lib/domain/enquiry';
+import { canCancel, cancelledByCustomer, enquiryTimeline, GENDERS, quoteWords, STATUS_CHIP } from '@/lib/domain/enquiry';
 import { formatIstDate, formatIstDateTime, formatIstTime, formatPhone, formatRupees } from '@/lib/format';
 import { getMyEnquiry } from '@/lib/server/enquiries';
 import { requireRole } from '@/lib/server/guard';
@@ -96,7 +96,7 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
                   <div className="bk-tl__body">
                     <p className="bk-tl__t">{t.end.kind === 'cancelled' ? 'Cancelled' : 'Closed'}</p>
                     <p className="bk-tl__x">
-                      {t.end.kind === 'cancelled' ? 'You cancelled this enquiry' : 'This enquiry was closed'}
+                      {t.end.kind === 'expired' ? 'This enquiry was closed' : cancelledByCustomer(e.events, me.id) ? 'You cancelled this enquiry' : 'Cancelled by Bus Radio'}
                       {t.end.at ? `, ${formatIstDateTime(t.end.at, now)}` : ''}.
                     </p>
                   </div>
@@ -158,7 +158,7 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
                     </ul>
                     <p className="bk-tr__total">
                       <span>Quoted total</span>
-                      <span>{formatRupees(e.totalPaise)}</span>
+                      <span>{quoteWords(e.seatList, formatRupees)}</span>
                     </p>
                     <p className="bk-tr__muted">
                       {e.surchargePercent > 0 ? `Includes +${e.surchargePercent}% for your travel date. ` : ''}Our team confirms the fare before you pay.
@@ -192,8 +192,9 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
               </dl>
             </section>
 
-            {canCancel(e.status) && !gone ? (
-              <CancelEnquiry id={e.id} />
+            {/* stays mounted when the page comes back cancelled, so it can say so and keep focus */}
+            {(canCancel(e.status) && !gone) || e.status === 'cancelled' ? (
+              <CancelEnquiry id={e.id} open={canCancel(e.status) && !gone} />
             ) : e.status === 'ticketed' ? (
               <p className="bk-cx__done">Your ticket is issued. To cancel it, ask our team.</p>
             ) : gone && canCancel(e.status) ? (

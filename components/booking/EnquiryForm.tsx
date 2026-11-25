@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { AlertIcon } from '@/components/auth/icons';
 import { BAD_EMAIL, BAD_PHONE, isEmail, normalizePhone } from '@/lib/domain/contact';
-import { checkPassenger, GENDERS, MAX_NAME, type PassengerErrors } from '@/lib/domain/enquiry';
+import { checkPassenger, GENDERS, MAX_NAME, quoteWords, type PassengerErrors } from '@/lib/domain/enquiry';
 import { inr } from '@/lib/domain/seat-pick';
 import { sendEnquiryAction } from '@/lib/server/enquiry-actions';
 import { InfoIcon } from './icons';
@@ -14,17 +14,20 @@ import { tripHref } from './trip-types';
 
 /** Who is looking: a customer (with their account details to start from), staff, or nobody. */
 export type EnquiryWho =
-  | { kind: 'customer'; name: string; phone: string; email: string }
+  | { kind: 'customer'; id: number; name: string; phone: string; email: string }
   | { kind: 'staff' }
   | null;
 
 type Row = { name: string; age: string; gender: string };
-type Draft = { rows: Row[]; phone: string; email: string };
+/** Passenger details by seat label, so taking a seat off never moves someone onto another seat. */
+type Draft = { rows: Record<string, Row>; phone: string; email: string };
 type Errors = Record<string, string>;
 
 /* What was typed, kept while the customer steps back to the map and returns (the step unmounts),
-   per trip. Gone on a reload, which is fine: the seats themselves are in the address. */
-const drafts = new Map<number, Draft>();
+   per account and trip ("12:5"), so a shared phone never shows one account's details to another.
+   Gone on a reload, which is fine: the seats themselves are in the address. */
+const drafts = new Map<string, Draft>();
+const EMPTY: Row = { name: '', age: '', gender: '' };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const fieldId = (key: string) => `bk-enq-${key.replace(/\./g, '-')}`;
@@ -69,25 +72,24 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
   const router = useRouter();
   const seats = choice.seats;
   const tripId = choice.part.tripId;
+  const draftKey = `${who.id}:${tripId}`;
   const uid = useId();
 
-  const [draft, setDraft] = useState<Draft>(() => {
-    const kept = drafts.get(tripId);
-    if (kept) return kept;
-    return { rows: [{ name: who.name, age: '', gender: '' }], phone: who.phone, email: who.email };
-  });
+  const [draft, setDraft] = useState<Draft>(() => drafts.get(draftKey) ?? { rows: {}, phone: who.phone, email: who.email });
   const [errors, setErrors] = useState<Errors>({});
   const [summary, setSummary] = useState<{ text: string; existingId?: number; seats?: boolean; fields?: true } | null>(null);
   const [pending, setPending] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
 
-  // one passenger row per seat, in seat order: rows are kept as seats come and go
-  const rows: Row[] = seats.map((_, i) => draft.rows[i] ?? { name: '', age: '', gender: '' });
+  // one passenger per seat, in seat order, each kept with its seat; before anything is typed, the
+  // first seat starts with the account's name
+  const fresh = Object.keys(draft.rows).length === 0;
+  const rows: Row[] = seats.map((s, i) => draft.rows[s.label] ?? (fresh && i === 0 ? { ...EMPTY, name: who.name } : EMPTY));
 
   useEffect(() => {
-    drafts.set(tripId, draft);
-  }, [draft, tripId]);
+    drafts.set(draftKey, draft);
+  }, [draft, draftKey]);
 
   useEffect(() => {
     if (summary) summaryRef.current?.focus();
@@ -95,9 +97,10 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
 
   const setRow = (i: number, patch: Partial<Row>) =>
     setDraft((d) => {
-      const next = seats.map((_, j) => d.rows[j] ?? { name: '', age: '', gender: '' });
-      next[i] = { ...next[i], ...patch };
-      return { ...d, rows: next };
+      // the rows on screen (with the account's name, if it was still only a default) become the draft
+      const shown = Object.fromEntries(seats.map((s, j) => [s.label, rows[j]]));
+      const label = seats[i].label;
+      return { ...d, rows: { ...shown, ...d.rows, [label]: { ...(d.rows[label] ?? rows[i]), ...patch } } };
     });
 
   const clear = (key: string) =>
@@ -165,7 +168,7 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
         email: draft.email,
       });
       if (r.ok) {
-        drafts.delete(tripId);
+        drafts.delete(draftKey);
         router.push(`/account/enquiries/${r.id}?sent=1`);
         return; // stays "Sending" until the page changes
       }
@@ -174,7 +177,8 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
         window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
-      const { form, seats: seatProblem, ...fields } = r.errors;
+      // a passengers problem has no one field to point at: it goes in the message at the top
+      const { form, seats: seatProblem, passengers: peopleProblem, ...fields } = r.errors;
       setErrors(fields);
       if (seatProblem) {
         // a seat was taken since the map loaded: fetch the map again (the taken seat comes off, with a note)
@@ -183,8 +187,8 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
       } else {
         const n = Object.keys(fields).length;
         setSummary(
-          form
-            ? { text: form, existingId: r.existingId }
+          form || peopleProblem
+            ? { text: [form, peopleProblem].filter(Boolean).join(' '), existingId: r.existingId }
             : { text: n === 1 ? 'One thing to fix before we can send this.' : `${n} things to fix before we can send this.`, fields: true },
         );
       }
@@ -232,7 +236,7 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
       <p className="bk-enq__hold">
         <InfoIcon />
         <span>
-          <strong>We’ll hold your seats when an agent picks up your enquiry.</strong> Sending it does not hold them yet, and you pay nothing now.
+          <strong>Your seats are held only once an agent or our team picks up your enquiry.</strong> You pay nothing now.
         </span>
       </p>
 
@@ -383,7 +387,7 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
           {pending ? 'Sending…' : `Send enquiry for ${plural(seats.length, 'seat')}`}
         </button>
         <p className="bk-enq__fine">
-          Quoted {inr(choice.totalPaise)}
+          Quoted {quoteWords(seats, inr)}
           {seats.some((s) => s.note) ? ', with seats free part of the way priced if the conductor agrees' : ''}. Our team confirms the fare before you pay.
         </p>
       </div>

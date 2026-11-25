@@ -9,7 +9,8 @@ import { formatDateKey } from '@/lib/domain/documents';
 import { describeDays, formatClock } from '@/lib/domain/schedule';
 import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
-import { getSchedule, scheduleChoices } from '@/lib/server/schedules';
+import { scheduleChoices } from '@/lib/server/choices';
+import { getSchedule } from '@/lib/server/schedules';
 
 export const metadata: Metadata = { title: 'Schedule · Bus Radio admin' };
 

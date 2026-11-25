@@ -2,7 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, asc, eq } from 'drizzle-orm';
 import { activityLog, buses, crew, crewDocuments, schedules, seatLegs, seats, stops, routes, trips, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
-import { ScheduleError, createSchedule, getSchedule, listSchedules, scheduleChoices, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
+import { scheduleChoices } from '@/lib/server/choices';
+import { ScheduleError, createSchedule, getSchedule, listSchedules, updateSchedule, type ScheduleInput } from '@/lib/server/schedules';
 import { RouteError, saveRoute } from '@/lib/server/routes';
 import { busPlan, cancelTrip, createSingleTrip, listTrips, planWarnings, scheduleWarnings, setTripCrew, tripsAhead, type SingleTripInput } from '@/lib/server/trips';
 import { continuityProblems } from '@/lib/domain/plan';
@@ -630,6 +631,38 @@ describe('extending, licences to the arrival, and routes made longer', () => {
       expect(await lastMinutes()).toBe(510);
       await lastStopAt(540);
       expect(await lastMinutes()).toBe(540);
+    });
+
+    it('checks every bus on a route two buses share, and names the first clash by departure', async () => {
+      // bus_101 runs it daily at 9:30 PM with nothing after; bus_102 runs it once at 8:00 PM (in at 4:30 AM)
+      // and has a 5:00 AM trip after it, with other people on board
+      await createSchedule(daily({ dateTo: '2099-03-03' }), admin, db);
+      const other = await addBus('bus_102');
+      const kannan = await addCrew('driver', 'Kannan R', '9840034564');
+      const bala = await addStaff('conductor', 'Bala S', '9840023452');
+      await createSingleTrip({ busId: other, routeId: chennaiMadurai, istDate: '2099-03-01', departTime: '20:00', driverId: selvam, conductorId: murugan }, admin, db);
+      await createSingleTrip({ busId: other, routeId: await addRoute('Madurai to Trichy', [0, 150]), istDate: '2099-03-02', departTime: '05:00', driverId: kannan, conductorId: bala }, admin, db);
+
+      const e = await routeError(lastStopAt(550));
+      expect(e.message).toBe('bus_102’s 8:00 PM trip on Sun, 1 Mar would now arrive at 5:10 AM, after its 5:00 AM trip leaves.');
+      expect(await lastMinutes()).toBe(510);
+      // 9 h: bus_102 is in at 5:00 AM as its next trip leaves, and bus_101 has nothing after
+      await lastStopAt(540);
+      expect(await lastMinutes()).toBe(540);
+    });
+
+    it('catches a journey pushed past midnight into the bus’s next trip on the next day', async () => {
+      // 3:00 PM, in at 11:30 PM the same day; the same bus leaves again at 12:15 AM
+      const kannan = await addCrew('driver', 'Kannan R', '9840034564');
+      await createSingleTrip({ busId: bus, routeId: chennaiMadurai, istDate: '2099-03-01', departTime: '15:00', driverId: ravi, conductorId: suresh }, admin, db);
+      await createSingleTrip({ busId: bus, routeId: await addRoute('Madurai to Trichy', [0, 150]), istDate: '2099-03-02', departTime: '00:15', driverId: kannan, conductorId: murugan }, admin, db);
+
+      const e = await routeError(lastStopAt(570));
+      expect(e.message).toBe('bus_101’s 3:00 PM trip on Sun, 1 Mar would now arrive at 12:30 AM, after its 12:15 AM trip leaves.');
+      expect(await lastMinutes()).toBe(510);
+      // in at 12:15 AM exactly: fine
+      await lastStopAt(555);
+      expect(await lastMinutes()).toBe(555);
     });
 
     it('always saves a shorter journey, and a longer one with no trips to come', async () => {

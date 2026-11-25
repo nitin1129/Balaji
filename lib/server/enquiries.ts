@@ -116,12 +116,13 @@ export async function createEnquiry(
       : [];
     if (!me || me.role !== 'customer' || me.status !== 'active') throw new EnquiryError({ form: NOT_A_CUSTOMER });
 
+    // a plain read, never FOR UPDATE: the customer's row lock above already queues one customer's sends,
+    // and gap locks here would make two different customers deadlock on the insert below
     const since = new Date(now.getTime() - DUPLICATE_WINDOW_MS);
     const recent = await tx
       .select({ id: enquiries.id, seats: enquiries.seats })
       .from(enquiries)
-      .where(and(eq(enquiries.customerId, customerId), eq(enquiries.tripId, whole(f.tripId) || 0), ne(enquiries.status, 'cancelled'), gt(enquiries.createdAt, since)))
-      .for('update');
+      .where(and(eq(enquiries.customerId, customerId), eq(enquiries.tripId, whole(f.tripId) || 0), ne(enquiries.status, 'cancelled'), gt(enquiries.createdAt, since)));
     const twin = recent.find((r) => sameSet(parseJson<EnquirySeat[]>(r.seats).map((s) => s.label), labels));
     if (twin) throw new EnquiryError({ form: 'You sent this enquiry a moment ago. It is in My trips.' }, twin.id);
 
@@ -186,7 +187,14 @@ export async function createEnquiry(
     });
     const id = Number(res.insertId);
     await tx.insert(enquiryEvents).values({ enquiryId: id, kind: 'sent', byUser: customerId, createdAt: now });
-    await logActivity(customerId, 'create', 'enquiry', id, { tripId: map.trip.id, fromSeq: map.trip.fromSeq, toSeq: map.trip.toSeq, seats: asked.map((s) => s.label), totalPaise }, tx);
+    await logActivity(
+      customerId,
+      'send_enquiry',
+      'enquiry',
+      id,
+      { tripId: map.trip.id, fromSeq: map.trip.fromSeq, toSeq: map.trip.toSeq, seats: asked.map((s) => s.label), seatCount: asked.length, busCode: map.bus.code, totalPaise },
+      tx,
+    );
     return { id };
   });
 }
@@ -201,6 +209,8 @@ export type MyEnquiryCard = {
   seats: string[];
   passengerCount: number;
   totalPaise: number;
+  /** Seats sent without a fare (none on the route for that part): "plus 1 seat with fare on request". */
+  unpriced: number;
   fromSeq: number;
   toSeq: number;
   fromCity: string;
@@ -283,6 +293,7 @@ async function withStops(rows: Row[], database: DbOrTx) {
       seats: seatList.map((s) => s.label),
       passengerCount: passengers.length,
       totalPaise: r.totalPaise,
+      unpriced: seatList.filter((s) => s.farePaise === null).length,
       fromSeq: r.fromSeq,
       toSeq: r.toSeq,
       fromCity: from?.city ?? 'Boarding stop',
@@ -344,13 +355,14 @@ export async function getMyEnquiry(id: number, customerId: number, database: DbO
 }
 
 /** The customer cancels their own enquiry, at any stage before the ticket. Logged as an event. */
-export async function cancelMyEnquiry(id: number, customerId: number, now: Date = new Date(), database: DbOrTx = appDb): Promise<void> {
+export async function cancelMyEnquiry(id: number, customerId: number, database: DbOrTx = appDb, now: Date = new Date()): Promise<void> {
   if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(customerId) || customerId <= 0) throw new EnquiryError({ form: NOT_FOUND });
   await database.transaction(async (tx) => {
     const [row] = await tx
-      .select({ status: enquiries.status, routeId: trips.routeId, departAt: trips.departAt, fromSeq: enquiries.fromSeq })
+      .select({ status: enquiries.status, routeId: trips.routeId, departAt: trips.departAt, fromSeq: enquiries.fromSeq, seats: enquiries.seats, busCode: buses.code })
       .from(enquiries)
       .innerJoin(trips, eq(trips.id, enquiries.tripId))
+      .innerJoin(buses, eq(buses.id, trips.busId))
       .where(and(eq(enquiries.id, id), eq(enquiries.customerId, customerId)))
       .for('update');
     if (!row) throw new EnquiryError({ form: NOT_FOUND });
@@ -367,6 +379,6 @@ export async function cancelMyEnquiry(id: number, customerId: number, now: Date 
 
     await tx.update(enquiries).set({ status: 'cancelled' }).where(eq(enquiries.id, id));
     await tx.insert(enquiryEvents).values({ enquiryId: id, kind: 'cancelled', text: 'Cancelled by you', byUser: customerId, createdAt: now });
-    await logActivity(customerId, 'cancel', 'enquiry', id, { from: row.status }, tx);
+    await logActivity(customerId, 'cancel_enquiry', 'enquiry', id, { from: row.status, seatCount: parseJson<EnquirySeat[]>(row.seats).length, busCode: row.busCode }, tx);
   });
 }

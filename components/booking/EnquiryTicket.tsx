@@ -33,7 +33,10 @@ export default function EnquiryTicket({ e, now }: { e: MyEnquiryCard; now: Date 
       </div>
       <div className="bk-tk__stub">
         <span className={`bk-stat bk-stat--${chip.tone}`}>{chip.label}</span>
-        <span className="bk-tk__total">{formatRupees(e.totalPaise)}</span>
+        <span className="bk-tk__total">
+          {formatRupees(e.totalPaise)}
+          {e.unpriced ? <span className="bk-tk__more">plus {e.unpriced === 1 ? '1 seat' : `${e.unpriced} seats`} with fare on request</span> : null}
+        </span>
         <span className="bk-tk__open" aria-hidden="true">
           Track
         </span>

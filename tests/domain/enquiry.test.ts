@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canCancel, checkPassenger, enquiryTimeline, STATUS_CHIP, tidyName } from '@/lib/domain/enquiry';
+import { canCancel, cancelledByCustomer, checkPassenger, enquiryTimeline, quoteWords, STATUS_CHIP, tidyName } from '@/lib/domain/enquiry';
 
 const at = (min: number) => new Date(Date.UTC(2026, 10, 24, 6, min));
 const ev = (kind: string, min: number) => ({ kind, at: at(min) });
@@ -62,5 +62,25 @@ describe('checking a passenger', () => {
 
   it('tidies a name: trims and closes up spaces', () => {
     expect(tidyName('  Meena    R ')).toBe('Meena R');
+  });
+});
+
+describe('who cancelled, and the quoted total', () => {
+  it('reads who cancelled from the cancelled event: the customer, or Bus Radio', () => {
+    const events = (by: number | null) => [
+      { kind: 'sent', byUser: 7 },
+      { kind: 'cancelled', byUser: by },
+    ];
+    expect(cancelledByCustomer(events(7), 7)).toBe(true);
+    expect(cancelledByCustomer(events(2), 7)).toBe(false);
+    expect(cancelledByCustomer(events(null), 7)).toBe(false);
+    expect(cancelledByCustomer([{ kind: 'sent', byUser: 7 }], 7)).toBe(false);
+  });
+
+  it('says when some seats have no fare yet', () => {
+    const rupees = (p: number) => `₹${p / 100}`;
+    expect(quoteWords([{ farePaise: 50_000 }, { farePaise: 80_000 }], rupees)).toBe('₹1300');
+    expect(quoteWords([{ farePaise: 50_000 }, { farePaise: null }], rupees)).toBe('₹500 plus 1 seat with fare on request');
+    expect(quoteWords([{ farePaise: null }, { farePaise: null }], rupees)).toBe('₹0 plus 2 seats with fare on request');
   });
 });

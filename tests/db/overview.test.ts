@@ -189,6 +189,19 @@ describe('recentActivity', () => {
     expect(entry.at).toBeInstanceOf(Date);
   });
 
+  it('words a customer’s enquiry sent and cancelled, with their name, the seats and the bus', async () => {
+    const userId = await addUser('Meena R', 'customer');
+    await db.insert(activityLog).values({ userId, action: 'send_enquiry', entity: 'enquiry', entityId: 12, data: { seatCount: 2, busCode: 'bus_101' } });
+    await db.insert(activityLog).values({ userId, action: 'cancel_enquiry', entity: 'enquiry', entityId: 12, data: JSON.stringify({ seatCount: 1, busCode: 'bus_101' }) });
+    await db.insert(activityLog).values({ userId, action: 'send_enquiry', entity: 'enquiry', entityId: 13, data: null });
+    const list = await recentActivity(10, db);
+    expect(list.map((e) => [e.who, e.text])).toEqual([
+      ['Meena R', 'sent an enquiry'],
+      ['Meena R', 'cancelled their enquiry for 1 seat on bus_101'],
+      ['Meena R', 'sent an enquiry for 2 seats on bus_101'],
+    ]);
+  });
+
   it('reads data kept as a JSON string (MariaDB), e.g. the code of a bus that is gone', async () => {
     const userId = await addUser('Dev Admin');
     await db.insert(activityLog).values({

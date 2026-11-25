@@ -103,7 +103,7 @@ export default function TripFlow({
   const moved = useRef(false);
 
   const byLabel = useMemo(() => new Map(seats.map((s) => [s.label, s])), [seats]);
-  const chosen = picked.map((l) => byLabel.get(l)).filter((s): s is PickerSeat => Boolean(s));
+  const chosen = useMemo(() => picked.map((l) => byLabel.get(l)).filter((s): s is PickerSeat => Boolean(s)), [picked, byLabel]);
   const boardAt = board.find((o) => o.seq === part.fromSeq) ?? null;
   const dropAt = drop.find((o) => o.seq === part.toSeq) ?? null;
 
@@ -210,8 +210,7 @@ export default function TripFlow({
         : { label: 'Send enquiry', onClick: sendEnquiry };
   const choice = useMemo<TripChoice>(
     () => ({ part: { tripId: part.tripId, from: part.fromSeq, to: part.toSeq }, seats: chosen, totalPaise: total.paise, step }),
-    // chosen is rebuilt each render from picked: key the value on what it is made of
-    [part.tripId, part.fromSeq, part.toSeq, picked, seats, step],
+    [part.tripId, part.fromSeq, part.toSeq, chosen, total.paise, step],
   );
   const reach = (s: Step) => s === 'seats' || chosen.length > 0;
   const current = STEPS.findIndex((s) => s.id === step);

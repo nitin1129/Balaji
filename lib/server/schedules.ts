@@ -8,7 +8,6 @@ import { MAX_SCHEDULE_DAYS, expandSchedule } from '@/lib/domain/schedule';
 import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
 import { driverCanDrive } from '@/lib/server/crew-documents';
-import { listRoutes, type RouteSummary } from '@/lib/server/routes';
 import { duplicateKey } from '@/lib/server/users';
 
 /* Schedules: a bus put on a route at a time of day, on some days of the week, between two dates,
@@ -357,7 +356,6 @@ export async function longerJourneyClash(routeId: number, duration: number, lock
   const ahead = and(eq(trips.routeId, routeId), eq(trips.status, 'scheduled'), gt(trips.departAt, now));
   // who works them, read plainly: their rows are locked before any trip
   const seen = await database.select({ driverId: trips.driverId, conductorId: trips.conductorId, cleanerId: trips.cleanerId }).from(trips).where(ahead);
-  if (seen.length === 0) return null;
   const ids = (list: (number | null)[]) => [...new Set(list.filter(isId))].sort((a, b) => a - b);
   const crewIds = ids(seen.flatMap((t) => [t.driverId, t.cleanerId]));
   const userIds = ids(seen.map((t) => t.conductorId));
@@ -799,14 +797,4 @@ export async function crewChoices(database: DbOrTx = appDb): Promise<CrewChoices
     cleaners: crewRows.filter((c) => c.role === 'cleaner').map((c) => ({ id: c.id, name: c.name, phone: c.phone, note: null })),
     conductors: conductorRows.map((c) => ({ id: c.id, name: c.name, phone: c.phone, note: c.busCode ? `usually ${c.busCode}` : null })),
   };
-}
-
-/** The routes a schedule or trip can use: in use, with two stops or more. */
-export const routeChoices = (list: RouteSummary[]): ScheduleChoices['routes'] =>
-  list.filter((r) => r.isActive && r.stops >= 2).map((r) => ({ id: r.id, name: r.name, fromCity: r.fromCity, toCity: r.toCity, durationMin: r.durationMin }));
-
-/** Buses in service (with their usual conductors), routes in use with stops, and the active crew. */
-export async function scheduleChoices(database: DbOrTx = appDb): Promise<ScheduleChoices> {
-  const [people, routeRows] = await Promise.all([crewChoices(database), listRoutes(database)]);
-  return { ...people, routes: routeChoices(routeRows) };
 }

@@ -1,7 +1,10 @@
 // An enquiry's rules that the browser and the server share: what a passenger needs, the stages a
 // customer sees on My trips, and when they may still cancel. No database here.
 
-export type EnquiryStatus = 'sent' | 'claimed' | 'seats_held' | 'payment_check' | 'ticketed' | 'cancelled' | 'expired';
+// one status type, the schema's (a type-only import: nothing from the database code reaches the browser)
+import type { EnquiryStatus } from '@/lib/db/schema';
+
+export type { EnquiryStatus };
 export type Gender = 'female' | 'male' | 'other';
 
 export const GENDERS: { id: Gender; label: string }[] = [
@@ -101,4 +104,22 @@ export const STATUS_CHIP: Record<EnquiryStatus, { label: string; tone: ChipTone 
 /** A customer may cancel until the ticket is issued. */
 export function canCancel(status: EnquiryStatus): boolean {
   return status === 'sent' || status === 'claimed' || status === 'seats_held' || status === 'payment_check';
+}
+
+/** Whether the customer cancelled it themselves (the cancelled event is theirs), or Bus Radio did. */
+export function cancelledByCustomer(events: { kind: string; byUser: number | null }[], customerId: number): boolean {
+  const cancelled = events.filter((e) => e.kind === 'cancelled');
+  const last = cancelled[cancelled.length - 1];
+  return Boolean(last) && last.byUser === customerId;
+}
+
+/** The quoted total in words: "₹1,850", or "₹1,100 plus 1 seat with fare on request". */
+export function quoteWords(seats: { farePaise: number | null }[], rupees: (paise: number) => string): string {
+  let paise = 0;
+  let unpriced = 0;
+  for (const s of seats) {
+    if (s.farePaise === null) unpriced++;
+    else paise += s.farePaise;
+  }
+  return unpriced ? `${rupees(paise)} plus ${unpriced} ${unpriced === 1 ? 'seat' : 'seats'} with fare on request` : rupees(paise);
 }

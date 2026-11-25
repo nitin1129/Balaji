@@ -265,6 +265,13 @@ function tripWords(detail: Detail): string {
   return `the ${text(detail.busCode) ?? 'bus'} trip${when}`;
 }
 
+/** " for 2 seats on bus_101" (each part only when the log has it). */
+function enquiryWords(detail: Detail): string {
+  const n = typeof detail.seatCount === 'number' && detail.seatCount > 0 ? detail.seatCount : null;
+  const bus = text(detail.busCode);
+  return `${n ? ` for ${n} ${n === 1 ? 'seat' : 'seats'}` : ''}${bus ? ` on ${bus}` : ''}`;
+}
+
 /** One log entry as a sentence without its subject: "saved the seat layout of bus_101". */
 function sentence(action: string, entity: string, thing: string, detail: Detail, self: boolean): string {
   // whose: "Suresh’s" or, for a change someone made to their own account, "their own"
@@ -367,6 +374,11 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
       const when = at && !Number.isNaN(at.getTime()) ? ` at ${formatIstTime(at)} on ${formatIstDate(at)}` : '';
       return `added a trip of ${busAndRoute(detail, 'on')}${when}`;
     }
+    // a customer's enquiry: "sent an enquiry for 2 seats on bus_101"
+    case 'send_enquiry':
+      return `sent an enquiry${enquiryWords(detail)}`;
+    case 'cancel_enquiry':
+      return `cancelled their enquiry${enquiryWords(detail)}`;
     // plain verbs, whatever the entity
     case 'create':
       return `added ${thing}`;

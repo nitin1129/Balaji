@@ -98,7 +98,6 @@ export function andMore(names: string[]): string {
   return `${names[0]} and ${names.length - 1} more`;
 }
 
-/** Every name, joined as a sentence would: "Suresh, Murugan K and Bala". */
 /** What switching a bus off leaves behind: "4 trips still to come use this bus. ..." (null for none). */
 export function busTripsAheadNote(n: number): string | null {
   if (n <= 0) return null;
@@ -111,6 +110,7 @@ export function crewTripsAheadNote(n: number, first: string): string | null {
   return `${n} ${n === 1 ? 'trip' : 'trips'} still to come ${n === 1 ? 'has' : 'have'} ${first}. Change the crew on those trips.`;
 }
 
+/** Every name, joined as a sentence would: "Suresh, Murugan K and Bala". */
 export function nameList(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;

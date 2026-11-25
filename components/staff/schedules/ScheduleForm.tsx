@@ -337,18 +337,22 @@ export default function ScheduleForm({
 
         {editing ? null : (
           <FormSection id="sc-h-bus" title="Bus and route" description="Which bus runs, and where it goes.">
-            <Field id="sc-bus" label="Bus" span={6} error={errors.busId}
-            hint={
-              buses.length === 0 ? (
-                <>
-                  No bus is in service yet.{' '}
-                  <a className="st-link" href="/admin/buses">
-                    Go to Buses
-                  </a>
-                </>
-              ) : undefined
-            }
-          >
+            <Field
+              id="sc-bus"
+              label="Bus"
+              span={6}
+              error={errors.busId}
+              hint={
+                buses.length === 0 ? (
+                  <>
+                    No bus is in service yet.{' '}
+                    <a className="st-link" href="/admin/buses">
+                      Go to Buses
+                    </a>
+                  </>
+                ) : undefined
+              }
+            >
               {(c) => (
                 <select {...c} className="st-select" value={v.busId} onChange={(e) => pickBus(e.target.value)}>
                   <option value="">Choose a bus</option>

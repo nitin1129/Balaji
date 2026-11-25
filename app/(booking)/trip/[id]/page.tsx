@@ -186,7 +186,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   let who: EnquiryWho = null;
   if (me?.role === 'customer') {
     const profile = await getCustomerProfile(me.id);
-    who = { kind: 'customer', name: profile?.name ?? me.name, phone: profile?.phone ? formatPhone(profile.phone) : '', email: profile?.email ?? '' };
+    who = { kind: 'customer', id: me.id, name: profile?.name ?? me.name, phone: profile?.phone ? formatPhone(profile.phone) : '', email: profile?.email ?? '' };
   } else if (me) {
     who = { kind: 'staff' };
   }

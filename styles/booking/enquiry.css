@@ -208,7 +208,7 @@
 .bk-gseg__opt span {
   display: grid;
   place-items: center;
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 14px;
   border-radius: 7px;
   color: var(--bk-ink-2);
@@ -494,6 +494,8 @@
 }
 
 .bk-tk__total {
+  display: grid;
+  justify-items: end;
   font-size: 1.2rem;
   font-weight: 800;
 }
@@ -1020,3 +1022,41 @@
   font-weight: 650;
 }
 .bk-enq-gate:focus { outline: 2px solid var(--bk-red); outline-offset: 2px; }
+
+.bk-cx__done--now {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bk-board);
+  color: var(--bk-ink);
+  font-weight: 600;
+}
+
+.bk-cx__done--now:focus {
+  outline: none;
+}
+
+.bk-cx__done--now:focus-visible {
+  outline: 2px solid var(--bk-red);
+  outline-offset: 2px;
+}
+
+.bk-tk__more {
+  display: block;
+  max-width: 16ch;
+  color: var(--bk-ink-2);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: end;
+}
+
+/* small phones: gender takes its own row, each part a full 40 px target */
+@media (max-width: 400px) {
+  .bk-fld--gender {
+    grid-column: 1 / -1;
+  }
+
+  .bk-gseg__opt span {
+    padding: 0 4px;
+  }
+}
