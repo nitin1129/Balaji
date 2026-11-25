@@ -10,6 +10,8 @@ const WORDS: Record<string, string> = {
   expired: 'Hold ran out',
   cancelled: 'Cancelled',
   seat_added: 'Seat added',
+  request_approved: 'Seat request approved',
+  request_declined: 'Seat request declined',
 };
 
 export type TimelineEvent = { kind: string; text: string | null; at: Date | string; by: string | null };

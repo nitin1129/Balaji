@@ -1,0 +1,481 @@
+/* Seat requests: the board (one card per request), the route line, the inline decline, and the
+   approve sheet (from the bottom on phones, centred on wide screens). Conductors answer these on a
+   moving bus: every answer is a 44 px target, words carry every state, motion only on the sheet. */
+
+.rq-page {
+  display: grid;
+  gap: var(--st-5);
+}
+
+.rq-list {
+  display: grid;
+  gap: var(--st-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 760px;
+}
+
+/* ---------- a card ---------- */
+
+.rq-card {
+  display: grid;
+  gap: var(--st-4);
+  padding: var(--st-4);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+}
+
+.rq-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-2) var(--st-3);
+}
+
+.rq-card__title {
+  display: flex;
+  align-items: center;
+  gap: var(--st-3);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* the seat is what the conductor looks for on his bus: the one heavy thing on the card */
+.rq-card__seat {
+  display: inline-grid;
+  place-items: center;
+  min-width: 48px;
+  height: 40px;
+  padding: 0 var(--st-2);
+  border: 1px solid var(--st-cream-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-cream);
+  font-size: var(--st-text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.rq-card__who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rq-card__timing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-1);
+  margin: 0;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.rq-card__timing .st-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.rq-card__timing[data-tone='warn'] {
+  color: var(--st-warning);
+  font-weight: 600;
+}
+
+.rq-card__timing[data-tone='late'] {
+  color: var(--st-info);
+}
+
+.rq-card__trip {
+  margin: calc(var(--st-2) * -1) 0 0;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+/* ---------- the route line: the free run solid, the rest dashed ---------- */
+
+.rq-route {
+  display: grid;
+  gap: var(--st-2);
+}
+
+.rq-route__bar {
+  display: flex;
+  gap: 3px;
+  height: 8px;
+}
+
+.rq-route__seg {
+  flex-basis: 0;
+  min-width: 18px;
+  border-radius: 4px;
+}
+
+.rq-route__seg[data-kind='free'] {
+  background: var(--st-success);
+}
+
+.rq-route__seg[data-kind='rest'] {
+  background: repeating-linear-gradient(90deg, var(--st-line-strong) 0 8px, transparent 8px 12px);
+  box-shadow: inset 0 0 0 1px var(--st-line);
+}
+
+.rq-route__cities {
+  display: flex;
+  gap: 3px;
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+}
+
+.rq-route__city {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--st-2);
+  flex-basis: 0;
+  min-width: 18px;
+}
+
+.rq-route__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rq-route__name--end {
+  flex-shrink: 0;
+  text-align: end;
+}
+
+.rq-route__words {
+  margin: 0;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+.rq-route__free {
+  color: var(--st-success);
+  font-weight: 600;
+}
+
+/* ---------- facts and answers ---------- */
+
+.rq-card__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2) var(--st-6);
+  margin: 0;
+  font-size: var(--st-text-sm);
+}
+
+.rq-card__facts dt {
+  color: var(--st-ink-3);
+}
+
+.rq-card__facts dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rq-card__facts dd[data-tone='warn'] {
+  color: var(--st-warning);
+}
+
+.rq-card__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--st-2);
+}
+
+.rq-card__actions .st-btn {
+  min-height: 44px;
+}
+
+.rq-decline {
+  display: grid;
+  gap: var(--st-2);
+}
+
+.rq-decline__text {
+  min-height: 64px;
+  resize: vertical;
+}
+
+.rq-card__gone {
+  display: flex;
+  align-items: center;
+  gap: var(--st-2);
+  margin: 0;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+@media (min-width: 640px) {
+  .rq-card__actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .rq-card__actions .st-btn {
+    min-width: 8.5rem;
+  }
+}
+
+/* ---------- on the desk ---------- */
+
+.rq-desk {
+  display: grid;
+  gap: var(--st-3);
+}
+
+.rq-desk__title {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 600;
+}
+
+.rq-desk .rq-list {
+  max-width: none;
+}
+
+/* ---------- the approve sheet ---------- */
+
+.rq-sheet {
+  width: min(640px, calc(100% - 32px));
+  max-width: none;
+  max-height: min(88dvh, 820px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  box-shadow: var(--st-shadow-pop);
+  overflow: hidden;
+}
+
+.rq-sheet::backdrop {
+  background: oklch(0.2 0.02 40 / 0.45);
+}
+
+.rq-sheet__inner {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.rq-sheet__head,
+.rq-pieces,
+.rq-sheet__foot {
+  flex-shrink: 0;
+}
+
+.rq-sheet[open] .rq-sheet__inner {
+  height: 100%;
+}
+
+.rq-sheet__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--st-3);
+  padding: var(--st-5) var(--st-5) var(--st-3);
+}
+
+.rq-sheet__title {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+}
+
+.rq-sheet__text {
+  margin: var(--st-1) 0 0;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+.rq-sheet__close {
+  flex-shrink: 0;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.rq-pieces {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--st-2);
+  padding: 0 var(--st-5) var(--st-3);
+}
+
+.rq-piece {
+  display: grid;
+  gap: 2px;
+  min-height: 48px;
+  padding: var(--st-2) var(--st-3);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition-property: border-color, background-color;
+  transition-duration: var(--st-fast);
+  transition-timing-function: var(--st-ease);
+}
+
+.rq-piece[aria-pressed='true'] {
+  border-color: var(--st-red);
+  background: var(--st-red-soft);
+}
+
+.rq-piece:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.rq-piece__part {
+  font-size: var(--st-text-sm);
+  color: var(--st-ink-2);
+}
+
+.rq-piece__seat {
+  font-weight: 700;
+}
+
+.rq-sheet__body {
+  flex: 1 1 auto;
+  display: grid;
+  align-content: start;
+  gap: var(--st-3);
+  min-height: 0;
+  padding: var(--st-2) var(--st-5) var(--st-4);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--st-line);
+}
+
+.rq-sheet__none {
+  margin: 0;
+  color: var(--st-ink-2);
+}
+
+.rq-sheet__loading {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-4) 0;
+}
+
+.rq-skel {
+  display: block;
+  height: 160px;
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-3);
+}
+
+.rq-skel--short {
+  height: 40px;
+  width: 60%;
+}
+
+.rq-sheet__foot {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-3) var(--st-5) max(var(--st-4), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+}
+
+.rq-sheet__summary {
+  margin: 0;
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+}
+
+.rq-sheet__actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--st-2);
+}
+
+.rq-sheet__actions .st-btn {
+  min-height: 44px;
+}
+
+@media (min-width: 640px) {
+  .rq-sheet__actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
+/* phones: the sheet rises from the bottom edge */
+@media (max-width: 639.98px) {
+  .rq-sheet {
+    width: 100%;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .rq-sheet__head,
+  .rq-pieces,
+  .rq-sheet__body {
+    padding-inline: var(--st-4);
+  }
+
+  .rq-sheet__foot {
+    padding-inline: var(--st-4);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rq-sheet[open] {
+    animation: rq-rise var(--st-mid) var(--st-ease);
+  }
+
+  .rq-sheet[open]::backdrop {
+    animation: rq-fade var(--st-mid) var(--st-ease);
+  }
+}
+
+@keyframes rq-rise {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+
+@keyframes rq-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- the desk: the conductor's second seat for the rest of the way ---------- */
+
+.dk-second {
+  display: grid;
+  gap: var(--st-2);
+  margin-top: var(--st-2);
+}
+
+.dk-second__field {
+  display: grid;
+  gap: var(--st-1);
+}
+
+.dk-second__field .st-select {
+  min-height: 40px;
+}
+
+.dk-held__asks li[data-answer='yes'] {
+  color: var(--st-success);
+  font-weight: 600;
+}

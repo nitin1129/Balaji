@@ -3,8 +3,11 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { AlertIcon, PhoneIcon } from '@/components/icons';
+import { remainderOf } from '@/lib/domain/booking';
+import { seatState } from '@/lib/domain/segments';
 import { formatIstDate, formatIstTime, formatPhone } from '@/lib/format';
 import type { DeskSeat, TripDesk as Desk } from '@/lib/server/desk';
+import type { RequestCard } from '@/lib/server/requests';
 import Badge from '../Badge';
 import PageHeader from '../PageHeader';
 import { toast } from '../Toast';
@@ -13,6 +16,7 @@ import BookPanel, { type DeskPrefill } from './BookPanel';
 import DeskCounts from './DeskCounts';
 import DeskSeatMap, { stopName, type Inspect } from './DeskSeatMap';
 import type { PassengerDraft, PickedRow } from './PassengerRows';
+import RequestsBoard from '../requests/RequestsBoard';
 
 export type { DeskPrefill };
 
@@ -30,7 +34,13 @@ const blank = (p?: { name: string; age: number | string; gender: string }): Pass
   gender: p && GENDER_OK.has(p.gender) ? (p.gender as PassengerDraft['gender']) : '',
 });
 
-function rowFor(seat: DeskSeat, passenger: PassengerDraft, name: (seq: number) => string, send = false): PickedRow {
+/** Is this seat free for this run of stops, by its legs (the desk's occupants are the live ones). */
+function freeOver(seat: DeskSeat, fromSeq: number, toSeq: number): boolean {
+  const legs = seat.occupants.map((o) => ({ fromSeq: o.fromSeq, toSeq: o.toSeq, kind: o.kind, expiresAt: o.expiresAt ? new Date(o.expiresAt) : null }));
+  return seatState(legs, { from: fromSeq, to: toSeq }, new Date()).state === 'free';
+}
+
+function rowFor(seat: DeskSeat, passenger: PassengerDraft, name: (seq: number) => string, send = false, second: PickedRow['second'] = []): PickedRow {
   return {
     label: seat.label,
     classWords: CLASS_WORDS[seat.seatClass],
@@ -40,6 +50,7 @@ function rowFor(seat: DeskSeat, passenger: PassengerDraft, name: (seq: number) =
         ? { fromCity: name(seat.freeFromSeq), toCity: name(seat.freeToSeq), fromSeq: seat.freeFromSeq, toSeq: seat.freeToSeq }
         : null,
     sendToConductor: send,
+    second,
     passenger,
   };
 }
@@ -49,6 +60,7 @@ export default function TripDesk({
   area,
   agents,
   prefill,
+  requests = [],
 }: {
   desk: Desk;
   area: 'admin' | 'team' | 'conductor';
@@ -59,6 +71,8 @@ export default function TripDesk({
    * after the sweep and the role-scoped read; nothing should render TripDesk directly.
    */
   prefill?: DeskPrefill;
+  /** Seat requests on this trip waiting for this person (the conductor's at once, the team's once escalated). */
+  requests?: RequestCard[];
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? '';
@@ -68,13 +82,38 @@ export default function TripDesk({
   const { trip, bus, stops, seats, viewer } = desk;
   const bySeat = useMemo(() => new Map(seats.map((s) => [s.label, s])), [seats]);
   const name = useCallback((seq: number) => stopName(stops, seq), [stops]);
+  const [sheetShown, setSheetShown] = useState(false);
+
+  // the seats the trip's conductor may give for a piece of the rest of the way: free for all of it,
+  // and not a seat already picked for this booking
+  const canGive = useCallback(
+    (s: DeskSeat, fromSeq: number, toSeq: number, picked: string[]) => viewer.windowOpen && (!s.quota || viewer.canSellQuota) && !picked.includes(s.label) && freeOver(s, fromSeq, toSeq),
+    [viewer.windowOpen, viewer.canSellQuota],
+  );
+
+  /** The conductor's own partly free pick: one piece per stretch of the rest of the way, a seat free for all of it suggested. */
+  const secondFor = useCallback(
+    (seat: DeskSeat, picked: string[], prev: PickedRow['second'] = []): PickedRow['second'] => {
+      if (!viewer.canSellQuota || seat.state !== 'partly' || seat.freeFromSeq === undefined || seat.freeToSeq === undefined) return [];
+      const pieces = remainderOf({ from: trip.fromSeq, to: trip.toSeq }, { from: seat.freeFromSeq, to: seat.freeToSeq });
+      const others = [...picked.filter((l) => l !== seat.label), seat.label];
+      const all = seats.filter((s) => pieces.every((p) => canGive(s, p.from, p.to, others)));
+      const suggest = (all.find((s) => s.seatClass === seat.seatClass && !s.quota) ?? all.find((s) => !s.quota) ?? all[0])?.label ?? '';
+      return pieces.map((p) => {
+        const kept = prev.find((x) => x.fromSeq === p.from && x.toSeq === p.to)?.label ?? '';
+        const keep = kept && seats.some((s) => s.label === kept && canGive(s, p.from, p.to, others));
+        return { fromSeq: p.from, toSeq: p.to, fromCity: name(p.from), toCity: name(p.to), label: keep ? kept : suggest };
+      });
+    },
+    [viewer.canSellQuota, trip.fromSeq, trip.toSeq, seats, canGive, name],
+  );
 
   const [rows, setRows] = useState<PickedRow[]>(() =>
     (prefill?.seats ?? [])
       .map((l) => bySeat.get(l.toUpperCase()))
       .filter((s): s is DeskSeat => Boolean(s?.sellable))
       .slice(0, desk.staffMaxSeats)
-      .map((s, i) => rowFor(s, blank(prefill?.passengers?.[i]), name)),
+      .map((s, i) => rowFor(s, blank(prefill?.passengers?.[i]), name, false, secondFor(s, prefill?.seats ?? []))),
   );
 
   // the rows as they are now, for the effect below (which must not run again on every keystroke)
@@ -94,16 +133,19 @@ export default function TripDesk({
         gone.push(r.label);
         return [];
       }
-      const fresh = rowFor(s, r.passenger, name, r.sendToConductor);
+      const fresh = rowFor(s, r.passenger, name, r.sendToConductor, secondFor(s, current.map((c) => c.label), r.second));
       // a seat that is no longer partly free, or whose free run moved, asks again
       if (!fresh.partly || !sameRun(fresh.partly, r.partly)) fresh.sendToConductor = false;
       return [fresh];
     });
-    const changed = gone.length > 0 || next.some((n, i) => n.farePaise !== current[i]?.farePaise || !sameRun(n.partly, current[i]?.partly ?? null) || n.sendToConductor !== current[i]?.sendToConductor);
+    const sameSecond = (a: PickedRow['second'], b: PickedRow['second'] | undefined) => JSON.stringify(a) === JSON.stringify(b ?? []);
+    const changed =
+      gone.length > 0 ||
+      next.some((n, i) => n.farePaise !== current[i]?.farePaise || !sameRun(n.partly, current[i]?.partly ?? null) || n.sendToConductor !== current[i]?.sendToConductor || !sameSecond(n.second, current[i]?.second));
     if (!changed) return;
     setRows(next);
     if (gone.length) toast(`${gone.join(', ')} can no longer be sold for this part, so ${gone.length === 1 ? 'it was' : 'they were'} taken off.`, 'info');
-  }, [bySeat, name]);
+  }, [bySeat, name, secondFor]);
 
   const base = area === 'admin' ? '/admin' : area === 'team' ? '/team' : '/conductor';
   const bookingHref = useCallback((id: number) => `${base}/bookings/${id}`, [base]);
@@ -137,7 +179,7 @@ export default function TripDesk({
       toast(`One booking can have at most ${desk.staffMaxSeats} ${desk.staffMaxSeats === 1 ? 'seat' : 'seats'}.`, 'info');
       return;
     }
-    setRows([...rows, rowFor(seat, blank(prefill?.passengers?.[rows.length]), name)]);
+    setRows([...rows, rowFor(seat, blank(prefill?.passengers?.[rows.length]), name, false, secondFor(seat, rows.map((r) => r.label)))]);
   }
 
   const refresh = useCallback(() => startMove(() => router.refresh()), [router]);
@@ -151,7 +193,7 @@ export default function TripDesk({
     trip.status === 'cancelled' ? <Badge tone="danger">Cancelled</Badge> : trip.status === 'departed' ? <Badge tone="info">On the road</Badge> : null;
 
   return (
-    <div className="sf-page dk-page" data-has={rows.length > 0 || phase !== 'form' || undefined}>
+    <div className="sf-page dk-page" data-has={rows.length > 0 || phase !== 'form' || sheetShown || undefined}>
       <PageHeader
         title={`${bus.code}, ${formatIstTime(trip.departAt)}`}
         description={
@@ -246,6 +288,15 @@ export default function TripDesk({
 
           <DeskCounts counts={desk.counts} takingsPaise={desk.takingsPaise} />
 
+          {requests.length ? (
+            <section className="rq-desk" aria-labelledby="dk-requests-title">
+              <h2 className="rq-desk__title" id="dk-requests-title">
+                Seat requests for you
+              </h2>
+              <RequestsBoard cards={requests} view={viewer.canSellQuota ? 'conductor' : 'team'} base={base} showTrip={false} />
+            </section>
+          ) : null}
+
           {!viewer.windowOpen && viewer.why ? (
             <p className="dk-closed" role="status">
               <AlertIcon />
@@ -286,6 +337,12 @@ export default function TripDesk({
           onBooked={booked}
           onRefresh={refresh}
           onPhase={setPhase}
+          onSheet={setSheetShown}
+          secondOptions={(fromSeq, toSeq, own) =>
+            seats
+              .filter((s) => canGive(s, fromSeq, toSeq, rows.map((r) => r.label).filter((l) => l !== own).concat(own)))
+              .map((s) => ({ label: s.label, classWords: CLASS_WORDS[s.seatClass] }))
+          }
         />
       </div>
     </div>

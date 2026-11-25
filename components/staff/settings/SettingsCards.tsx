@@ -187,7 +187,7 @@ export default function SettingsCards({ settings, today }: { settings: Settings;
               error={errors.saleCutoffMinutes}
               busy={busy}
               onChange={(v) => set('saleCutoffMinutes', v)}
-              hint="0 to 180 minutes. 0 sells until the bus leaves. Payment for seats already held is still taken."
+              hint="0 to 180 minutes. 0 sells until the bus leaves. Payment for a hold that is still running is still taken."
             />
             <fieldset className="set-group">
               <legend className="set-group__legend">Seat requests the conductor has not answered</legend>

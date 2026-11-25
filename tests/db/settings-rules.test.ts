@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { seatRequests } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { getTripDesk } from '@/lib/server/desk';
-import { BookingError, addSeatToHold, holdSeats } from '@/lib/server/holds';
+import { BookingError, addSeatToHold, confirmBooking, holdSeats } from '@/lib/server/holds';
 import { saveSettings } from '@/lib/server/settings';
 import { bookingPassengers } from '@/lib/db/schema';
 import { NIGHT_BUS, NOW, hold, later, one, world } from './booking-world';
@@ -60,6 +60,21 @@ describe('saleCutoffMinutes', () => {
     // the conductor sells on, and the team still can before the cutoff
     expect((await holdSeats(hold(w.tripId, [one('S1')]), w.ravi, inside, db)).status).toBe('held');
     expect((await holdSeats(hold(w.tripId, [one('S2')]), w.team, later(-31, NIGHT_BUS), db)).status).toBe('held');
+  });
+
+  it('takes payment for a live hold inside the cutoff, but not for a hold that ran out (that is a new sale)', async () => {
+    const w = await world(db);
+    await saveSettings({ saleCutoffMinutes: 30 }, w.admin.id, db);
+    // held 45 minutes before boarding, 20 minutes' hold: live until 25 minutes before
+    const live = await holdSeats(hold(w.tripId, [one('S1')]), w.team, later(-45, NIGHT_BUS), db);
+    expect((await confirmBooking(live.bookingId, {}, w.team, later(-28, NIGHT_BUS), db)).code).toBe(live.code);
+
+    const ran = await holdSeats(hold(w.tripId, [one('S2')]), w.team, later(-60, NIGHT_BUS), db);
+    // ran out 40 minutes before boarding; payment 20 minutes before is refused
+    const late = await refused(confirmBooking(ran.bookingId, {}, w.team, later(-20, NIGHT_BUS), db));
+    expect(late.fields.form).toContain('Sales close 30 minutes before boarding');
+    // before the cutoff it is still taken
+    expect((await confirmBooking(ran.bookingId, {}, w.team, later(-35, NIGHT_BUS), db)).code).toBe(ran.code);
   });
 
   it('shows the cutoff on the desk as the reason sales are closed', async () => {

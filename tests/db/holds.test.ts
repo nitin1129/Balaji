@@ -795,6 +795,51 @@ describe('addSeatToHold', () => {
   });
 });
 
+describe('addSeatToHold: fares and the extra-seat limit', () => {
+  it('moves the fare to a dearer seat added for the passenger, the old seat becoming the ₹0 extra', async () => {
+    const w = await world();
+    await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
+    const res = await holdSeats(hold(w.tripId, [ask('S2', 1, 3)]), w.team, NOW, db);
+    const [p] = await db.select().from(bookingPassengers).where(eq(bookingPassengers.bookingId, res.bookingId));
+    await addSeatToHold(res.bookingId, p.id, { label: 'L1', fromSeq: 0, toSeq: 1 }, w.team, later(1), db);
+    const items = await db.select().from(bookingItems).where(eq(bookingItems.bookingId, res.bookingId)).orderBy(asc(bookingItems.id));
+    expect(items.map((i) => [i.seatLabel, i.farePaise, i.isExtra])).toEqual([
+      ['S2', 0, true],
+      ['L1', 80_000, false],
+    ]);
+    const [b] = await db.select().from(bookings).where(eq(bookings.id, res.bookingId));
+    expect(b.totalPaise).toBe(80_000);
+  });
+
+  it('gives one passenger at most two extra seats (a 5-stop route)', async () => {
+    const w = await world();
+    const [r] = await db.insert(routes).values({ name: 'Chennai to Tirunelveli' });
+    const routeId = Number(r.insertId);
+    await db.insert(stops).values([
+      { routeId, seq: 0, city: 'Chennai', point: 'Koyambedu', minutesFromStart: 0 },
+      { routeId, seq: 1, city: 'Villupuram', point: 'New bus stand', minutesFromStart: 150 },
+      { routeId, seq: 2, city: 'Trichy', point: 'Central bus stand', minutesFromStart: 330 },
+      { routeId, seq: 3, city: 'Madurai', point: 'Mattuthavani', minutesFromStart: 480 },
+      { routeId, seq: 4, city: 'Tirunelveli', point: 'New bus stand', minutesFromStart: 640 },
+    ]);
+    await db.insert(fares).values([
+      { routeId, fromSeq: 0, toSeq: 4, seatClass: 'seater', amountPaise: 60_000 },
+      { routeId, fromSeq: 0, toSeq: 4, seatClass: 'sleeper_lower', amountPaise: 90_000 },
+    ]);
+    const [t] = await db.insert(trips).values({ busId: w.busId, routeId, departAt: new Date(NIGHT_BUS.getTime() + 2 * 24 * 60 * MIN), status: 'scheduled', conductorId: w.ravi.id });
+    const tripId = Number(t.insertId);
+    // S2 sold Chennai to Madurai: free only Madurai to Tirunelveli
+    await holdSeats(hold(tripId, [one('S2')], { paid: {} }), w.admin, NOW, db);
+    const res = await holdSeats(hold(tripId, [ask('S2', 3, 4)], { toSeq: 4 }), w.team, NOW, db);
+    const [p] = await db.select().from(bookingPassengers).where(eq(bookingPassengers.bookingId, res.bookingId));
+    await addSeatToHold(res.bookingId, p.id, { label: 'S5', fromSeq: 0, toSeq: 1 }, w.team, later(1), db);
+    await addSeatToHold(res.bookingId, p.id, { label: 'S6', fromSeq: 1, toSeq: 2 }, w.team, later(1), db);
+    const third = await refused(addSeatToHold(res.bookingId, p.id, { label: 'S7', fromSeq: 2, toSeq: 3 }, w.team, later(1), db));
+    expect(third.message).toContain('already has 2 extra seats');
+    expect(await db.select().from(bookingItems).where(eq(bookingItems.bookingId, res.bookingId))).toHaveLength(3);
+  });
+});
+
 describe('sweepExpired', () => {
   it('turns a run-out hold expired, removes its legs and steps, and lapses its requests', async () => {
     const w = await world();
@@ -819,6 +864,21 @@ describe('sweepExpired', () => {
     expect(await legsOf(live.bookingId)).toHaveLength(1);
     expect(await count(seatLegSteps)).toBe(1 + 3);
     expect(await sweepExpired(later(22), db)).toEqual({ holds: 0, requests: 0, enquiries: 0 });
+  });
+});
+
+describe('sweepExpired for one trip', () => {
+  it('sweeps only the trip asked for', async () => {
+    const w = await world();
+    const [t] = await db.insert(trips).values({ busId: w.busId, routeId: w.routeId, departAt: new Date(NIGHT_BUS.getTime() + 24 * 60 * MIN), status: 'scheduled', conductorId: w.ravi.id });
+    const other = Number(t.insertId);
+    const mine = await holdSeats(hold(w.tripId, [one('S1')]), w.team, NOW, db);
+    const theirs = await holdSeats(hold(other, [one('S1')]), w.team, NOW, db);
+    expect(await sweepExpired(later(21), db, 100, { tripId: w.tripId })).toEqual({ holds: 1, requests: 0, enquiries: 0 });
+    const status = async (id: number) => (await db.select({ s: bookings.status }).from(bookings).where(eq(bookings.id, id)))[0].s;
+    expect(await status(mine.bookingId)).toBe('expired');
+    expect(await status(theirs.bookingId)).toBe('held');
+    expect(await sweepExpired(later(21), db)).toEqual({ holds: 1, requests: 0, enquiries: 0 });
   });
 });
 

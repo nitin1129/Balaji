@@ -86,10 +86,13 @@ describe('bookings, settings and the team and conductor areas', () => {
     expect(backLink('conductor', '/conductor/bookings/9')).toEqual({ href: '/conductor', label: 'My trips' });
   });
 
-  it('has the new keys, with Seat requests still to come in every area', () => {
+  it('has Seat requests live in every staff area', () => {
     for (const section of ['admin', 'team', 'conductor'] as const) {
       const items = NAV[section].flatMap((g) => g.items);
-      expect(items.find((i) => i.key === 'requests')).toMatchObject({ label: 'Seat requests' });
+      const item = items.find((i) => i.key === 'requests');
+      expect(item).toMatchObject({ label: 'Seat requests', href: `/${section}/requests` });
+      expect(item?.tag).toBeUndefined();
+      expect(currentNav(section, `/${section}/requests`)?.item.key).toBe('requests');
     }
   });
 });

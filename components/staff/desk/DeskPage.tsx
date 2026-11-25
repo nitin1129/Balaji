@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { SessionUser } from '@/lib/roles';
 import { activeAgents, getTripDesk } from '@/lib/server/desk';
+import { requestsWaiting } from '@/lib/server/requests';
 import { sweepFirst } from '@/lib/server/sweep';
 import TripDesk, { type DeskPrefill } from './TripDesk';
 
@@ -26,8 +27,10 @@ export default async function DeskPage({
 }) {
   const id = /^\d{1,15}$/.test(tripId) ? Number(tripId) : 0;
   if (!id) notFound();
-  await sweepFirst();
-  const [desk, agents] = await Promise.all([getTripDesk(id, seqOf(one(searchParams.from), 0), seqOf(one(searchParams.to), 999), me), activeAgents()]);
+  await sweepFirst(new Date(), id);
+  const [desk, agents, waiting] = await Promise.all([getTripDesk(id, seqOf(one(searchParams.from), 0), seqOf(one(searchParams.to), 999), me), activeAgents(), requestsWaiting(me)]);
   if (!desk) notFound();
-  return <TripDesk desk={desk} area={area} agents={agents.map((a) => ({ id: a.id, name: a.name }))} prefill={prefill} />;
+  // this trip's requests that are this person's to decide
+  const requests = waiting.filter((r) => r.tripId === id);
+  return <TripDesk desk={desk} area={area} agents={agents.map((a) => ({ id: a.id, name: a.name }))} prefill={prefill} requests={requests} />;
 }

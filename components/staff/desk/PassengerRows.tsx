@@ -6,7 +6,9 @@ import { Field } from '../Field';
 
 /* One row per picked seat: the seat and its fare, then who sits in it (name, age, gender). A seat
    that is free for only part of the way says so, and staff choose to send it to the conductor (or
-   drop it); nothing is sent until they do. A refusal that names a seat shows on that seat's row. */
+   drop it); nothing is sent until they do. The trip's own conductor decides at once instead: the row
+   asks him for a second seat for the rest of the way (one seat may cover a rest in two pieces). A
+   refusal that names a seat shows on that seat's row. */
 
 export type PassengerDraft = { name: string; age: string; gender: Gender | '' };
 
@@ -18,6 +20,11 @@ export type PickedRow = {
   partly: { fromCity: string; toCity: string; fromSeq: number; toSeq: number } | null;
   /** Staff chose "Send to the conductor" for this partly free seat. */
   sendToConductor: boolean;
+  /**
+   * The trip's own conductor on a partly free seat: the seat he gives for each piece of the rest of
+   * the way ('' while none is chosen). Empty for everyone else.
+   */
+  second: { fromSeq: number; toSeq: number; fromCity: string; toCity: string; label: string }[];
   passenger: PassengerDraft;
 };
 
@@ -29,6 +36,8 @@ export default function PassengerRows({
   onChange,
   onSend,
   onRemove,
+  secondOptions,
+  onSecond,
 }: {
   rows: PickedRow[];
   /** `passenger.<i>.name|age|gender`, and `seat.<label>` for a seat's own refusal. */
@@ -39,6 +48,9 @@ export default function PassengerRows({
   onChange: (index: number, passenger: PassengerDraft) => void;
   onSend: (label: string, send: boolean) => void;
   onRemove: (label: string) => void;
+  /** The seats the conductor may give for a piece of the rest of the way (free for all of it). */
+  secondOptions?: (fromSeq: number, toSeq: number, own: string) => { label: string; classWords: string }[];
+  onSecond?: (label: string, piece: number, seat: string) => void;
 }) {
   return (
     <ol className="dk-rows">
@@ -62,8 +74,38 @@ export default function PassengerRows({
               <div className="dk-row__partly">
                 <p>
                   Free from {r.partly.fromCity} to {r.partly.toCity} only.
-                  {canAskConductor ? ' The conductor decides on the rest of the way.' : ' Add a second seat for the rest of the way.'}
+                  {canAskConductor ? ' The conductor decides on the rest of the way.' : ' Give a second seat for the rest of the way, at no extra fare.'}
                 </p>
+                {!canAskConductor && r.second.length ? (
+                  <div className="dk-second">
+                    {r.second.map((piece, k) => {
+                      const options = secondOptions?.(piece.fromSeq, piece.toSeq, r.label) ?? [];
+                      const id = `dk-second-${r.label}-${k}`;
+                      return (
+                        <label key={piece.fromSeq} className="dk-second__field" htmlFor={id}>
+                          <span className="st-field__label">
+                            Seat for {piece.fromCity} to {piece.toCity}
+                          </span>
+                          <select
+                            id={id}
+                            className="st-select"
+                            value={piece.label}
+                            disabled={disabled}
+                            aria-describedby={withSeat()}
+                            onChange={(e) => onSecond?.(r.label, k, e.target.value)}
+                          >
+                            <option value="">{options.length ? 'Pick a seat' : 'No seat is free for this part'}</option>
+                            {options.map((o) => (
+                              <option key={o.label} value={o.label}>
+                                {o.label}, {o.classWords}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 {canAskConductor ? (
                   <label className="dk-check">
                     <input

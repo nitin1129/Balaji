@@ -6,6 +6,7 @@ import { cleanUtr } from '@/lib/domain/booking';
 import { AGE_WRONG, GENDER_MISSING, NAME_MISSING } from '@/lib/domain/enquiry';
 import { formatRupees } from '@/lib/format';
 import { confirmBookingAction, holdSeatsAction, releaseHoldAction, type BookingErrors } from '@/lib/server/booking-actions';
+import { heldRequestsAction } from '@/lib/server/request-actions';
 import Button from '../Button';
 import { Field, Switch } from '../Field';
 import { toast } from '../Toast';
@@ -35,7 +36,21 @@ export type DeskPrefill = {
   seats?: string[];
 };
 
-type Held = { bookingId: number; code: string; holdExpiresAt: string; totalPaise: number; seats: string[]; requests: { label: string; freeFromCity: string; freeToCity: string }[] };
+type Held = {
+  bookingId: number;
+  code: string;
+  holdExpiresAt: string;
+  totalPaise: number;
+  seats: string[];
+  /** Seats still with the conductor. */
+  requests: { label: string; freeFromCity: string; freeToCity: string }[];
+  /** Seats the conductor (or the team, once it went to them) has answered: approved ones are ready for payment. */
+  answered: { label: string; approved: boolean }[];
+};
+/** How often the panel asks whether the conductor has answered. */
+const ANSWER_POLL_MS = 10_000;
+/** One seat as the desk sends it to holdSeats. */
+type HoldSeat = { label: string; passenger: number; fromSeq?: number; toSeq?: number; partly?: { fromSeq: number; toSeq: number } };
 type Done = { bookingId: number; code: string; ticketToken: string; seats: string[]; totalPaise: number };
 
 async function call<T>(run: () => Promise<T>): Promise<T | { ok: false; errors: BookingErrors }> {
@@ -63,6 +78,8 @@ export default function BookPanel({
   onBooked,
   onRefresh,
   onPhase,
+  onSheet,
+  secondOptions,
 }: {
   tripId: number;
   fromSeq: number;
@@ -85,6 +102,10 @@ export default function BookPanel({
   onRefresh: () => void;
   /** Picking more seats only makes sense on a new booking: the desk locks the map otherwise. */
   onPhase?: (phase: 'form' | 'held' | 'done') => void;
+  /** The panel shows (seats picked, a booking under way, or an error to read): the page makes room for it. */
+  onSheet?: (shown: boolean) => void;
+  /** The trip's own conductor: the seats he may give for a piece of the rest of the way. */
+  secondOptions?: (fromSeq: number, toSeq: number, own: string) => { label: string; classWords: string }[];
 }) {
   const uid = useId();
   const [phone, setPhone] = useState(prefill?.phone ?? '');
@@ -197,6 +218,53 @@ export default function BookPanel({
   useEffect(() => {
     onPhase?.(phase);
   }, [phase, onPhase]);
+  useEffect(() => {
+    onSheet?.(showPanel);
+  }, [showPanel, onSheet]);
+
+  // while a seat waits on the conductor: ask now and then whether he has answered, and say so
+  const waitingOn = held?.requests.map((r) => r.label).join(',') ?? '';
+  useEffect(() => {
+    if (!held || !waitingOn) return;
+    let stop = false;
+    const ask = async () => {
+      if (document.visibilityState !== 'visible') return;
+      let r: Awaited<ReturnType<typeof heldRequestsAction>>;
+      try {
+        r = await heldRequestsAction(held.bookingId);
+      } catch {
+        return;
+      }
+      if (stop || !r.ok) return;
+      const now = new Map(r.requests.map((q) => [q.label, q.status]));
+      const decided = held.requests.filter((q) => now.get(q.label) && now.get(q.label) !== 'pending');
+      if (decided.length === 0) return;
+      for (const q of decided) {
+        const st = now.get(q.label);
+        if (st === 'approved') toast(`${q.label} approved. ${held.code} is ready for payment.`);
+        else if (st === 'declined') toast(`${q.label} was declined. Open the booking to pick another seat.`, 'info');
+      }
+      setHeld((h) =>
+        h && h.bookingId === held.bookingId
+          ? {
+              ...h,
+              totalPaise: r.totalPaise,
+              requests: h.requests.filter((q) => now.get(q.label) === 'pending'),
+              answered: [...h.answered, ...decided.filter((q) => now.get(q.label) !== 'lapsed').map((q) => ({ label: q.label, approved: now.get(q.label) === 'approved' }))],
+            }
+          : h,
+      );
+      // the map shows the second seat (or the freed one) now
+      onRefresh();
+    };
+    const t = window.setInterval(ask, ANSWER_POLL_MS);
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', ask);
+    };
+  }, [held, waitingOn, onRefresh]);
   const sheetOpen = !phoneView || open;
 
   function fail(next: BookingErrors) {
@@ -226,6 +294,8 @@ export default function BookPanel({
       if (r.partly && canAskConductor && !r.sendToConductor) {
         e[`seat.${r.label}`] = `Tick “Send to the conductor” for ${r.label}, or remove it and pick another seat.`;
       }
+      const missing = r.partly && !canAskConductor ? r.second.find((p) => !p.label) : undefined;
+      if (missing) e[`seat.${r.label}`] = `Pick a seat for ${missing.fromCity} to ${missing.toCity} too, or remove ${r.label}.`;
     });
     if (!phone.trim()) e.phone = 'Type the passenger’s mobile number. The ticket goes there.';
     if (paid) {
@@ -254,7 +324,12 @@ export default function BookPanel({
         fromSeq,
         toSeq,
         passengers: rows.map((r) => ({ name: r.passenger.name, age: Number(r.passenger.age), gender: r.passenger.gender })),
-        seats: rows.map((r, i) => ({ label: r.label, passenger: i, ...(r.partly && r.sendToConductor ? { partly: { fromSeq: r.partly.fromSeq, toSeq: r.partly.toSeq } } : {}) })),
+        seats: rows.flatMap((r, i): HoldSeat[] =>
+          r.partly && !canAskConductor && r.second.length
+            ? // the trip's conductor: this seat for its free run, the second seat for the rest
+              [{ label: r.label, passenger: i, fromSeq: r.partly.fromSeq, toSeq: r.partly.toSeq }, ...r.second.map((p) => ({ label: p.label, passenger: i, fromSeq: p.fromSeq, toSeq: p.toSeq }))]
+            : [{ label: r.label, passenger: i, ...(r.partly && r.sendToConductor ? { partly: { fromSeq: r.partly.fromSeq, toSeq: r.partly.toSeq } } : {}) }],
+        ),
         phone,
         email: email.trim() || null,
         agentId,
@@ -270,7 +345,7 @@ export default function BookPanel({
       if (routed.refresh) onRefresh();
       return;
     }
-    const seatsDone = rows.map((r) => r.label);
+    const seatsDone = [...new Set(rows.flatMap((r) => [r.label, ...(r.partly && !canAskConductor ? r.second.map((p) => p.label) : [])]))];
     if (result.status === 'confirmed') {
       setDone({ bookingId: result.bookingId, code: result.code, ticketToken: result.ticketToken, seats: seatsDone, totalPaise: result.totalPaise });
       toast(`Ticket issued: ${result.code}`);
@@ -280,7 +355,7 @@ export default function BookPanel({
         const p = rows.find((r) => r.label === q.label)?.partly;
         return p ? { ...q, freeFromCity: p.fromCity, freeToCity: p.toCity } : q;
       });
-      setHeld({ bookingId: result.bookingId, code: result.code, holdExpiresAt: result.holdExpiresAt ?? new Date().toISOString(), totalPaise: result.totalPaise, seats: seatsDone, requests: asked });
+      setHeld({ bookingId: result.bookingId, code: result.code, holdExpiresAt: result.holdExpiresAt ?? new Date().toISOString(), totalPaise: result.totalPaise, seats: seatsDone, requests: asked, answered: [] });
       toast(`${seatsDone.join(', ')} on hold as ${result.code}`);
     }
     setUtr('');
@@ -382,6 +457,8 @@ export default function BookPanel({
                   onChange={(i, p: PassengerDraft) => onRowsChange(rows.map((r, k) => (k === i ? { ...r, passenger: p } : r)))}
                   onSend={(label, send) => onRowsChange(rows.map((r) => (r.label === label ? { ...r, sendToConductor: send } : r)))}
                   onRemove={(label) => onRowsChange(rows.filter((r) => r.label !== label))}
+                  secondOptions={secondOptions}
+                  onSecond={(label, k, seat) => onRowsChange(rows.map((r) => (r.label === label ? { ...r, second: r.second.map((p, j) => (j === k ? { ...p, label: seat } : p)) } : r)))}
                 />
                 <div className="dk-contact">
                   <Field id={`${uid}-phone`} label="Mobile number" hint="The ticket is sent here." error={errors.phone}>
@@ -428,6 +505,15 @@ export default function BookPanel({
                   {held.requests.map((r) => (
                     <li key={r.label}>
                       {r.label} is with the conductor (free from {r.freeFromCity} to {r.freeToCity}). Take the payment once they decide.
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {held.answered.length ? (
+                <ul className="dk-held__asks" aria-live="polite">
+                  {held.answered.map((a) => (
+                    <li key={a.label} data-answer={a.approved ? 'yes' : 'no'}>
+                      {a.approved ? `${a.label} approved, with a second seat for the rest. Take the payment.` : `${a.label} was declined. Open the booking to pick another seat for that passenger.`}
                     </li>
                   ))}
                 </ul>

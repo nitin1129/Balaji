@@ -258,7 +258,13 @@ export default function BookingDetail({ booking: b, area }: { booking: Detail; a
                   </p>
                 ) : null}
                 <div className="bd-add__actions">
-                  <Button variant="ghost" onClick={() => setAdding(false)}>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setAdding(false);
+                      setAddErrors({});
+                    }}
+                  >
                     Cancel
                   </Button>
                   <Button type="submit" loading={busy === 'add'}>

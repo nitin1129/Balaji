@@ -65,7 +65,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/admin/trips' },
         { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/admin/bookings' },
         { key: 'queue', label: 'Enquiries', icon: InboxIcon, tag: 'Soon' },
-        { key: 'requests', label: 'Seat requests', icon: SeatIcon, tag: 'Soon' },
+        { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/admin/requests' },
       ],
     },
     {
@@ -102,7 +102,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/team/trips' },
         { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/team/bookings' },
         { key: 'queue', label: 'Enquiries', icon: InboxIcon, tag: 'Soon' },
-        { key: 'requests', label: 'Seat requests', icon: SeatIcon, tag: 'Soon' },
+        { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/team/requests' },
       ],
     },
   ],
@@ -111,7 +111,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       label: 'Operations',
       items: [
         { key: 'my-trips', label: 'My trips', icon: BusIcon, href: '/conductor' },
-        { key: 'requests', label: 'Seat requests', icon: SeatIcon, tag: 'Soon' },
+        { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/conductor/requests' },
       ],
     },
   ],
