@@ -271,9 +271,12 @@ describe('updateSchedule', () => {
     await db.insert(seatLegs).values({ tripId: first.id, seatId: seat.id, fromSeq: 0, toSeq: 2, kind: 'booked' });
 
     const base = { dateTo: WEEK.dateTo, driverId: ravi, conductorId: suresh, cleanerId: null };
-    expect((await fieldsOf(updateSchedule(scheduleId, { ...base, departTime: '22:00' }, admin, db))).departTime).toBe(
-      '1 trip still to come has bookings, so the time can’t change',
-    );
+    const refusal = '1 trip still to come has bookings or seats on hold, so the time can’t change';
+    expect((await fieldsOf(updateSchedule(scheduleId, { ...base, departTime: '22:00' }, admin, db))).departTime).toBe(refusal);
+    // a request waiting for the conductor (a live leg) pins the time too
+    await db.delete(seatLegs);
+    await db.insert(seatLegs).values({ tripId: first.id, seatId: seat.id, fromSeq: 0, toSeq: 2, kind: 'request', expiresAt: new Date('2099-12-31T00:00:00Z') });
+    expect((await fieldsOf(updateSchedule(scheduleId, { ...base, departTime: '22:00' }, admin, db))).departTime).toBe(refusal);
     expect((await fieldsOf(updateSchedule(scheduleId, { ...base, departTime: '21:30', dateTo: '2099-03-05' }, admin, db))).dateTo).toBe(
       'The last day can only move later. Cancel single trips on the Trips page.',
     );

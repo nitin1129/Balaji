@@ -16,6 +16,7 @@ import {
   seatRequests,
   seats,
   stops,
+  surcharges,
   trips,
   users,
 } from '@/lib/db/schema';
@@ -31,11 +32,14 @@ import {
   lockTripForSeats,
   placeLeg,
   releaseHold,
+  seatTransaction,
   sweepExpired,
   type HoldInput,
   type HoldResult,
 } from '@/lib/server/holds';
+import { createEnquiry } from '@/lib/server/enquiries';
 import { saveSettings } from '@/lib/server/settings';
+import { duplicateKey } from '@/lib/server/users';
 import { ScheduleError, cancelTrip } from '@/lib/server/trips';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
 
@@ -128,6 +132,8 @@ function hold(tripId: number, seatList: HoldInput['seats'], over: Partial<HoldIn
 }
 
 const one = (label: string, passenger = 0, part?: { fromSeq: number; toSeq: number }) => ({ label, passenger, ...part });
+/** A partly free seat sent to the conductor, with the free run the desk showed. */
+const ask = (label: string, fromSeq: number, toSeq: number, passenger = 0) => ({ label, passenger, partly: { fromSeq, toSeq } });
 
 /** What a booking call refused with. */
 async function refused(p: Promise<unknown>): Promise<BookingError> {
@@ -230,23 +236,27 @@ describe('holdSeats', () => {
     return { won, lost };
   }
 
-  it('sells S1 to exactly one of two staff booking Chennai to Trichy and Villupuram to Madurai at the same moment', async () => {
-    const w = await world();
-    const { won, lost } = await race(
-      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 0, toSeq: 2, paid: {} }), w.team, NOW, db),
-      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 1, toSeq: 3, paid: {} }), w.admin, NOW, db),
-    );
-    expect(won).toHaveLength(1);
-    expect(lost).toHaveLength(1);
-    expect(lost[0].reason).toBeInstanceOf(BookingError);
-    expect((lost[0].reason as BookingError).message).toContain('S1');
-
-    // nothing half-written by the loser
+  /** Nothing half-written by a race's loser: one booking, one seat, its steps. */
+  async function oneBookingLeft(steps: number) {
     expect(await count(bookings)).toBe(1);
     expect(await count(bookingPassengers)).toBe(1);
     expect(await count(bookingItems)).toBe(1);
     expect(await count(seatLegs)).toBe(1);
-    expect(await count(seatLegSteps)).toBe(2);
+    expect(await count(seatLegSteps)).toBe(steps);
+    expect(await count(seatRequests)).toBe(0);
+  }
+
+  it('holds S1 for exactly one of two staff holding Chennai to Trichy and Villupuram to Madurai at the same moment', async () => {
+    const w = await world();
+    const { won, lost } = await race(
+      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 0, toSeq: 2 }), w.team, NOW, db),
+      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 1, toSeq: 3 }), w.admin, NOW, db),
+    );
+    expect(won).toHaveLength(1);
+    expect(lost).toHaveLength(1);
+    expect(lost[0].reason).toBeInstanceOf(BookingError);
+    expect((lost[0].reason as BookingError).message).toBe('S1 was just taken for part of that trip. Pick another seat.');
+    await oneBookingLeft(2);
   });
 
   it('holds S1 for exactly one of two staff holding the same part at the same moment: the other reads "S1 was just taken"', async () => {
@@ -258,25 +268,139 @@ describe('holdSeats', () => {
     expect(won).toHaveLength(1);
     expect(lost).toHaveLength(1);
     expect((lost[0].reason as BookingError).message).toBe('S1 was just taken for part of that trip. Pick another seat.');
-    expect(await count(bookings)).toBe(1);
-    expect(await count(bookingPassengers)).toBe(1);
-    expect(await count(bookingItems)).toBe(1);
-    expect(await count(seatLegs)).toBe(1);
-    expect(await count(seatLegSteps)).toBe(2);
+    await oneBookingLeft(2);
   });
 
-  it('never overlaps two holds racing for parts that cross: the later one asks the conductor for the free run only', async () => {
+  it('holds S1 for exactly one of two team members whose crossing parts arrive the other way round', async () => {
     const w = await world();
-    const { won } = await race(
+    const { won, lost } = await race(
+      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 1, toSeq: 3 }), w.team, NOW, db),
       holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 0, toSeq: 2 }), w.team, NOW, db),
-      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 1, toSeq: 3 }), w.admin, NOW, db),
     );
-    // whoever came second found S1 partly free: a request on its free run, never the shared step
-    expect(won).toHaveLength(2);
-    expect(won.map((r) => r.value.requests.length).sort()).toEqual([0, 1]);
-    const steps = await db.select().from(seatLegSteps);
-    expect(steps.map((s) => s.step).sort()).toEqual([0, 1, 2]);
+    expect(won).toHaveLength(1);
+    expect((lost[0].reason as BookingError).message).toBe('S1 was just taken for part of that trip. Pick another seat.');
+    await oneBookingLeft(2);
+  });
+
+  it('sells S1 to exactly one of two staff booking crossing parts with payment at the same moment', async () => {
+    const w = await world();
+    const { won, lost } = await race(
+      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 0, toSeq: 2, paid: {} }), w.team, NOW, db),
+      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 1, toSeq: 3, paid: {} }), w.admin, NOW, db),
+    );
+    expect(won).toHaveLength(1);
+    expect((lost[0].reason as BookingError).message).toContain('S1');
+    await oneBookingLeft(2);
+  });
+
+  it('sends a partly free seat to the conductor only when the desk sent the free run it showed, and that run still holds', async () => {
+    const w = await world();
+    await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
+    // not sent as partly: the seat changed under a desk that showed it free
+    expect((await refused(holdSeats(hold(w.tripId, [one('S2')]), w.team, NOW, db))).message).toBe('S2 was just taken for part of that trip. Pick another seat.');
+    // sent with the run the desk showed, which still holds: a request
+    const res = await holdSeats(hold(w.tripId, [ask('S2', 1, 3)]), w.team, NOW, db);
+    expect(res.requests).toEqual([{ label: 'S2', freeFromCity: 'Villupuram', freeToCity: 'Madurai' }]);
     expect(await count(seatRequests)).toBe(1);
+  });
+
+  it('refuses a partly free seat whose free run shrank while staff were picking', async () => {
+    const w = await world();
+    await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
+    // the desk showed S2 free Villupuram to Madurai; meanwhile Trichy to Madurai went too
+    await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 2, toSeq: 3, paid: {} }), w.admin, NOW, db);
+    expect((await refused(holdSeats(hold(w.tripId, [ask('S2', 1, 3)]), w.team, NOW, db))).message).toBe('S2 changed while you were picking. Pick again.');
+    expect(await count(seatRequests)).toBe(0);
+  });
+
+  it('holds a seat sent as partly that has since become free for the whole part, with no request', async () => {
+    const w = await world();
+    const res = await holdSeats(hold(w.tripId, [ask('S2', 1, 3)]), w.team, NOW, db);
+    expect(res.requests).toEqual([]);
+    expect((await legsOf(res.bookingId)).map((l) => [l.kind, l.fromSeq, l.toSeq])).toEqual([['hold', 0, 3]]);
+  });
+
+  it('lets an enquiry be sent and that customer’s enquiry be held at the same moment (people locked before the trip)', async () => {
+    const w = await world();
+    const priya = await addUser('Priya', 'customer');
+    const enquiry = (seatsAsked: string[]) => ({
+      tripId: w.tripId,
+      fromSeq: 0,
+      toSeq: 3,
+      seats: seatsAsked,
+      passengers: seatsAsked.map(() => person('Priya K', 30)),
+      phone: '98400 55555',
+    });
+    const first = await createEnquiry(enquiry(['L1']), priya.id, NOW, db);
+    for (const [k, label] of ['S5', 'S6'].entries()) {
+      const results = await Promise.allSettled([
+        createEnquiry(enquiry([label]), priya.id, NOW, db),
+        holdSeats(hold(w.tripId, [one(k === 0 ? 'L1' : 'L2')], { enquiryId: first.id }), w.team, NOW, db),
+      ]);
+      expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual(['ok', 'ok']);
+    }
+    const held = await db.select().from(bookings).where(eq(bookings.enquiryId, first.id));
+    expect(held.map((b) => b.customerId)).toEqual([priya.id, priya.id]);
+  });
+
+  it('refuses a seat write inside a transaction that is not a seat transaction', async () => {
+    const w = await world();
+    await expect(db.transaction((tx) => holdSeats(hold(w.tripId, [one('S1')]), w.team, NOW, tx))).rejects.toThrow(/seatTransaction/);
+    await expect(db.transaction((tx) => lockTripForSeats(w.tripId, tx))).rejects.toThrow(/seatTransaction/);
+    expect(await count(bookings)).toBe(0);
+  });
+
+  it('keeps the unique step key under two connections writing the same step directly', async () => {
+    const w = await world();
+    const s1 = await seatId('S1');
+    await db.insert(seatLegs).values([
+      { tripId: w.tripId, seatId: s1, fromSeq: 0, toSeq: 1, kind: 'booked' },
+      { tripId: w.tripId, seatId: s1, fromSeq: 0, toSeq: 1, kind: 'booked' },
+    ]);
+    const [a, b] = await db.select({ id: seatLegs.id }).from(seatLegs).orderBy(asc(seatLegs.id));
+    const settled = await Promise.allSettled([
+      db.insert(seatLegSteps).values({ legId: a.id, tripId: w.tripId, seatId: s1, step: 0 }),
+      db.insert(seatLegSteps).values({ legId: b.id, tripId: w.tripId, seatId: s1, step: 0 }),
+    ]);
+    expect(settled.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const failure = settled.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(duplicateKey(failure.reason)).not.toBeNull();
+    expect(await count(seatLegSteps)).toBe(1);
+  });
+
+  it('prices a split passenger by the dearer seat whatever order the seats come in', async () => {
+    const w = await world();
+    await holdSeats(hold(w.tripId, [one('L3')], { fromSeq: 0, toSeq: 2, paid: {} }), w.admin, NOW, db);
+    const a = await holdSeats(hold(w.tripId, [one('S5', 0, { fromSeq: 0, toSeq: 2 }), one('L3', 0, { fromSeq: 2, toSeq: 3 })]), w.ravi, NOW, db);
+    await releaseHold(a.bookingId, w.ravi, NOW, db);
+    const b = await holdSeats(hold(w.tripId, [one('L3', 0, { fromSeq: 2, toSeq: 3 }), one('S5', 0, { fromSeq: 0, toSeq: 2 })]), w.ravi, NOW, db);
+    for (const id of [a.bookingId, b.bookingId]) {
+      const [row] = await db.select().from(bookings).where(eq(bookings.id, id));
+      expect(row.totalPaise).toBe(80_000);
+      const items = await db.select().from(bookingItems).where(eq(bookingItems.bookingId, id));
+      expect(Object.fromEntries(items.map((i) => [i.seatLabel, [i.farePaise, i.isExtra]]))).toEqual({ L3: [80_000, false], S5: [0, true] });
+    }
+  });
+
+  it('snapshots the surcharge of the day the passenger boards, and keeps it when the rule changes', async () => {
+    const w = await world();
+    // the night bus leaves Chennai at 21:30 on Wednesday and reaches Trichy at 03:00 on Thursday
+    const [rule] = await db.insert(surcharges).values({ name: 'Thursday rush', percent: 20, dateFrom: '2027-03-11', dateTo: '2027-03-11', routeId: w.routeId });
+    const fromTrichy = await holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 2, toSeq: 3 }), w.team, NOW, db);
+    const fromChennai = await holdSeats(hold(w.tripId, [one('S2')]), w.team, NOW, db);
+    const read = async (id: number) => (await db.select().from(bookings).where(eq(bookings.id, id)))[0];
+    const t = await read(fromTrichy.bookingId);
+    // 500 rupees for the whole way, scaled to Trichy to Madurai (150 of 480 minutes) = 160, plus 20 % = 192
+    expect([t.totalPaise, t.surchargePercent, t.surchargeRuleId, t.surchargeName]).toEqual([19_200, 20, Number(rule.insertId), 'Thursday rush']);
+    const c = await read(fromChennai.bookingId);
+    expect([c.totalPaise, c.surchargePercent, c.surchargeRuleId, c.surchargeName]).toEqual([50_000, 0, null, null]);
+
+    await db.update(surcharges).set({ percent: 50, name: 'Changed' }).where(eq(surcharges.id, Number(rule.insertId)));
+    await confirmBooking(fromTrichy.bookingId, {}, w.team, later(1), db);
+    const after = await read(fromTrichy.bookingId);
+    expect([after.totalPaise, after.surchargePercent, after.surchargeName]).toEqual([19_200, 20, 'Thursday rush']);
+    const [item] = await db.select().from(bookingItems).where(eq(bookingItems.bookingId, fromTrichy.bookingId));
+    expect(item.farePaise).toBe(19_200);
   });
 
   it('is refused by the database itself: an overlapping leg written past every check breaks the unique step key', async () => {
@@ -285,7 +409,7 @@ describe('holdSeats', () => {
     const [p] = await db.select({ id: bookingPassengers.id }).from(bookingPassengers).where(eq(bookingPassengers.bookingId, first.bookingId));
     const s1 = await seatId('S1');
     const err = await refused(
-      db.transaction(async (tx) => {
+      seatTransaction(db, async (tx) => {
         await lockTripForSeats(w.tripId, tx);
         await placeLeg(tx, { tripId: w.tripId, seatId: s1, seatLabel: 'S1', fromSeq: 1, toSeq: 3, kind: 'hold', expiresAt: later(20), bookingId: first.bookingId, passengerId: p.id, createdBy: w.admin.id });
       }),
@@ -368,11 +492,11 @@ describe('holdSeats', () => {
     // S2 sold Chennai to Villupuram: for Chennai to Madurai it is free from Villupuram
     await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
 
-    const paidErr = await refused(holdSeats(hold(w.tripId, [one('S2')], { paid: {} }), w.team, NOW, db));
+    const paidErr = await refused(holdSeats(hold(w.tripId, [ask('S2', 1, 3)], { paid: {} }), w.team, NOW, db));
     expect(paidErr.message).toContain('S2');
     expect(await count(seatRequests)).toBe(0);
 
-    const res = await holdSeats(hold(w.tripId, [one('S2')]), w.team, NOW, db);
+    const res = await holdSeats(hold(w.tripId, [ask('S2', 1, 3)]), w.team, NOW, db);
     expect(res.status).toBe('held');
     expect(res.requests).toEqual([{ label: 'S2', freeFromCity: 'Villupuram', freeToCity: 'Madurai' }]);
 
@@ -540,13 +664,97 @@ describe('confirmBooking', () => {
     await releaseHold(b.bookingId, w.team, NOW, db);
     await refused(confirmBooking(b.bookingId, {}, w.team, NOW, db));
   });
+  it('refuses the team a quota seat on a hold that ran out, and lets the trip’s conductor confirm it', async () => {
+    const w = await world();
+    const quota = await holdSeats(hold(w.tripId, [one('S4')]), w.ravi, NOW, db);
+    expect((await refused(confirmBooking(quota.bookingId, {}, w.team, later(30), db))).message).toContain('Kept for the conductor');
+    await sweepExpired(later(31), db);
+    expect((await refused(confirmBooking(quota.bookingId, {}, w.admin, later(32), db))).message).toContain('Kept for the conductor');
+    await confirmBooking(quota.bookingId, {}, w.ravi, later(33), db);
+    expect((await db.select().from(bookings).where(eq(bookings.id, quota.bookingId)))[0].status).toBe('confirmed');
+  });
+
+  it('says a request lapsed, not that it is waiting, once the hold ran out', async () => {
+    const w = await world();
+    await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
+    const res = await holdSeats(hold(w.tripId, [ask('S2', 1, 3)]), w.team, NOW, db);
+    expect((await refused(confirmBooking(res.bookingId, {}, w.team, later(5), db))).message).toContain('waiting for the conductor');
+    expect((await refused(confirmBooking(res.bookingId, {}, w.team, later(25), db))).message).toContain('ran out before the conductor decided on S2');
+  });
+
+  it('lets exactly one of "Payment received" on a run-out hold and a new hold of its seat win', async () => {
+    const w = await world();
+    const first = await holdSeats(hold(w.tripId, [one('S1')]), w.team, NOW, db);
+    const settled = await Promise.allSettled([
+      confirmBooking(first.bookingId, {}, w.team, later(30), db),
+      holdSeats(hold(w.tripId, [one('S1')], { fromSeq: 1, toSeq: 2 }), w.admin, later(30), db),
+    ]);
+    expect(settled.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const loser = settled.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect((loser.reason as BookingError).message).toContain('S1');
+    expect(await count(seatLegs)).toBe(1);
+    const steps = await db.select().from(seatLegSteps);
+    expect(steps.length === 3 || steps.length === 1).toBe(true);
+  });
+
+  it('lets one UPI reference be used once when two trips confirm with it at the same moment', async () => {
+    const w = await world();
+    const [b2] = await db.insert(buses).values({ code: 'bus_102', name: 'Day Rider', amenities: [], isAc: false, busType: 'seater', seatPattern: '2+2' });
+    const bus2 = Number(b2.insertId);
+    await db.insert(seats).values({ busId: bus2, label: 'S1', kind: 'seater', deck: 'lower', row: 0, col: 0 });
+    const [t2] = await db.insert(trips).values({ busId: bus2, routeId: w.routeId, departAt: NIGHT_BUS, status: 'scheduled' });
+    const a = await holdSeats(hold(w.tripId, [one('S1')]), w.team, NOW, db);
+    const b = await holdSeats(hold(Number(t2.insertId), [one('S1')]), w.team, NOW, db);
+    const settled = await Promise.allSettled([
+      confirmBooking(a.bookingId, { utr: '412345678901' }, w.team, later(1), db),
+      confirmBooking(b.bookingId, { utr: '412345678901' }, w.admin, later(1), db),
+    ]);
+    expect(settled.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const loser = settled.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(loser.reason).toBeInstanceOf(BookingError);
+    expect((loser.reason as BookingError).message).toMatch(/^That UPI reference was already used for BR-[2-9A-HJ-NP-Z]{6}\.$/);
+    const confirmed = await db.select().from(bookings).where(eq(bookings.status, 'confirmed'));
+    expect(confirmed).toHaveLength(1);
+  });
+
+  it('never leaves a mix when the sweep and "Payment received" meet on a run-out hold', async () => {
+    const w = await world();
+    const res = await holdSeats(hold(w.tripId, [one('S1'), one('S2', 1)]), w.team, NOW, db);
+    await Promise.allSettled([sweepExpired(later(25), db), confirmBooking(res.bookingId, {}, w.team, later(25), db)]);
+    const [b] = await db.select().from(bookings).where(eq(bookings.id, res.bookingId));
+    const legs = await legsOf(res.bookingId);
+    if (b.status === 'confirmed') {
+      expect(legs.map((l) => l.kind)).toEqual(['booked', 'booked']);
+      expect(await stepsOf(legs.map((l) => l.id))).toHaveLength(6);
+    } else {
+      expect(b.status).toBe('expired');
+      expect(legs).toHaveLength(0);
+      expect(await count(seatLegSteps)).toBe(0);
+    }
+  });
+  it('tells a conductor of another trip the same thing whatever the booking’s status (no probing)', async () => {
+    const w = await world();
+    const held = await holdSeats(hold(w.tripId, [one('S1')]), w.team, NOW, db);
+    const confirmed = await holdSeats(hold(w.tripId, [one('S2')], { paid: {} }), w.team, NOW, db);
+    const released = await holdSeats(hold(w.tripId, [one('S3')]), w.team, NOW, db);
+    await releaseHold(released.bookingId, w.team, NOW, db);
+    const ranOut = await holdSeats(hold(w.tripId, [one('S5')]), w.team, later(-30), db);
+    await sweepExpired(NOW, db);
+    const messages = new Set<string>();
+    for (const b of [held, confirmed, released, ranOut]) {
+      messages.add((await refused(confirmBooking(b.bookingId, {}, w.kumar, NOW, db))).message);
+      messages.add((await refused(releaseHold(b.bookingId, w.kumar, NOW, db))).message);
+      messages.add((await refused(addSeatToHold(b.bookingId, 1, { label: 'S6', fromSeq: 0, toSeq: 3 }, w.kumar, NOW, db))).message);
+    }
+    expect([...messages]).toEqual(['You are not the conductor of this trip, so you can’t sell its seats.']);
+  });
 });
 
 describe('releaseHold', () => {
   it('lets the hold go: status released, legs and steps gone, its request lapsed, an event and a log line', async () => {
     const w = await world();
     await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
-    const res = await holdSeats(hold(w.tripId, [one('S1'), one('S2', 1)]), w.team, NOW, db);
+    const res = await holdSeats(hold(w.tripId, [one('S1'), ask('S2', 1, 3, 1)]), w.team, NOW, db);
     await releaseHold(res.bookingId, w.team, later(2), db);
     const [b] = await db.select().from(bookings).where(eq(bookings.id, res.bookingId));
     expect(b.status).toBe('released');
@@ -564,7 +772,7 @@ describe('addSeatToHold', () => {
   it('adds a seat for the rest of a passenger’s part, at no extra fare', async () => {
     const w = await world();
     await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
-    const res = await holdSeats(hold(w.tripId, [one('S2')]), w.team, NOW, db);
+    const res = await holdSeats(hold(w.tripId, [ask('S2', 1, 3)]), w.team, NOW, db);
     const [p] = await db.select().from(bookingPassengers).where(eq(bookingPassengers.bookingId, res.bookingId));
     // a taken seat (S2 is sold Chennai to Villupuram) is refused, naming it
     expect((await refused(addSeatToHold(res.bookingId, p.id, { label: 'S2', fromSeq: 0, toSeq: 1 }, w.team, later(1), db))).message).toContain('S2');
@@ -591,7 +799,7 @@ describe('sweepExpired', () => {
   it('turns a run-out hold expired, removes its legs and steps, and lapses its requests', async () => {
     const w = await world();
     const sold = await holdSeats(hold(w.tripId, [one('S2')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
-    const res = await holdSeats(hold(w.tripId, [one('S1'), one('S2', 1)]), w.team, NOW, db);
+    const res = await holdSeats(hold(w.tripId, [one('S1'), ask('S2', 1, 3, 1)]), w.team, NOW, db);
     const live = await holdSeats(hold(w.tripId, [one('S3')]), w.team, later(10), db);
 
     expect(await sweepExpired(later(19), db)).toEqual({ holds: 0, requests: 0, enquiries: 0 });

@@ -20,7 +20,15 @@ function rightKey(given: string | null, secret: string | undefined): boolean {
 const NOT_FOUND = () => new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
 
 export async function GET(request: Request): Promise<Response> {
-  if (!rightKey(request.headers.get('x-cron-key'), env.CRON_SECRET)) return NOT_FOUND();
+  let secret: string | undefined;
+  try {
+    secret = env.CRON_SECRET;
+  } catch (error) {
+    // a CRON_SECRET set wrong (too short) switches this address off, and says so in the log
+    logError('cron sweep: the environment is not valid', error);
+    return NOT_FOUND();
+  }
+  if (!rightKey(request.headers.get('x-cron-key'), secret)) return NOT_FOUND();
   try {
     const swept = await sweepExpired(new Date());
     return Response.json({ ok: true, ...swept }, { headers: { 'cache-control': 'no-store' } });

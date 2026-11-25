@@ -42,9 +42,14 @@ describe('GET /api/cron/sweep', () => {
     expect(holds.sweepExpired.mock.calls[0][0]).toBeInstanceOf(Date);
   });
 
-  it('refuses a CRON_SECRET shorter than 24 characters', async () => {
+  it('refuses a CRON_SECRET shorter than 24 characters, and the route stays a 404 with it', async () => {
     vi.stubEnv('CRON_SECRET', 'short');
     const { env } = await import('@/lib/env');
     expect(() => env.CRON_SECRET).toThrow(/CRON_SECRET/);
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await call({ 'x-cron-key': 'short' })).status).toBe(404);
+    expect(quiet).toHaveBeenCalled();
+    quiet.mockRestore();
+    expect(holds.sweepExpired).not.toHaveBeenCalled();
   });
 });

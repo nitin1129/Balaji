@@ -26,6 +26,33 @@ These are the items found along the way, so none get lost.
   and make sure `sharp` is installed for linux-x64 so `next/image` thumbnails work.
 - Before payments (Stage 4): serve `/uploads/payments/*` only to signed-in staff and the owning customer, with
   private caching.
+- Seat holds (step 5) runbook, on Hostinger's MariaDB, in this order:
+  1. Check the server first: `SELECT @@version, @@log_bin, @@binlog_format;`. Seat writes run in READ
+     COMMITTED (`seatTransaction` in `lib/server/holds.ts`), which binary logging in `STATEMENT` format refuses
+     (error 1665; the app logs "Seat writes need binlog_format ROW or MIXED; this server has STATEMENT").
+     `ROW` or `MIXED` (MariaDB's default), or `log_bin` off, is fine.
+  2. Back up the database (hPanel backup or `mysqldump`) before running `db:migrate`.
+  3. Before migration 0007, check that no two live legs overlap (it must return no rows; 0007's backfill
+     stops on the first overlap):
+     ```sql
+     SELECT a.trip_id, a.seat_id, a.id, b.id FROM seat_legs a
+     JOIN seat_legs b ON a.trip_id = b.trip_id AND a.seat_id = b.seat_id AND a.id < b.id
+       AND a.from_seq < b.to_seq AND b.from_seq < a.to_seq
+     WHERE (a.kind = 'booked' OR a.expires_at IS NULL OR a.expires_at > UTC_TIMESTAMP())
+       AND (b.kind = 'booked' OR b.expires_at IS NULL OR b.expires_at > UTC_TIMESTAMP());
+     ```
+  4. And that no leg is longer than the backfill's number table: `SELECT COUNT(*) FROM seat_legs WHERE
+     to_seq - from_seq > 100;` must return 0 (a route has at most 40 stops, so it always should).
+  5. Run `db:migrate` (0007 makes the booking tables and backfills `seat_leg_steps`; 0008 makes its key the
+     primary key), then compare `SELECT COUNT(*) FROM seat_leg_steps` with
+     `SELECT SUM(to_seq - from_seq) FROM seat_legs`: they must match.
+  6. Set `CRON_SECRET` (24+ characters) and a cron every 5 minutes:
+     `curl -fsS -H "x-cron-key: $CRON_SECRET" https://<host>/api/cron/sweep`.
+  - Fallback if the binlog format can't be changed: switch `seatTransaction` to `isolationLevel: 'repeatable
+    read'`. Double booking stays impossible (the step table's primary key refuses any overlap, and the refusal
+    still reads "S1 was just taken"), but reads after the trip lock may be a moment stale, so a few more
+    holds are refused by the key instead of by the code's check, and scans take gap locks: sellers on two
+    trips can wait on each other, and a deadlock between them is retried (up to 2 more tries).
 
 ## Decide when the step that uses it is built
 

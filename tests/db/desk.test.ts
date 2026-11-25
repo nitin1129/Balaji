@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { trips, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
-import { holdSeats } from '@/lib/server/holds';
+import { BookingError, holdSeats } from '@/lib/server/holds';
 import { activeAgents, getTripDesk, tripCounts } from '@/lib/server/desk';
 import { NIGHT_BUS, NOW, hold, later, one, world } from './booking-world';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
@@ -24,7 +24,7 @@ async function busyTrip() {
   const sold = await holdSeats(hold(w.tripId, [one('S1')], { paid: {} }), w.admin, NOW, db);
   const held = await holdSeats(hold(w.tripId, [one('S2')], { passengers: [{ name: 'Arun K', age: 40, gender: 'male' }] }), w.team, NOW, db);
   await holdSeats(hold(w.tripId, [one('L3')], { fromSeq: 0, toSeq: 1, paid: {}, passengers: [{ name: 'Selvi', age: 50, gender: 'female' }] }), w.admin, NOW, db);
-  const asked = await holdSeats(hold(w.tripId, [one('L3')], { passengers: [{ name: 'Priya S', age: 28, gender: 'female' }] }), w.team, NOW, db);
+  const asked = await holdSeats(hold(w.tripId, [one('L3', 0, undefined, { fromSeq: 1, toSeq: 3 })], { passengers: [{ name: 'Priya S', age: 28, gender: 'female' }] }), w.team, NOW, db);
   return { w, sold, held, asked };
 }
 
@@ -130,6 +130,24 @@ describe('getTripDesk', () => {
     const w = await world(db);
     const desk = await getTripDesk(w.tripId, 3, 1, w.admin, NOW, db);
     expect([desk!.trip.fromSeq, desk!.trip.toSeq]).toEqual([0, 3]);
+  });
+});
+
+describe('holding from the desk', () => {
+  it('refuses a seat the desk sent to the conductor with a free run that no longer holds, naming the seat', async () => {
+    const w = await world(db);
+    await holdSeats(hold(w.tripId, [one('L3')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
+    // the desk showed L3 free Villupuram to Madurai, then Trichy to Madurai was sold too
+    await holdSeats(hold(w.tripId, [one('L3')], { fromSeq: 2, toSeq: 3, paid: {} }), w.admin, NOW, db);
+    const desk = await getTripDesk(w.tripId, 0, 3, w.team, NOW, db);
+    const l3 = desk!.seats.find((s) => s.label === 'L3')!;
+    expect([l3.state, l3.freeFromSeq, l3.freeToSeq]).toEqual(['partly', 1, 2]);
+    const error = await holdSeats(hold(w.tripId, [one('L3', 0, undefined, { fromSeq: 1, toSeq: 3 })]), w.team, NOW, db).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BookingError);
+    expect((error as BookingError).fields).toEqual({ seats: 'L3 changed while you were picking. Pick again.' });
+    // with the run the desk shows now, it goes to the conductor
+    const asked = await holdSeats(hold(w.tripId, [one('L3', 0, undefined, { fromSeq: 1, toSeq: 2 })]), w.team, NOW, db);
+    expect(asked.requests.map((r) => r.label)).toEqual(['L3']);
   });
 });
 

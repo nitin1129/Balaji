@@ -187,7 +187,8 @@ export async function upcomingDepartures(now: Date, limit: number, database: DbO
           inArray(seatLegs.tripId, tripIds),
           or(
             eq(seatLegs.kind, 'booked'),
-            and(eq(seatLegs.kind, 'hold'), or(isNull(seatLegs.expiresAt), gt(seatLegs.expiresAt, now))),
+            // a live hold, or a request waiting for the conductor, keeps its seat too
+            and(inArray(seatLegs.kind, ['hold', 'request']), or(isNull(seatLegs.expiresAt), gt(seatLegs.expiresAt, now))),
           ),
         ),
       )

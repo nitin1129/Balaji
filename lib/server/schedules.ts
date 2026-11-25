@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, isNull, lt, max, ne, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, lt, max, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { buses, crew, routes, schedules, seatLegs, stops, trips, users } from '@/lib/db/schema';
@@ -602,12 +602,23 @@ export async function updateSchedule(
 
       const timeChanged = input.departTime !== s.departTime;
       if (timeChanged && aheadIds.length > 0) {
+        // booked seats, live holds and requests waiting for the conductor all pin a trip's time; a
+        // locking read, so a hold committed while this waited for the bus is seen
         const booked = await tx
           .selectDistinct({ tripId: seatLegs.tripId })
           .from(seatLegs)
-          .where(and(inArray(seatLegs.tripId, aheadIds), ne(seatLegs.kind, 'hold')));
+          .where(
+            and(
+              inArray(seatLegs.tripId, aheadIds),
+              or(eq(seatLegs.kind, 'booked'), and(inArray(seatLegs.kind, ['hold', 'request']), or(isNull(seatLegs.expiresAt), gt(seatLegs.expiresAt, now)))),
+            ),
+          )
+          .for('share');
         if (booked.length > 0) {
-          failSchedule('departTime', `${plural(booked.length, 'trip')} still to come ${booked.length === 1 ? 'has' : 'have'} bookings, so the time can’t change`);
+          failSchedule(
+            'departTime',
+            `${plural(booked.length, 'trip')} still to come ${booked.length === 1 ? 'has' : 'have'} bookings or seats on hold, so the time can’t change`,
+          );
         }
       }
 

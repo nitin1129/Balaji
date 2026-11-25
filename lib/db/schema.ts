@@ -9,6 +9,7 @@ import {
   json,
   mysqlEnum,
   mysqlTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -303,7 +304,7 @@ export const seatLegs = mysqlTable(
 /**
  * The lock behind "no double booking, ever": one row per stop step a live leg covers (a leg from stop
  * 1 to stop 4 has steps 1, 2 and 3). Two legs on one seat of one trip that overlap would share a step,
- * and the unique key refuses the second, whatever the code above it checked. Written and removed with
+ * and the unique key refuses the second, whatever the code above it checked. That key is the table's primary key. Written and removed with
  * its leg (lib/server/holds.ts placeLeg and removeLegs).
  */
 export const seatLegSteps = mysqlTable(
@@ -320,7 +321,7 @@ export const seatLegSteps = mysqlTable(
       .references(() => seats.id, { onDelete: 'restrict' }),
     step: int('step').notNull(),
   },
-  (t) => [uniqueIndex('seat_leg_steps_trip_seat_step_unique').on(t.tripId, t.seatId, t.step), index('seat_leg_steps_leg_idx').on(t.legId)],
+  (t) => [primaryKey({ name: 'seat_leg_steps_pk', columns: [t.tripId, t.seatId, t.step] }), index('seat_leg_steps_leg_idx').on(t.legId)],
 );
 
 export const activityLog = mysqlTable(

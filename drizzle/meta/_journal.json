@@ -57,6 +57,13 @@
       "when": 1795582143008,
       "tag": "0007_normal_christian_walker",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1795586874295,
+      "tag": "0008_illegal_johnny_storm",
+      "breakpoints": true
     }
   ]
 }

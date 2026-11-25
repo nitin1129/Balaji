@@ -191,7 +191,7 @@ describe('getBooking', () => {
   it('lists seat requests with the cities they are free between', async () => {
     const w = await world(db);
     await holdSeats(hold(w.tripId, [one('L3')], { fromSeq: 0, toSeq: 1, paid: {} }), w.admin, NOW, db);
-    const asked = await holdSeats(hold(w.tripId, [one('L3')], { passengers: [{ name: 'Priya S', age: 28, gender: 'female' }] }), w.team, NOW, db);
+    const asked = await holdSeats(hold(w.tripId, [one('L3', 0, undefined, { fromSeq: 1, toSeq: 3 })], { passengers: [{ name: 'Priya S', age: 28, gender: 'female' }] }), w.team, NOW, db);
     const b = await getBooking(asked.bookingId, w.team, db);
     expect(b!.requests).toEqual([{ seatLabel: 'L3', status: 'pending', freeFromCity: 'Villupuram', freeToCity: 'Madurai' }]);
   });

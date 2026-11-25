@@ -73,7 +73,13 @@ export async function nextDayTrip(db: Db, w: World, conductorId: number): Promis
   return Number(t.insertId);
 }
 
-export const one = (label: string, passenger = 0, part?: { fromSeq: number; toSeq: number }) => ({ label, passenger, ...part });
+/** One seat for one passenger; `part` gives it its own run; `partly` is the free run the desk showed when it sends the seat to the conductor. */
+export const one = (label: string, passenger = 0, part?: { fromSeq: number; toSeq: number }, partly?: { fromSeq: number; toSeq: number }) => ({
+  label,
+  passenger,
+  ...part,
+  ...(partly ? { partly } : {}),
+});
 
 /** A hold of these seats for Chennai to Madurai, one passenger per seat unless given. */
 export function hold(tripId: number, seatList: HoldInput['seats'], over: Partial<HoldInput> = {}): HoldInput {

@@ -129,7 +129,8 @@ export async function listTrips(filter: { istDate: string; routeId?: number; bus
       .where(
         and(
           inArray(seatLegs.tripId, tripIds),
-          or(eq(seatLegs.kind, 'booked'), and(eq(seatLegs.kind, 'hold'), or(isNull(seatLegs.expiresAt), gt(seatLegs.expiresAt, now)))),
+          // a live hold, or a request waiting for the conductor, keeps its seat too
+          or(eq(seatLegs.kind, 'booked'), and(inArray(seatLegs.kind, ['hold', 'request']), or(isNull(seatLegs.expiresAt), gt(seatLegs.expiresAt, now)))),
         ),
       )
       .groupBy(seatLegs.tripId),
