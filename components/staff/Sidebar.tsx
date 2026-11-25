@@ -27,7 +27,8 @@ type Props = {
 
 /**
  * The dark staff sidebar: the wordmark, the area's pages in groups (pages not built yet are greyed,
- * tagged and not links), and who is signed in with Sign out. In drawer mode it is a modal dialog.
+ * tagged and not links), and who is signed in, with a Sign out icon button beside their name. In
+ * drawer mode it is a modal dialog.
  */
 const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section, pathname, drawer, open, onClose }, ref) {
   const current = currentNav(section, pathname);
@@ -104,9 +105,12 @@ const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section,
           <span className="st-user__role">{roleTitle(user.role)}</span>
         </span>
         <form action={signOutAction} className="st-user__out">
-          <button className="st-signout" type="submit">
+          {/* the name is the button's label; the tooltip shows it to sighted users, so it is hidden from screen readers */}
+          <button className="st-iconbtn st-iconbtn--night st-signout" type="submit" aria-label="Sign out">
             <SignOutIcon />
-            Sign out
+            <span className="st-tip" aria-hidden="true">
+              Sign out
+            </span>
           </button>
         </form>
       </div>

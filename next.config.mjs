@@ -3,6 +3,8 @@ const nextConfig = {
   // The scene, sky, weather and player engines start once per page; React's development double-start
   // would run them twice, so strict mode stays off.
   reactStrictMode: false,
+  // the dev-only "N" badge sits bottom right, clear of the staff sidebar's user card
+  devIndicators: { position: 'bottom-right' },
   images: {
     // bus photos come from our own /uploads route (app/uploads/[...path]/route.ts); only the bus-photos
     // folder (never the private payments one), with no query string,
