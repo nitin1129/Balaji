@@ -78,4 +78,21 @@ describe('booking rules', () => {
     expect(sellWindow('conductor', board, drop, drop)).toBe(false);
     expect(sellWindow('team', board, drop, board)).toBe(false);
   });
+
+  it('closes admin and team sales a cutoff before boarding, never the conductor’s', () => {
+    const board = new Date(T.getTime() + HOUR);
+    const drop = new Date(T.getTime() + 5 * HOUR);
+    const inside = new Date(board.getTime() - 20 * MIN);
+    expect(sellWindow('team', board, drop, inside, 30)).toBe(false);
+    expect(sellWindow('admin', board, drop, inside, 30)).toBe(false);
+    expect(sellWindow('team', board, drop, new Date(board.getTime() - 31 * MIN), 30)).toBe(true);
+    expect(sellWindow('conductor', board, drop, inside, 30)).toBe(true);
+    expect(sellWindow('team', board, drop, inside, 0)).toBe(true);
+  });
+
+  it('escalates by the minutes and hours it is given', () => {
+    const rules = { minutes: 25, urgentMinutes: 7, urgentHours: 2 };
+    expect(escalatesAt(T, new Date(T.getTime() + 3 * HOUR), rules).getTime()).toBe(T.getTime() + 25 * MIN);
+    expect(escalatesAt(T, new Date(T.getTime() + 2 * HOUR), rules).getTime()).toBe(T.getTime() + 7 * MIN);
+  });
 });

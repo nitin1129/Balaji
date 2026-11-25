@@ -6,7 +6,10 @@ import HeroArt from '@/components/booking/HeroArt';
 import HowItWorks from '@/components/booking/HowItWorks';
 import SearchShell from '@/components/booking/SearchShell';
 import { BusIcon, LiveIcon, PhoneQrIcon } from '@/components/booking/icons';
+import NoticeBanner from '@/components/booking/NoticeBanner';
+import { addDays } from '@/lib/domain/documents';
 import { istDateKey } from '@/lib/format';
+import { getPublicSettings } from '@/lib/server/settings';
 import { currentUser } from '@/lib/server/guard';
 import { listCities } from '@/lib/server/search';
 
@@ -35,7 +38,8 @@ const TRUST = [
 
 /** The booking section's front page: search, how it works, why trust us, and the enquiry path. */
 export default async function BookPage() {
-  const [me, cities] = await Promise.all([currentUser(), listCities()]);
+  const [me, cities, site] = await Promise.all([currentUser(), listCities(), getPublicSettings()]);
+  const today = istDateKey(new Date());
   const firstName = me?.name.trim().split(/\s+/)[0];
 
   return (
@@ -59,7 +63,8 @@ export default async function BookPage() {
 
       <main className="bk-main">
         <div className="bk-search-slot" id={FIND_ID}>
-          <SearchShell today={istDateKey(new Date())} cities={cities} />
+          <NoticeBanner settings={site} className="bk-notice--book" />
+          <SearchShell today={today} lastDate={addDays(today, site.bookAheadDays)} cities={cities} />
         </div>
 
         <HowItWorks />

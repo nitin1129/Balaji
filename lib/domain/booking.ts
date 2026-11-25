@@ -6,7 +6,7 @@ export const BOOKING_STATUSES = ['held', 'confirmed', 'released', 'expired', 'ca
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 export type BookingChannel = 'admin' | 'team' | 'conductor';
 
-/** Seats in one staff booking: a family or a group at the counter (customers stay at 6). */
+/** The most seats one staff booking can ever have (a family or a group at the counter); Settings may set fewer. */
 export const STAFF_MAX_SEATS = 10;
 
 /** The hold time an admin may set, in minutes. */
@@ -29,16 +29,20 @@ export function holdEndsAt(now: Date, minutes: number): Date {
   return new Date(now.getTime() + minutes * MIN);
 }
 
-/** Boarding this close (or closer) makes a seat request escalate sooner. */
-const SOON_MS = 6 * 60 * MIN;
+/** When a request escalates: after `minutes`, or `urgentMinutes` when boarding is within `urgentHours`. */
+export type EscalationRules = { minutes: number; urgentMinutes: number; urgentHours: number };
+
+/** The rules before the admin changes them (Settings: requestEscalate...). */
+export const ESCALATION_DEFAULTS: EscalationRules = { minutes: 10, urgentMinutes: 3, urgentHours: 6 };
 
 /**
  * When a seat request the conductor has not answered is also shown to the admin and the ticket team:
- * 10 minutes after it was made, or 3 minutes when boarding is within 6 hours.
+ * `minutes` after it was made, or `urgentMinutes` when boarding is within `urgentHours` (10, 3 and 6
+ * unless the admin set others).
  */
-export function escalatesAt(createdAt: Date, boardAt: Date): Date {
-  const soon = boardAt.getTime() - createdAt.getTime() <= SOON_MS;
-  return new Date(createdAt.getTime() + (soon ? 3 : 10) * MIN);
+export function escalatesAt(createdAt: Date, boardAt: Date, rules: EscalationRules = ESCALATION_DEFAULTS): Date {
+  const soon = boardAt.getTime() - createdAt.getTime() <= rules.urgentHours * 60 * MIN;
+  return new Date(createdAt.getTime() + (soon ? rules.urgentMinutes : rules.minutes) * MIN);
 }
 
 /** No 0/O or 1/I: a code read out over the phone or typed from a UPI note stays unambiguous. */
@@ -84,10 +88,11 @@ export function cleanUtr(raw: unknown): { ok: true; utr: string | null } | { ok:
 }
 
 /**
- * Whether someone in this role may still sell a part of a trip: admin and team until the bus leaves
- * the boarding stop; the trip's own conductor also on board, until it reaches the drop stop.
+ * Whether someone in this role may still sell a part of a trip: admin and team until `cutoffMinutes`
+ * before the bus leaves the boarding stop (Settings: saleCutoffMinutes, 0 unless set); the trip's own
+ * conductor also on board, until it reaches the drop stop, whatever the cutoff.
  */
-export function sellWindow(role: 'admin' | 'team' | 'conductor', boardAt: Date, dropAt: Date, now: Date): boolean {
-  const until = role === 'conductor' ? dropAt : boardAt;
-  return until.getTime() > now.getTime();
+export function sellWindow(role: 'admin' | 'team' | 'conductor', boardAt: Date, dropAt: Date, now: Date, cutoffMinutes = 0): boolean {
+  const until = role === 'conductor' ? dropAt.getTime() : boardAt.getTime() - Math.max(0, cutoffMinutes) * MIN;
+  return until > now.getTime();
 }

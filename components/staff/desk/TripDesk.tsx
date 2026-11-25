@@ -3,7 +3,6 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { AlertIcon, PhoneIcon } from '@/components/icons';
-import { STAFF_MAX_SEATS } from '@/lib/domain/booking';
 import { formatIstDate, formatIstTime, formatPhone } from '@/lib/format';
 import type { DeskSeat, TripDesk as Desk } from '@/lib/server/desk';
 import Badge from '../Badge';
@@ -74,7 +73,7 @@ export default function TripDesk({
     (prefill?.seats ?? [])
       .map((l) => bySeat.get(l.toUpperCase()))
       .filter((s): s is DeskSeat => Boolean(s?.sellable))
-      .slice(0, STAFF_MAX_SEATS)
+      .slice(0, desk.staffMaxSeats)
       .map((s, i) => rowFor(s, blank(prefill?.passengers?.[i]), name)),
   );
 
@@ -134,8 +133,8 @@ export default function TripDesk({
       setRows(rows.filter((r) => r.label !== seat.label));
       return;
     }
-    if (rows.length >= STAFF_MAX_SEATS) {
-      toast(`One booking can have at most ${STAFF_MAX_SEATS} seats.`, 'info');
+    if (rows.length >= desk.staffMaxSeats) {
+      toast(`One booking can have at most ${desk.staffMaxSeats} ${desk.staffMaxSeats === 1 ? 'seat' : 'seats'}.`, 'info');
       return;
     }
     setRows([...rows, rowFor(seat, blank(prefill?.passengers?.[rows.length]), name)]);
@@ -279,6 +278,7 @@ export default function TripDesk({
           agents={agents}
           canAskConductor={!viewer.canSellQuota}
           windowOpen={viewer.windowOpen}
+          maxSeats={desk.staffMaxSeats}
           surcharge={{ percent: trip.surchargePercent, name: trip.surchargeName }}
           prefill={prefill}
           bookingHref={bookingHref}

@@ -39,6 +39,7 @@ import { logActivity } from '@/lib/server/activity';
 import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
 import { lockBus, lockRoute } from '@/lib/server/schedules';
 import { logError } from '@/lib/server/log';
+import { formatIstTime } from '@/lib/format';
 import { getSettings } from '@/lib/server/settings';
 import { BAD_EMAIL, BAD_PHONE, duplicateKey, isEmail, normalizeEmail, normalizePhone } from '@/lib/server/users';
 
@@ -231,15 +232,24 @@ function sellerRole(actor: SessionUser, trip: LockedTrip): BookingChannel {
   return fail('form', NOT_STAFF);
 }
 
-/** The trip runs and this seller may still sell this part of it now. */
-function checkSellable(trip: LockedTrip, role: BookingChannel, fromSeq: number, toSeq: number, now: Date): void {
+/**
+ * The trip runs and this seller may still sell this part of it now. `cutoffMinutes` (Settings:
+ * saleCutoffMinutes) closes admin and team sales that long before boarding; the trip's conductor
+ * never. Taking the payment for seats already held is not a new sale: confirmBooking passes 0.
+ */
+function checkSellable(trip: LockedTrip, role: BookingChannel, fromSeq: number, toSeq: number, now: Date, cutoffMinutes = 0): void {
   if (trip.status === 'cancelled') fail('form', 'This trip has been cancelled.');
   if (!trip.busActive) fail('form', `${trip.busCode} is not in service, so its seats can’t be sold.`);
   if (trip.status === 'departed' && role !== 'conductor') fail('form', `This bus has already left ${cityAt(trip, fromSeq)}.`);
   // On purpose: the trip's own conductor may sell a part whose boarding stop the bus has already
   // passed (a passenger picked up by the road, on board), until the bus reaches the drop stop.
-  if (!sellWindow(role, atStop(trip, fromSeq), atStop(trip, toSeq), now)) {
-    fail('form', role === 'conductor' ? `This bus has already reached ${cityAt(trip, toSeq)}.` : `This bus has already left ${cityAt(trip, fromSeq)}.`);
+  const boardAt = atStop(trip, fromSeq);
+  if (!sellWindow(role, boardAt, atStop(trip, toSeq), now, cutoffMinutes)) {
+    if (role === 'conductor') fail('form', `This bus has already reached ${cityAt(trip, toSeq)}.`);
+    if (boardAt.getTime() > now.getTime()) {
+      fail('form', `Sales close ${cutoffMinutes} ${cutoffMinutes === 1 ? 'minute' : 'minutes'} before boarding. This bus boards at ${cityAt(trip, fromSeq)} at ${formatIstTime(boardAt)}.`);
+    }
+    fail('form', `This bus has already left ${cityAt(trip, fromSeq)}.`);
   }
 }
 
@@ -600,11 +610,16 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
   }
   try {
     return await seatTransaction(database, async (tx) => {
-      const { holdMinutes } = await getSettings(tx);
+      const rules = await getSettings(tx);
+      const { holdMinutes } = rules;
       const trip = await lockTripForSeats(h.tripId, tx, [actor?.id, h.agentId, peekCustomer]);
       const role = sellerRole(actor, trip);
       if (!stopAt(trip, h.fromSeq) || !stopAt(trip, h.toSeq)) fail('form', 'Those stops are not on this trip’s route.');
-      checkSellable(trip, role, h.fromSeq, h.toSeq, now);
+      checkSellable(trip, role, h.fromSeq, h.toSeq, now, rules.saleCutoffMinutes);
+      // the admin's limit (10 at most, already checked before the database)
+      if (h.picks.length > rules.staffMaxSeats || h.people.length > rules.staffMaxSeats) {
+        fail('seats', `One booking can have at most ${rules.staffMaxSeats} ${rules.staffMaxSeats === 1 ? 'seat' : 'seats'}.`);
+      }
       const ownConductor = role === 'conductor';
 
       if (h.agentId !== null) {
@@ -755,7 +770,11 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
           freeTo: p.request!.to,
           status: 'pending',
           askedBy: actor.id,
-          escalatesAt: escalatesAt(now, atStop(trip, part.from)),
+          escalatesAt: escalatesAt(now, atStop(trip, part.from), {
+            minutes: rules.requestEscalateMinutes,
+            urgentMinutes: rules.requestEscalateUrgentMinutes,
+            urgentHours: rules.requestUrgentHours,
+          }),
           createdAt: now,
         });
         requestIds.set(p.label, Number(res.insertId));
@@ -993,6 +1012,7 @@ export async function addSeatToHold(
   if (run.from === null || run.to === null || run.from >= run.to) fail('seats', `Pick where ${label} starts and ends.`);
   const tripId = await tripOfBooking(bookingId, database);
   await seatTransaction(database, async (tx) => {
+    const rules = await getSettings(tx);
     const trip = await lockTripForSeats(tripId, tx, [actor?.id]);
     // who may act comes first: someone who may not learns nothing about the booking
     const role = sellerRole(actor, trip);
@@ -1000,7 +1020,8 @@ export async function addSeatToHold(
     if (b.status !== 'held' || !b.holdExpiresAt || b.holdExpiresAt.getTime() <= now.getTime()) {
       fail('form', STATUS_REFUSAL[b.status] ?? 'This hold has run out. Hold the seats again.');
     }
-    checkSellable(trip, role, b.fromSeq, b.toSeq, now);
+    // an added seat is a new sale: the cutoff applies
+    checkSellable(trip, role, b.fromSeq, b.toSeq, now, rules.saleCutoffMinutes);
     const r = run as Run;
     if (r.from < b.fromSeq || r.to > b.toSeq) fail('seats', `${label} has to be within ${partWords(trip, b.fromSeq, b.toSeq)}.`);
 
@@ -1009,7 +1030,7 @@ export async function addSeatToHold(
       tx.select().from(bookingPassengers).where(and(eq(bookingPassengers.id, passengerId), eq(bookingPassengers.bookingId, b.id))).limit(1),
     ]);
     if (!person) fail('form', 'That passenger is not on this booking.');
-    if (items.length >= STAFF_MAX_SEATS) fail('seats', `One booking can have at most ${STAFF_MAX_SEATS} seats.`);
+    if (items.length >= rules.staffMaxSeats) fail('seats', `One booking can have at most ${rules.staffMaxSeats} ${rules.staffMaxSeats === 1 ? 'seat' : 'seats'}.`);
     const theirs = items.filter((i) => i.passengerId === person!.id);
     if (theirs.filter((i) => i.isExtra).length >= MAX_EXTRA_SEATS) {
       fail('seats', `${person!.name} already has ${MAX_EXTRA_SEATS} extra seats. One passenger can have at most ${MAX_EXTRA_SEATS + 1} seats.`);

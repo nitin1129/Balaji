@@ -48,3 +48,114 @@
   color: var(--bk-ink);
   background: oklch(0.24 0.03 35 / 0.05);
 }
+
+/* "Need help?": the admin's phone and email (Settings, Business details), only once one is set */
+
+.bk-help {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 36ch;
+}
+
+.bk-help__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.bk-help__lead,
+.bk-help__addr,
+.bk-help__gst {
+  margin: 0;
+  color: var(--bk-ink-2);
+  font-size: 0.95rem;
+}
+
+.bk-help__addr {
+  white-space: pre-line;
+}
+
+.bk-help__gst {
+  color: var(--bk-ink-3);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-help__ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 0 -10px;
+  padding: 0;
+  list-style: none;
+}
+
+.bk-help__way {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--bk-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color 150ms;
+}
+
+.bk-help__way:hover {
+  background: oklch(0.24 0.03 35 / 0.05);
+}
+
+.bk-help__way:focus-visible {
+  outline: 2px solid var(--bk-red);
+  outline-offset: 2px;
+}
+
+.bk-help__k {
+  color: var(--bk-ink-3);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.bk-help__v {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the admin's notice to customers, over the search (/book) and the results (/search) */
+
+.bk-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--bk-line);
+  border-radius: 12px;
+  background: var(--bk-cream-hi);
+  color: var(--bk-ink);
+  box-shadow: 0 1px 2px oklch(0.3 0.03 40 / 0.06);
+}
+
+.bk-notice__icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--bk-red-deep);
+}
+
+.bk-notice__text {
+  margin: 0;
+  font-size: 0.975rem;
+  font-weight: 550;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.bk-notice--search {
+  margin-bottom: 16px;
+}

@@ -5,6 +5,7 @@ import BookingHeader from '@/components/booking/BookingHeader';
 import DateStrip from '@/components/booking/DateStrip';
 import KeepLink from '@/components/booking/KeepLink';
 import ModifySearch from '@/components/booking/ModifySearch';
+import NoticeBanner from '@/components/booking/NoticeBanner';
 import { toListed } from '@/components/booking/ResultCard';
 import ResultsView from '@/components/booking/ResultsView';
 import { dayLabel } from '@/components/booking/days';
@@ -16,6 +17,7 @@ import { istDateKey } from '@/lib/format';
 import { currentUser } from '@/lib/server/guard';
 import { isDateKey } from '@/lib/server/schedules';
 import { listCities, searchTrips } from '@/lib/server/search';
+import { getPublicSettings } from '@/lib/server/settings';
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -64,12 +66,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const { from, to, date } = readSearch(sp, today);
   if (!from && !to) redirect('/book');
 
-  const [me, cities, trips] = await Promise.all([currentUser(), listCities(), searchTrips({ from, to, istDate: date }, now)]);
+  const [me, cities, trips, site] = await Promise.all([currentUser(), listCities(), searchTrips({ from, to, istDate: date }, now), getPublicSettings()]);
+  // seats are sold up to the admin's days ahead: a later date finds nothing and says why
+  const lastDate = addDays(today, site.bookAheadDays);
+  const tooFar = date > lastDate;
   const known = (city: string) => cities.some((c) => c.toLowerCase() === city.toLowerCase());
   const sameCity = from.toLowerCase() === to.toLowerCase();
   const unknown = [from, to].filter((c) => c && !known(c));
   // only when nothing runs this way: does a bus run the other way that day?
-  const reverse = trips.length === 0 && !sameCity && unknown.length === 0 && from && to ? await searchTrips({ from: to, to: from, istDate: date }, now) : [];
+  const reverse = trips.length === 0 && !tooFar && !sameCity && unknown.length === 0 && from && to ? await searchTrips({ from: to, to: from, istDate: date }, now) : [];
 
   const tomorrow = addDays(date, 1);
   const { filters, sort } = filtersFromParams(toParams(sp));
@@ -96,13 +101,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             today={today}
             cities={cities}
             date={date}
-            startOpen={problem}
+            lastDate={lastDate}
+            startOpen={problem || tooFar}
           />
         </div>
       </div>
 
       <main className="bk-sr">
-        {!problem ? <DateStrip from={from} to={to} date={date} today={today} carry={carry.toString()} /> : null}
+        <NoticeBanner settings={site} className="bk-notice--search" />
+        {!problem ? <DateStrip from={from} to={to} date={date} today={today} carry={carry.toString()} lastDate={lastDate} /> : null}
 
         {problem ? (
           <section className="bk-none" aria-labelledby="bk-none-title">
@@ -133,6 +140,23 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 </p>
               </>
             )}
+          </section>
+        ) : tooFar ? (
+          <section className="bk-none" aria-labelledby="bk-none-title">
+            <span className="bk-none__icon" aria-hidden="true">
+              <BusIcon />
+            </span>
+            <h2 className="bk-none__title" id="bk-none-title">
+              {dayLabel(date)} is not on sale yet
+            </h2>
+            <p className="bk-none__text">
+              We sell seats up to {site.bookAheadDays} days ahead, so up to {dayLabel(lastDate)}. Pick a date up to then.
+            </p>
+            <div className="bk-none__acts">
+              <KeepLink className="bk-btn" href={searchHref(from, to, lastDate, carry)}>
+                See {dayLabel(lastDate)}
+              </KeepLink>
+            </div>
           </section>
         ) : trips.length === 0 ? (
           <section className="bk-none" aria-labelledby="bk-none-title">

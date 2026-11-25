@@ -11,7 +11,7 @@ import { CalendarIcon, FromIcon, InfoIcon, SearchIcon, SwapIcon, ToIcon } from '
 const tidy = (s: string) => s.trim().replace(/\s+/g, ' ');
 const same = (a: string, b: string) => tidy(a).toLocaleLowerCase('en-IN') === tidy(b).toLocaleLowerCase('en-IN');
 
-type Note = { field: 'from' | 'to'; text: string } | null;
+type Note = { field: 'from' | 'to' | 'date'; text: string } | null;
 
 /**
  * The search card: From and To with city suggestions from our stops (and a swap button between
@@ -25,8 +25,11 @@ export default function SearchShell({
   initial,
   label = 'Search buses',
   keepFilters = false,
+  lastDate,
 }: {
   today: string;
+  /** The last day seats are sold for (today + Settings' bookAheadDays): the date picker stops there. */
+  lastDate?: string;
   cities: string[];
   initial?: { from: string; to: string; date: string };
   label?: string;
@@ -43,6 +46,7 @@ export default function SearchShell({
   const [pending, startTransition] = useTransition();
   const fromRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const noteId = `${id}-note`;
 
@@ -68,6 +72,11 @@ export default function SearchShell({
     if (!a) return fail('from', 'Type where you board the bus.');
     if (!b) return fail('to', 'Type where you get off.');
     if (same(a, b)) return fail('to', 'From and To are the same place. Change one of them.');
+    if (lastDate && date > lastDate) {
+      setNote({ field: 'date', text: `We sell seats up to ${dayLabel(lastDate)}. Pick a date up to then.` });
+      dateRef.current?.focus();
+      return;
+    }
     if (cities.length && !known(a)) return fail('from', `Our buses do not stop at "${a}". Pick a city from the list.`);
     if (cities.length && !known(b)) return fail('to', `Our buses do not stop at "${b}". Pick a city from the list.`);
     const when = date && date >= today ? date : today;
@@ -145,8 +154,15 @@ export default function SearchShell({
             name="date"
             type="date"
             min={today}
+            max={lastDate}
+            ref={dateRef}
+            aria-describedby={note?.field === 'date' ? noteId : undefined}
+            aria-invalid={note?.field === 'date' || undefined}
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setDate(e.target.value);
+              if (note?.field === 'date') setNote(null);
+            }}
           />
         </div>
         <div className="bk-chips" role="group" aria-label="Quick dates">

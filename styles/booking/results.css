@@ -1415,3 +1415,19 @@ html:has(.bk-sheet[open]) {
     min-height: 48px;
   }
 }
+
+/* a day past the last one on sale, in the date strip: shown, not a link */
+.bk-days__day.bk-days__day--off {
+  color: var(--bk-ink-3);
+  background: transparent;
+  border-style: dashed;
+  cursor: default;
+}
+
+.bk-days__day.bk-days__day--off:hover {
+  border-color: var(--bk-line);
+}
+
+.bk-days__day.bk-days__day--off:active {
+  scale: none;
+}

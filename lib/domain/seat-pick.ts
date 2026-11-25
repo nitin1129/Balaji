@@ -4,7 +4,7 @@
 export type PickState = 'free' | 'booked' | 'held' | 'partly' | 'quota';
 export type PickSeat = { label: string; state: PickState };
 
-/** At most this many seats in one enquiry. */
+/** At most this many seats in one enquiry: the ceiling, and the default until the admin sets fewer (Settings: enquiryMaxSeats). */
 export const MAX_SEATS = 6;
 
 /**
@@ -18,15 +18,15 @@ export function canPick(seat: PickSeat): boolean {
 export type Refusal = 'max' | 'taken' | null;
 
 /** Adds or removes one seat. Taking one off always works; adding a seventh, or a seat that is taken, is refused. */
-export function togglePick(picked: string[], seat: PickSeat): { picked: string[]; refused: Refusal } {
+export function togglePick(picked: string[], seat: PickSeat, max = MAX_SEATS): { picked: string[]; refused: Refusal } {
   if (picked.includes(seat.label)) return { picked: picked.filter((l) => l !== seat.label), refused: null };
   if (!canPick(seat)) return { picked, refused: 'taken' };
-  if (picked.length >= MAX_SEATS) return { picked, refused: 'max' };
+  if (picked.length >= max) return { picked, refused: 'max' };
   return { picked: [...picked, seat.label], refused: null };
 }
 
 /** The seats in the address, kept only when they are on this map and pickable: each once, map order, at most six. */
-export function parseSeatsParam(value: string | null | undefined, map: PickSeat[]): string[] {
+export function parseSeatsParam(value: string | null | undefined, map: PickSeat[], max = MAX_SEATS): string[] {
   const asked = new Set(
     String(value ?? '')
       .split(',')
@@ -36,14 +36,14 @@ export function parseSeatsParam(value: string | null | undefined, map: PickSeat[
   return map
     .filter((s) => asked.has(s.label.toUpperCase()) && canPick(s))
     .map((s) => s.label)
-    .slice(0, MAX_SEATS);
+    .slice(0, max);
 }
 
 /**
  * The seats in the address, read for the page: the ones kept (as parseSeatsParam), the known ones that
  * are not pickable for this part (`taken`), and pickable ones past the sixth (`extra`), so both can be named.
  */
-export function readSeatsParam(value: string | null | undefined, map: PickSeat[]): { picked: string[]; taken: string[]; extra: string[] } {
+export function readSeatsParam(value: string | null | undefined, map: PickSeat[], max = MAX_SEATS): { picked: string[]; taken: string[]; extra: string[] } {
   const asked = new Set(
     String(value ?? '')
       .split(',')
@@ -53,22 +53,22 @@ export function readSeatsParam(value: string | null | undefined, map: PickSeat[]
   const mentioned = map.filter((s) => asked.has(s.label.toUpperCase()));
   const pickable = mentioned.filter(canPick).map((s) => s.label);
   return {
-    picked: pickable.slice(0, MAX_SEATS),
+    picked: pickable.slice(0, max),
     taken: mentioned.filter((s) => !canPick(s)).map((s) => s.label),
-    extra: pickable.slice(MAX_SEATS),
+    extra: pickable.slice(max),
   };
 }
 
 const listed = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 
 /** What to say about seats from the address that were not kept; null when there is nothing to say. */
-export function seatsNotice({ taken, extra }: { taken: string[]; extra: string[] }): string | null {
+export function seatsNotice({ taken, extra }: { taken: string[]; extra: string[] }, max = MAX_SEATS): string | null {
   const parts: string[] = [];
   if (taken.length) {
     const one = taken.length === 1;
     parts.push(`${listed(taken)} ${one ? 'is' : 'are'} not free for this part of the trip any more, so we took ${one ? 'it' : 'them'} off.`);
   }
-  if (extra.length) parts.push(`We kept the first ${MAX_SEATS} seats. ${listed(extra)} ${extra.length === 1 ? 'was' : 'were'} left off.`);
+  if (extra.length) parts.push(`We kept the first ${max === 1 ? 'seat' : `${max} seats`}. ${listed(extra)} ${extra.length === 1 ? 'was' : 'were'} left off.`);
   return parts.length ? parts.join(' ') : null;
 }
 

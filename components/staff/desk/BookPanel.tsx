@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { AlertIcon, CheckIcon, ChevronRightIcon, TicketIcon } from '@/components/icons';
-import { STAFF_MAX_SEATS, cleanUtr } from '@/lib/domain/booking';
+import { cleanUtr } from '@/lib/domain/booking';
 import { AGE_WRONG, GENDER_MISSING, NAME_MISSING } from '@/lib/domain/enquiry';
 import { formatRupees } from '@/lib/format';
 import { confirmBookingAction, holdSeatsAction, releaseHoldAction, type BookingErrors } from '@/lib/server/booking-actions';
@@ -55,6 +55,7 @@ export default function BookPanel({
   agents,
   canAskConductor,
   windowOpen,
+  maxSeats,
   surcharge,
   prefill,
   bookingHref,
@@ -72,6 +73,8 @@ export default function BookPanel({
   agents: AgentOption[];
   canAskConductor: boolean;
   windowOpen: boolean;
+  /** The most seats one booking may have (Settings: staffMaxSeats). */
+  maxSeats: number;
   surcharge: { percent: number; name: string | null };
   prefill?: DeskPrefill;
   bookingHref: (id: number) => string;
@@ -365,7 +368,7 @@ export default function BookPanel({
                 <p className="dk-empty__title">{windowOpen ? 'Pick seats on the map' : 'Sales are closed for this part'}</p>
                 <p className="dk-empty__text">
                   {windowOpen
-                    ? `Each seat gets a row for its passenger. Up to ${STAFF_MAX_SEATS} seats in one booking.`
+                    ? `Each seat gets a row for its passenger. Up to ${maxSeats} ${maxSeats === 1 ? 'seat' : 'seats'} in one booking.`
                     : 'Press a seat to see who is on it.'}
                 </p>
               </div>

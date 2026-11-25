@@ -3,6 +3,8 @@ import { eq } from 'drizzle-orm';
 import { buses, busPhotos, fares, routes, seatLegs, seats, stops, surcharges, trips } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { listCities, searchTrips } from '@/lib/server/search';
+import { saveSettings } from '@/lib/server/settings';
+import { users } from '@/lib/db/schema';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
 
 let db: Db;
@@ -316,5 +318,20 @@ describe('listCities', () => {
     await expect(listCities(db, NOW)).resolves.toEqual(['Coimbatore', 'Ooty']);
     await db.update(trips).set({ status: 'cancelled' }).where(eq(trips.id, tripId));
     await expect(listCities(db, NOW)).resolves.toEqual([]);
+  });
+});
+
+describe('days to book ahead', () => {
+  it('finds nothing past the days set, and finds the last day itself', async () => {
+    const busId = await addBus();
+    const routeId = await addRoute();
+    // Tue 24 Nov + 30 days is Thu 24 Dec; a bus on 24 Dec and one on 25 Dec
+    await addTrip(busId, routeId, new Date('2026-12-24T16:00:00Z'));
+    await addTrip(busId, routeId, new Date('2026-12-25T16:00:00Z'));
+    const [a] = await db.insert(users).values({ role: 'admin', name: 'Owner', status: 'active' });
+    expect(await searchTrips(q('Chennai', 'Madurai', '2026-12-25'), NOW, db)).toHaveLength(1);
+    await saveSettings({ bookAheadDays: 30 }, Number(a.insertId), db);
+    expect(await searchTrips(q('Chennai', 'Madurai', '2026-12-24'), NOW, db)).toHaveLength(1);
+    expect(await searchTrips(q('Chennai', 'Madurai', '2026-12-25'), NOW, db)).toHaveLength(0);
   });
 });

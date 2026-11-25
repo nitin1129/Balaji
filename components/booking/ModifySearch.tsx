@@ -16,6 +16,7 @@ export default function ModifySearch({
   today,
   cities,
   date,
+  lastDate,
   startOpen = false,
 }: {
   from: string;
@@ -25,6 +26,8 @@ export default function ModifySearch({
   today: string;
   cities: string[];
   date: string;
+  /** The last day seats are sold for. */
+  lastDate?: string;
   startOpen?: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
@@ -46,7 +49,7 @@ export default function ModifySearch({
         </button>
       </div>
       <div className="bk-mod__form" id="bk-mod-form">
-        <SearchShell today={today} cities={cities} initial={{ from, to, date }} label="Change your search" keepFilters />
+        <SearchShell today={today} cities={cities} initial={{ from, to, date }} lastDate={lastDate} label="Change your search" keepFilters />
       </div>
     </div>
   );

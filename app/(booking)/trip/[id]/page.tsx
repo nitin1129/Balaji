@@ -17,7 +17,17 @@ import { parseStopSeq, parseTripId } from '@/lib/domain/trip-params';
 import { formatIstDate, formatIstTime, formatPhone, formatRupees, istDateKey } from '@/lib/format';
 import { currentUser } from '@/lib/server/guard';
 import { getTripSeatMap, TripMapError, type TripSeat, type TripSeatMap } from '@/lib/server/seatmap';
+import { getPublicSettings } from '@/lib/server/settings';
 import { getCustomerProfile } from '@/lib/server/users';
+
+/** The icons beside the "Good to know" lines, in turn. */
+const RULE_ICONS = [EnquiryIcon, InfoIcon, TicketIcon, LiveIcon];
+
+/** "Cancelling. Ask from My trips." as its title ("Cancelling.") and the rest; a line of one sentence is all title. */
+function ruleParts(line: string): { lead: string; rest: string } {
+  const m = /^(.+?[.!?:])\s+(.+)$/.exec(line);
+  return m ? { lead: m[1], rest: m[2] } : { lead: line, rest: '' };
+}
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -100,7 +110,7 @@ function daysBetween(a: Date, b: Date): number {
 export default async function TripPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Params> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const q = readParams(id, sp);
-  const [me, map] = await Promise.all([currentUser(), load(q.id, q.from, q.to)]);
+  const [me, map, site] = await Promise.all([currentUser(), load(q.id, q.from, q.to), getPublicSettings()]);
 
   if ('problem' in map) {
     const here = `/trip/${encodeURIComponent(id)}`;
@@ -155,7 +165,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   });
 
   // the seats in the address: kept, or named in a note (taken since, or past the sixth)
-  const fromAddress = readSeatsParam(one(sp.seats), seats.map((s) => ({ label: s.label, state: s.pick })));
+  const fromAddress = readSeatsParam(one(sp.seats), seats.map((s) => ({ label: s.label, state: s.pick })), site.enquiryMaxSeats);
   const initialPicked = fromAddress.picked;
   const step = isStep(one(sp.step)) ? (one(sp.step) as 'seats' | 'points' | 'details') : 'seats';
 
@@ -213,7 +223,8 @@ export default async function TripPage({ params, searchParams }: { params: Promi
           drop={drop}
           initialPicked={initialPicked}
           initialStep={step}
-          startNotice={seatsNotice(fromAddress)}
+          startNotice={seatsNotice(fromAddress, site.enquiryMaxSeats)}
+          maxSeats={site.enquiryMaxSeats}
           details={<EnquiryForm who={who} />}
         />
 
@@ -268,33 +279,28 @@ export default async function TripPage({ params, searchParams }: { params: Promi
             </div>
           </div>
 
-          <h3 className="bk-ta__h bk-ta__h--rules">Good to know</h3>
-          <ul className="bk-rules">
-            <li>
-              <EnquiryIcon />
-              <div>
-                <strong>Booking is by enquiry.</strong> Send your seats and details. Our team or an agent confirms the seats and the fare, then you pay and get your ticket.
-              </div>
-            </li>
-            <li>
-              <InfoIcon />
-              <div>
-                <strong>Seats free part of the way.</strong> The conductor decides on these. If they say yes, you may get this seat for part of the trip and another seat for the rest.
-              </div>
-            </li>
-            <li>
-              <TicketIcon />
-              <div>
-                <strong>Cancelling.</strong> Ask from My trips. Our team tells you what can be refunded before anything is final.
-              </div>
-            </li>
-            <li>
-              <LiveIcon />
-              <div>
-                <strong>On the day.</strong> Times are India time. Be at your boarding point a little early with your ticket on your phone.
-              </div>
-            </li>
-          </ul>
+          {site.tripRules.length ? (
+            <>
+              <h3 className="bk-ta__h bk-ta__h--rules">Good to know</h3>
+              <ul className="bk-rules">
+                {site.tripRules.map((line, i) => {
+                  // the admin's lines (Settings, Booking site): the first sentence reads as the line's title
+                  const { lead, rest } = ruleParts(line);
+                  const Icon = RULE_ICONS[i % RULE_ICONS.length];
+                  return (
+                    <li key={i}>
+                      <Icon />
+                      <div>
+                        {lead ? <strong>{lead}</strong> : null}
+                        {lead && rest ? ' ' : null}
+                        {rest}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : null}
         </section>
       </main>
 

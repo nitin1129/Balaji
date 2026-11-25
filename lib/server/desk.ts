@@ -9,6 +9,7 @@ import { boardingDateKey, partFare } from '@/lib/domain/pricing';
 import { seatState, type Leg } from '@/lib/domain/segments';
 import type { SessionUser } from '@/lib/roles';
 import type { TripSeat, TripStop } from '@/lib/server/seatmap';
+import { getSettings } from '@/lib/server/settings';
 import type { Person } from '@/lib/server/trips';
 
 /* The trip desk: one trip's seats as staff see them, for the part of the route being sold. Unlike
@@ -63,6 +64,8 @@ export type TripDesk = {
   /** Confirmed bookings on the whole trip; null for the ticket team, who do not see takings. */
   takingsPaise: number | null;
   viewer: { canSellQuota: boolean; windowOpen: boolean; why: string | null };
+  /** The most seats one staff booking may have (Settings: staffMaxSeats). */
+  staffMaxSeats: number;
 };
 
 const MIN = 60_000;
@@ -136,7 +139,7 @@ export async function getTripDesk(
   const dropAt = new Date(t.departAt.getTime() + to.minutesFromStart * MIN);
   const boardDate = boardingDateKey(t.departAt, from.minutesFromStart);
 
-  const [seatRows, legRows, fareRows, ruleRows, waiting, takings] = await Promise.all([
+  const [seatRows, legRows, fareRows, ruleRows, waiting, takings, settingsNow] = await Promise.all([
     database
       .select({ id: seats.id, label: seats.label, kind: seats.kind, deck: seats.deck, row: seats.row, col: seats.col, isQuota: seats.isQuota, isDouble: seats.isDouble })
       .from(seats)
@@ -183,14 +186,20 @@ export async function getTripDesk(
       .select({ total: sum(bookings.totalPaise) })
       .from(bookings)
       .where(and(eq(bookings.tripId, t.id), eq(bookings.status, 'confirmed'))),
+    getSettings(database),
   ]);
 
   // may this viewer sell this part now, and if not, why
   let why: string | null = null;
   if (t.status === 'cancelled') why = 'This trip has been cancelled';
   else if (!t.isActive) why = `${t.code} is not in service`;
-  else if (!sellWindow(ownConductor ? 'conductor' : role, boardAt, dropAt, now) || (t.status === 'departed' && !ownConductor)) {
-    why = ownConductor ? `The bus has reached ${to.city}` : `The bus has left ${from.city}`;
+  else if (!sellWindow(ownConductor ? 'conductor' : role, boardAt, dropAt, now, settingsNow.saleCutoffMinutes) || (t.status === 'departed' && !ownConductor)) {
+    const cut = settingsNow.saleCutoffMinutes;
+    why = ownConductor
+      ? `The bus has reached ${to.city}`
+      : boardAt.getTime() > now.getTime() && t.status !== 'departed'
+        ? `Sales close ${cut} ${cut === 1 ? 'minute' : 'minutes'} before boarding`
+        : `The bus has left ${from.city}`;
   }
   const windowOpen = why === null;
 
@@ -284,6 +293,7 @@ export async function getTripDesk(
     // the ticket team does not see takings: the figure never leaves the server for them
     takingsPaise: role === 'team' ? null : Number(takings[0]?.total ?? 0),
     viewer: { canSellQuota: ownConductor, windowOpen, why },
+    staffMaxSeats: settingsNow.staffMaxSeats,
   };
 }
 

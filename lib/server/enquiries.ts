@@ -13,7 +13,8 @@ import {
 } from '@/lib/db/schema';
 import { canCancel, checkPassenger } from '@/lib/domain/enquiry';
 import { MAX_ROUTE_MINUTES } from '@/lib/domain/routes';
-import { MAX_SEATS } from '@/lib/domain/seat-pick';
+import type { Settings } from '@/lib/domain/settings';
+import { getSettings } from '@/lib/server/settings';
 import { logActivity } from '@/lib/server/activity';
 import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
 import { getTripSeatMap, TripMapError } from '@/lib/server/seatmap';
@@ -56,10 +57,12 @@ export class EnquiryError extends Error {
 /** A second press within this long, for the same seats on the same trip and part, is the same enquiry. */
 export const DUPLICATE_WINDOW_MS = 60_000;
 
-/** The limits on one customer: open enquiries for one trip, open ones for trips still to come, and sent in a day. */
-export const MAX_OPEN_PER_TRIP = 3;
-export const MAX_OPEN_AHEAD = 10;
-export const MAX_SENT_PER_DAY = 20;
+/*
+ * The limits on one customer (seats in one enquiry, open enquiries for one trip, open ones for trips
+ * still to come, sent in a day) are the admin's: Settings (enquiryMax...), read with each send.
+ */
+type Limits = Pick<Settings, 'enquiryMaxSeats' | 'enquiryMaxOpenPerTrip' | 'enquiryMaxOpenAhead' | 'enquiryMaxPerDay'>;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const DAY_MS = 86_400_000;
 
 const NOT_A_CUSTOMER = 'Log in with a customer account to send an enquiry.';
@@ -69,10 +72,10 @@ const whole = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) 
 const parseJson = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T) : (v as T));
 const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join(',') === [...b].sort().join(',');
 
-/** The seat labels as sent: a list of 1 to 6 labels, each once (case does not matter). */
-function readSeats(value: unknown): { labels: string[] } | { error: string } {
+/** The seat labels as sent: a list of 1 to `max` labels, each once (case does not matter). */
+function readSeats(value: unknown, max: number): { labels: string[] } | { error: string } {
   if (!Array.isArray(value) || value.length === 0) return { error: 'Pick at least one seat on the map.' };
-  if (value.length > MAX_SEATS) return { error: `One enquiry can ask for at most ${MAX_SEATS} seats.` };
+  if (value.length > max) return { error: `One enquiry can ask for at most ${plural(max, 'seat', 'seats')}.` };
   const labels: string[] = [];
   for (const v of value) {
     const label = typeof v === 'string' ? v.trim().toUpperCase().slice(0, 16) : '';
@@ -96,12 +99,13 @@ export async function createEnquiry(
   const f = (input !== null && typeof input === 'object' ? input : {}) as Partial<EnquiryInput>;
   const errors: EnquiryErrors = {};
 
-  const seatsRead = readSeats(f.seats);
+  const limits: Limits = await getSettings(database);
+  const seatsRead = readSeats(f.seats, limits.enquiryMaxSeats);
   if ('error' in seatsRead) errors.seats = seatsRead.error;
   const labels = 'labels' in seatsRead ? seatsRead.labels : [];
 
   const people: EnquiryPassenger[] = [];
-  if (!Array.isArray(f.passengers) || (labels.length > 0 && f.passengers.length !== labels.length) || f.passengers.length > MAX_SEATS) {
+  if (!Array.isArray(f.passengers) || (labels.length > 0 && f.passengers.length !== labels.length) || f.passengers.length > limits.enquiryMaxSeats) {
     errors.passengers = labels.length ? `Add one passenger for each seat: ${labels.length} in all.` : 'Add one passenger for each seat.';
   } else {
     f.passengers.forEach((p, i) => {
@@ -144,7 +148,7 @@ export async function createEnquiry(
     const twin = recent.find((r) => r.fromSeq === fromSeq && r.toSeq === toSeq && sameSet(parseJson<EnquirySeat[]>(r.seats).map((s) => s.label), labels));
     if (twin) throw new EnquiryError({ form: 'You sent this enquiry a moment ago. It is in My trips.' }, twin.id);
 
-    await checkLimits(customerId, tripId, now, tx);
+    await checkLimits(customerId, tripId, now, tx, limits);
 
     // the trip and its seats as they are right now (seatState for this part, at `now`: an expired
     // hold is free; a live hold or request is not), with this part's prices: the map the customer saw
@@ -220,7 +224,8 @@ export async function createEnquiry(
  * (so two sends of theirs count one after the other): open enquiries for this trip, open ones whose
  * bus has not yet reached their boarding stop, and every one sent in the last 24 hours.
  */
-async function checkLimits(customerId: number, tripId: number, now: Date, tx: DbOrTx): Promise<void> {
+async function checkLimits(customerId: number, tripId: number, now: Date, tx: DbOrTx, limits: Limits): Promise<void> {
+  const { enquiryMaxOpenPerTrip: perTrip, enquiryMaxOpenAhead: ahead, enquiryMaxPerDay: perDay } = limits;
   const over = (text: string) => new EnquiryError({ form: `${text} Cancel one in My trips to send another.` }, undefined, true);
   const open = await tx
     .select({ tripId: enquiries.tripId, fromSeq: enquiries.fromSeq, routeId: trips.routeId, departAt: trips.departAt })
@@ -235,10 +240,10 @@ async function checkLimits(customerId: number, tripId: number, now: Date, tx: Db
         gt(trips.departAt, new Date(now.getTime() - MAX_ROUTE_MINUTES * MIN)),
       ),
     );
-  if (open.filter((e) => e.tripId === tripId).length >= MAX_OPEN_PER_TRIP) {
-    throw over(`You already have ${MAX_OPEN_PER_TRIP} open enquiries for this bus.`);
+  if (open.filter((e) => e.tripId === tripId).length >= perTrip) {
+    throw over(`You already have ${plural(perTrip, 'open enquiry', 'open enquiries')} for this bus.`);
   }
-  if (open.length >= MAX_OPEN_AHEAD) {
+  if (open.length >= ahead) {
     // still to come: the bus has not yet reached the boarding stop
     const routeIds = [...new Set(open.map((e) => e.routeId))];
     const stopRows = await tx
@@ -247,17 +252,17 @@ async function checkLimits(customerId: number, tripId: number, now: Date, tx: Db
       .where(inArray(stops.routeId, routeIds));
     const boardAt = (e: (typeof open)[number]) =>
       e.departAt.getTime() + (stopRows.find((s) => s.routeId === e.routeId && s.seq === e.fromSeq)?.minutes ?? 0) * MIN;
-    if (open.filter((e) => boardAt(e) > now.getTime()).length >= MAX_OPEN_AHEAD) {
-      throw over(`You have ${MAX_OPEN_AHEAD} open enquiries for trips still to come.`);
+    if (open.filter((e) => boardAt(e) > now.getTime()).length >= ahead) {
+      throw over(`You have ${plural(ahead, 'open enquiry', 'open enquiries')} for trips still to come.`);
     }
   }
   const [{ n }] = await tx
     .select({ n: count() })
     .from(enquiries)
     .where(and(eq(enquiries.customerId, customerId), gt(enquiries.createdAt, new Date(now.getTime() - DAY_MS))));
-  if (Number(n) >= MAX_SENT_PER_DAY) {
+  if (Number(n) >= perDay) {
     throw new EnquiryError(
-      { form: `You have sent ${MAX_SENT_PER_DAY} enquiries in the last 24 hours, the most for one day. Try again later, and follow the ones you sent in My trips.` },
+      { form: `You have sent ${plural(perDay, 'enquiry', 'enquiries')} in the last 24 hours, the most for one day. Try again later, and follow the ones you sent in My trips.` },
       undefined,
       true,
     );

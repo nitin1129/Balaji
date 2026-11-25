@@ -13,6 +13,7 @@ import {
 } from '@/lib/server/enquiries';
 import { updateBus } from '@/lib/server/buses';
 import { cancelTrip } from '@/lib/server/trips';
+import { saveSettings } from '@/lib/server/settings';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
 
 // the actions ask who is signed in: stand in for the session
@@ -632,5 +633,29 @@ describe('the enquiry actions', () => {
       vi.doUnmock('@/lib/server/enquiries');
       vi.resetModules();
     }
+  });
+});
+
+describe('enquiry limits from Settings', () => {
+  it('follows the seats, open-per-trip, open-ahead and per-day caps set by the admin', async () => {
+    const w = await world();
+    const owner = await addUser('Owner', 'admin');
+    await saveSettings({ enquiryMaxSeats: 1 }, owner, db);
+    let e = await refused(createEnquiry(input(w.tripId), w.meena, NOW, db));
+    expect(e.fields.seats).toBe('One enquiry can ask for at most 1 seat.');
+
+    await saveSettings({ enquiryMaxSeats: 6, enquiryMaxOpenPerTrip: 1 }, owner, db);
+    await createEnquiry(input(w.tripId, { seats: ['S1'], passengers: [passenger()] }), w.meena, NOW, db);
+    e = await refused(createEnquiry(input(w.tripId, { seats: ['S2'], passengers: [passenger()] }), w.meena, new Date(NOW.getTime() + 2 * MIN), db));
+    expect(e.fields.form).toContain('You already have 1 open enquiry for this bus.');
+
+    await saveSettings({ enquiryMaxOpenPerTrip: 10, enquiryMaxOpenAhead: 1 }, owner, db);
+    const other = await addTrip(w.busId, w.routeId, new Date(NIGHT_BUS.getTime() + 24 * 60 * MIN));
+    e = await refused(createEnquiry(input(other, { seats: ['S2'], passengers: [passenger()] }), w.meena, new Date(NOW.getTime() + 4 * MIN), db));
+    expect(e.fields.form).toContain('You have 1 open enquiry for trips still to come.');
+
+    await saveSettings({ enquiryMaxOpenAhead: 50, enquiryMaxPerDay: 1 }, owner, db);
+    e = await refused(createEnquiry(input(other, { seats: ['S3'], passengers: [passenger()] }), w.meena, new Date(NOW.getTime() + 6 * MIN), db));
+    expect(e.fields.form).toContain('You have sent 1 enquiry in the last 24 hours');
   });
 });

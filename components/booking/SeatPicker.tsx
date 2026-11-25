@@ -21,6 +21,7 @@ export default function SeatPicker({
   decks,
   picked,
   fares,
+  maxSeats = MAX_SEATS,
   notice,
   onToggle,
   onBlocked,
@@ -29,6 +30,8 @@ export default function SeatPicker({
   decks: DeckSizes;
   picked: string[];
   fares: ClassFare[];
+  /** The most seats one enquiry may ask for (Settings: enquiryMaxSeats). */
+  maxSeats?: number;
   notice: SeatNotice;
   onToggle: (seat: PickerSeat) => void;
   onBlocked: (seat: PickerSeat) => void;
@@ -50,7 +53,7 @@ export default function SeatPicker({
     <div className="bk-sp">
       <div className="bk-sp__top">
         <p className="bk-sp__lead">
-          <strong>{free === 0 ? 'No seats free' : `${free} ${free === 1 ? 'seat' : 'seats'} free`}</strong> for your part of the trip. Pick up to {MAX_SEATS}.
+          <strong>{free === 0 ? 'No seats free' : `${free} ${free === 1 ? 'seat' : 'seats'} free`}</strong> for your part of the trip. Pick up to {maxSeats}.
         </p>
         {fares.length ? (
           <ul className="bk-sp__fares" aria-label="Fares for your trip">

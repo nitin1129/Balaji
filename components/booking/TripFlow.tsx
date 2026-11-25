@@ -55,6 +55,7 @@ export default function TripFlow({
   initialPicked,
   initialStep,
   startNotice = null,
+  maxSeats = MAX_SEATS,
   details,
 }: {
   part: TripPart;
@@ -67,6 +68,8 @@ export default function TripFlow({
   initialStep: Step;
   /** About seats the address asked for that were not kept (taken since, or past the sixth): said once, after load. */
   startNotice?: string | null;
+  /** The most seats one enquiry may ask for (Settings: enquiryMaxSeats). */
+  maxSeats?: number;
   /** Step 3's content (the enquiry form comes in here). */
   details: React.ReactNode;
 }) {
@@ -152,11 +155,11 @@ export default function TripFlow({
   }
 
   function toggle(seat: PickerSeat) {
-    const r = togglePick(picked, { label: seat.label, state: seat.pick });
+    const r = togglePick(picked, { label: seat.label, state: seat.pick }, maxSeats);
     if (r.refused === 'max') {
       setNotice({
         tone: 'warn',
-        text: `That’s ${MAX_SEATS} seats, the most for one enquiry. Take one off to pick ${seat.label}, or tell us about a bigger group in your details.`,
+        text: `That’s ${maxSeats === 1 ? '1 seat' : `${maxSeats} seats`}, the most for one enquiry. Take one off to pick ${seat.label}, or tell us about a bigger group in your details.`,
       });
       return;
     }
@@ -244,7 +247,7 @@ export default function TripFlow({
             {step === 'seats' ? 'Select seats' : step === 'points' ? 'Boarding & drop' : 'Your details'}
           </h2>
           {step === 'seats' ? (
-            <SeatPicker seats={seats} decks={decks} picked={picked} fares={fares} notice={notice} onToggle={toggle} onBlocked={(s) => setNotice({ tone: 'info', text: whyNot(s) })} />
+            <SeatPicker seats={seats} decks={decks} picked={picked} fares={fares} maxSeats={maxSeats} notice={notice} onToggle={toggle} onBlocked={(s) => setNotice({ tone: 'info', text: whyNot(s) })} />
           ) : step === 'points' ? (
             <>
               <BoardingDropPicker board={board} drop={drop} fromSeq={part.fromSeq} toSeq={part.toSeq} pending={pending} onChange={changePoint} />
