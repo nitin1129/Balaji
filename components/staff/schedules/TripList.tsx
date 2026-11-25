@@ -208,7 +208,7 @@ function TripRow({
       {open === 'cancel' ? (
         <div className="tr-panel tr-confirm" role="group" aria-label={`Cancel the ${label} trip`}>
           <p>
-            Cancel the <strong>{label}</strong> trip on {formatIstDate(depart)}? It is taken off sale.{t.scheduleId === null ? '' : ' The schedule’s other trips stay.'}
+            Cancel the <strong>{label}</strong> trip on {formatIstDate(depart)}? It is taken off sale, and any open enquiries for it are cancelled; customers see it as cancelled by Bus Radio.{t.scheduleId === null ? '' : ' The schedule’s other trips stay.'}
           </p>
           {error ? (
             <p className="st-field__error" role="alert">

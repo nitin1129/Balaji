@@ -11,7 +11,8 @@ export const metadata: Metadata = { title: 'Page not found · Bus Radio' };
  * else's), or a mistyped link. Next answers it with a 404 and noindex.
  */
 export default async function BookingNotFound() {
-  const me = await currentUser();
+  // a database outage must not turn the 404 into the error page: show it signed out instead
+  const me = await currentUser().catch(() => null);
   return (
     <LostPage
       me={me}

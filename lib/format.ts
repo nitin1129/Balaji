@@ -101,7 +101,7 @@ export function andMore(names: string[]): string {
 /** What switching a bus off leaves behind: "4 trips still to come use this bus. ..." (null for none). */
 export function busTripsAheadNote(n: number): string | null {
   if (n <= 0) return null;
-  return `${n} ${n === 1 ? 'trip' : 'trips'} still to come ${n === 1 ? 'uses' : 'use'} this bus. They stay on the Trips page and passengers stop seeing them.`;
+  return `${n} ${n === 1 ? 'trip' : 'trips'} still to come ${n === 1 ? 'uses' : 'use'} this bus. They stay on the Trips page and passengers stop seeing them. Open enquiries on them are cancelled.`;
 }
 
 /** What switching a person off leaves behind: "4 trips still to come have Ravi. ..." (null for none). */
