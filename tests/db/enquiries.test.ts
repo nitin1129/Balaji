@@ -11,6 +11,8 @@ import {
   listMyEnquiries,
   type EnquiryInput,
 } from '@/lib/server/enquiries';
+import { updateBus } from '@/lib/server/buses';
+import { cancelTrip } from '@/lib/server/trips';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
 
 // the actions ask who is signed in: stand in for the session
@@ -284,9 +286,13 @@ describe('createEnquiry', () => {
     // same seats in another order, 59 s later
     const again = await refusal(createEnquiry(input(tripId, { seats: ['S1', 'L1'] }), meena, new Date(NOW.getTime() + 59_000), db));
     expect(again.form).toMatch(/You sent this enquiry a moment ago/);
-    // other seats, or another customer: fine
-    await expect(createEnquiry(input(tripId, { seats: ['S2', 'S3'] }), meena, new Date(NOW.getTime() + 5_000), db)).resolves.toBeTruthy();
+    // other seats, the same seats for another part of the route, or another customer: fine
+    const others = await createEnquiry(input(tripId, { seats: ['S2', 'S3'] }), meena, new Date(NOW.getTime() + 5_000), db);
+    const part = await createEnquiry(input(tripId, { fromSeq: 1 }), meena, new Date(NOW.getTime() + 6_000), db);
     await expect(createEnquiry(input(tripId), ravi, new Date(NOW.getTime() + 5_000), db)).resolves.toBeTruthy();
+    // (cancelled again, to stay under the limit of open enquiries for one trip)
+    await cancelMyEnquiry(others.id, meena, db, new Date(NOW.getTime() + 7_000));
+    await cancelMyEnquiry(part.id, meena, db, new Date(NOW.getTime() + 8_000));
     // after a minute: fine
     await expect(createEnquiry(input(tripId), meena, new Date(NOW.getTime() + 61_000), db)).resolves.toBeTruthy();
 
@@ -322,6 +328,160 @@ describe('createEnquiry', () => {
     const { id } = await createEnquiry(input(tripId), meena, NOW, db);
     await cancelMyEnquiry(id, meena, db, new Date(NOW.getTime() + 10_000));
     await expect(createEnquiry(input(tripId), meena, new Date(NOW.getTime() + 20_000), db)).resolves.toBeTruthy();
+  });
+});
+
+/** An enquiry written straight to the table: for the limits, which count rows, not how they came. */
+async function seedEnquiry(customerId: number, tripId: number, status: 'sent' | 'claimed' | 'cancelled' | 'expired' | 'ticketed', createdAt: Date, label = 'S7') {
+  const [res] = await db.insert(enquiries).values({
+    customerId,
+    tripId,
+    fromSeq: 0,
+    toSeq: 2,
+    seats: [{ label, seatClass: 'seater', farePaise: 50_000, partly: false, fareProvisional: false }],
+    passengers: [{ name: 'Meena R', age: 34, gender: 'female' }],
+    contactPhone: '9840012345',
+    totalPaise: 50_000,
+    status,
+    createdAt,
+  });
+  return Number(res.insertId);
+}
+
+/** The refusal itself, for its flags. */
+async function refused(p: Promise<unknown>): Promise<EnquiryError> {
+  try {
+    await p;
+  } catch (error) {
+    if (error instanceof EnquiryError) return error;
+    throw error;
+  }
+  throw new Error('expected a refusal');
+}
+
+describe('the limits on enquiries', () => {
+  const one = (tripId: number, label: string) => input(tripId, { seats: [label], passengers: [passenger()] });
+
+  it('takes at most 3 open enquiries from one customer for one trip', async () => {
+    const { tripId, meena, ravi } = await world();
+    const ids: number[] = [];
+    for (const [i, label] of ['S1', 'S2', 'S3'].entries()) ids.push((await createEnquiry(one(tripId, label), meena, new Date(NOW.getTime() + i * MIN), db)).id);
+    const no = await refused(createEnquiry(one(tripId, 'S5'), meena, new Date(NOW.getTime() + 5 * MIN), db));
+    expect(no.fields.form).toMatch(/already have 3 open enquiries for this bus/);
+    expect(no.myTrips).toBe(true);
+    // another customer is not counted against her
+    await expect(createEnquiry(one(tripId, 'S5'), ravi, new Date(NOW.getTime() + 5 * MIN), db)).resolves.toBeTruthy();
+    // a closed one no longer counts
+    await cancelMyEnquiry(ids[0], meena, db, new Date(NOW.getTime() + 6 * MIN));
+    await expect(createEnquiry(one(tripId, 'S6'), meena, new Date(NOW.getTime() + 7 * MIN), db)).resolves.toBeTruthy();
+  });
+
+  it('takes at most 10 open enquiries for trips still to come', async () => {
+    const { busId, routeId, meena } = await world();
+    const day = 86_400_000;
+    const tripIds: number[] = [];
+    for (let i = 0; i < 11; i++) tripIds.push(await addTrip(busId, routeId, new Date(NIGHT_BUS.getTime() + (i + 1) * day)));
+    const firstTen: number[] = [];
+    for (let i = 0; i < 10; i++) firstTen.push((await createEnquiry(one(tripIds[i], 'S1'), meena, new Date(NOW.getTime() + i * MIN), db)).id);
+    const no = await refused(createEnquiry(one(tripIds[10], 'S1'), meena, new Date(NOW.getTime() + 20 * MIN), db));
+    expect(no.fields.form).toMatch(/10 open enquiries for trips still to come/);
+    expect(no.myTrips).toBe(true);
+    // a closed one no longer counts
+    await db.update(enquiries).set({ status: 'expired' }).where(eq(enquiries.id, firstTen[0]));
+    await expect(createEnquiry(one(tripIds[10], 'S1'), meena, new Date(NOW.getTime() + 21 * MIN), db)).resolves.toBeTruthy();
+    // nor one whose bus has already left her stop
+    const gone = await addTrip(busId, routeId, new Date(NOW.getTime() - 60 * MIN));
+    await seedEnquiry(meena, gone, 'sent', new Date(NOW.getTime() - 2 * day));
+    expect((await refused(createEnquiry(one(tripIds[10], 'S2'), meena, new Date(NOW.getTime() + 22 * MIN), db))).fields.form).toMatch(/10 open/);
+    await db.update(enquiries).set({ status: 'cancelled' }).where(eq(enquiries.id, firstTen[1]));
+    await expect(createEnquiry(one(tripIds[10], 'S2'), meena, new Date(NOW.getTime() + 23 * MIN), db)).resolves.toBeTruthy();
+  });
+
+  it('takes at most 20 enquiries in 24 hours, cancelled ones included', async () => {
+    const { tripId, meena } = await world();
+    for (let i = 0; i < 20; i++) await seedEnquiry(meena, tripId, 'cancelled', new Date(NOW.getTime() - (23 * 60 - i) * MIN));
+    const no = await refused(createEnquiry(one(tripId, 'S1'), meena, NOW, db));
+    expect(no.fields.form).toMatch(/20 enquiries in the last 24 hours/);
+    expect(no.myTrips).toBe(true);
+    // the oldest falls out of the 24 hours: one more may go
+    await expect(createEnquiry(one(tripId, 'S1'), meena, new Date(NOW.getTime() + 61 * MIN), db)).resolves.toBeTruthy();
+    expect(await db.select().from(enquiries)).toHaveLength(21);
+  });
+});
+
+describe('Bus Radio closing enquiries', () => {
+  const MS_DAY = 86_400_000;
+  /** Comfortably ahead of the real clock: cancelTrip and updateBus look at the time now. */
+  const AHEAD = new Date(Math.ceil((Date.now() + 3 * MS_DAY) / MIN) * MIN);
+  const statusOf = async (id: number) => (await db.select({ s: enquiries.status }).from(enquiries).where(eq(enquiries.id, id)))[0].s;
+
+  it('closes the open enquiries of a cancelled trip, with an event and the count in the log', async () => {
+    const { busId, routeId, meena, ravi } = await world();
+    const admin = await addUser('Dev Admin', 'admin');
+    const tripId = await addTrip(busId, routeId, AHEAD);
+    const other = await addTrip(busId, routeId, new Date(AHEAD.getTime() + MS_DAY));
+    const sent = (await createEnquiry(input(tripId, { seats: ['S1'], passengers: [passenger()] }), meena, NOW, db)).id;
+    const claimed = (await createEnquiry(input(tripId, { seats: ['S2'], passengers: [passenger()] }), ravi, NOW, db)).id;
+    await db.update(enquiries).set({ status: 'claimed' }).where(eq(enquiries.id, claimed));
+    const held = (await createEnquiry(input(tripId, { seats: ['S3'], passengers: [passenger()] }), meena, new Date(NOW.getTime() + MIN), db)).id;
+    await db.update(enquiries).set({ status: 'seats_held' }).where(eq(enquiries.id, held));
+    const mine = (await createEnquiry(input(tripId, { seats: ['S5'], passengers: [passenger()] }), ravi, new Date(NOW.getTime() + MIN), db)).id;
+    await cancelMyEnquiry(mine, ravi, db, new Date(NOW.getTime() + 2 * MIN));
+    const elsewhere = (await createEnquiry(input(other, { seats: ['S1'], passengers: [passenger()] }), meena, new Date(NOW.getTime() + 2 * MIN), db)).id;
+
+    await cancelTrip(tripId, admin, db);
+
+    for (const id of [sent, claimed, held]) {
+      expect(await statusOf(id)).toBe('cancelled');
+      const ev = await db.select().from(enquiryEvents).where(eq(enquiryEvents.enquiryId, id));
+      expect(ev.at(-1)).toMatchObject({ kind: 'cancelled', text: 'Trip cancelled by Bus Radio', byUser: admin });
+    }
+    // the customer's own cancel stays theirs; another trip is untouched
+    expect((await db.select().from(enquiryEvents).where(eq(enquiryEvents.enquiryId, mine))).map((e) => e.byUser)).toEqual([ravi, ravi]);
+    expect(await statusOf(elsewhere)).toBe('sent');
+
+    const [log] = await db.select().from(activityLog).where(eq(activityLog.action, 'cancel_trip'));
+    expect(parseActivityData(log.data)).toMatchObject({ closedEnquiries: 3 });
+
+    // My trips knows the trip is cancelled
+    const cards = await listMyEnquiries(meena, db);
+    expect(cards.find((c) => c.id === sent)).toMatchObject({ status: 'cancelled', tripStatus: 'cancelled' });
+    expect(cards.find((c) => c.id === elsewhere)).toMatchObject({ status: 'sent', tripStatus: 'scheduled' });
+  });
+
+  it('closes the open enquiries on a bus’s trips still to come when it goes out of service', async () => {
+    const { busId, routeId, meena, ravi } = await world();
+    const admin = await addUser('Dev Admin', 'admin');
+    const ahead = await addTrip(busId, routeId, AHEAD);
+    const later = await addTrip(busId, routeId, new Date(AHEAD.getTime() + MS_DAY));
+    const left = await addTrip(busId, routeId, new Date(Math.floor((Date.now() - 2 * 3_600_000) / MIN) * MIN));
+    const otherBus = await addBus('bus_202');
+    const otherTrip = await addTrip(otherBus, routeId, AHEAD);
+
+    const a = (await createEnquiry(input(ahead, { seats: ['S1'], passengers: [passenger()] }), meena, NOW, db)).id;
+    const b = (await createEnquiry(input(later, { seats: ['S2'], passengers: [passenger()] }), ravi, NOW, db)).id;
+    await db.update(enquiries).set({ status: 'payment_check' }).where(eq(enquiries.id, b));
+    const c = await seedEnquiry(meena, left, 'sent', new Date(Date.now() - 3 * 3_600_000));
+    const d = (await createEnquiry(input(otherTrip, { seats: ['S1'], passengers: [passenger()] }), ravi, NOW, db)).id;
+
+    const details = { name: 'Night Rider', isAc: true, amenities: [] as string[] };
+    // still in service: nothing closes
+    await updateBus(busId, { ...details, isActive: true }, admin, db);
+    expect(await db.select().from(enquiries).where(eq(enquiries.status, 'cancelled'))).toHaveLength(0);
+
+    await updateBus(busId, { ...details, isActive: false }, admin, db);
+    expect(await statusOf(a)).toBe('cancelled');
+    expect(await statusOf(b)).toBe('cancelled');
+    expect(await statusOf(c)).toBe('sent'); // that bus has already left
+    expect(await statusOf(d)).toBe('sent'); // another bus
+    const ev = await db.select().from(enquiryEvents).where(eq(enquiryEvents.enquiryId, b));
+    expect(ev.at(-1)).toMatchObject({ kind: 'cancelled', text: 'This bus is no longer running', byUser: admin });
+    const logs = await db.select().from(activityLog).where(eq(activityLog.action, 'update_bus'));
+    expect(parseActivityData(logs.at(-1)!.data)).toMatchObject({ isActive: false, closedEnquiries: 2 });
+
+    // saved again while out of service: nothing more happens
+    await updateBus(busId, { ...details, isActive: false }, admin, db);
+    expect(await db.select().from(enquiryEvents).where(eq(enquiryEvents.enquiryId, b))).toHaveLength(2);
   });
 });
 
@@ -446,5 +606,31 @@ describe('the enquiry actions', () => {
     guard.currentUser.mockResolvedValue(null);
     expect(await cancelEnquiryAction(1)).toMatchObject({ ok: false, signIn: true });
     void meena;
+  });
+
+  it('says staff and agents are on the wrong kind of account', async () => {
+    const { tripId } = await world();
+    guard.currentUser.mockResolvedValue({ id: 1, role: 'agent', name: 'Agent A', busId: null });
+    const { sendEnquiryAction } = await import('@/lib/server/enquiry-actions');
+    const r = await sendEnquiryAction(input(tripId));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.form).toMatch(/You are signed in with a staff or agent account/);
+  });
+
+  it('answers a limit with the way to My trips', async () => {
+    // the action writes to the app's own database, so createEnquiry stands in here, refusing as a limit does
+    vi.resetModules();
+    vi.doMock('@/lib/server/enquiries', async (importOriginal) => {
+      const real = await importOriginal<typeof import('@/lib/server/enquiries')>();
+      return { ...real, createEnquiry: async () => Promise.reject(new real.EnquiryError({ form: 'Over the limit.' }, undefined, true)) };
+    });
+    try {
+      guard.currentUser.mockResolvedValue({ id: 7, role: 'customer', name: 'Meena R', busId: null });
+      const { sendEnquiryAction } = await import('@/lib/server/enquiry-actions');
+      expect(await sendEnquiryAction(input(1))).toEqual({ ok: false, errors: { form: 'Over the limit.' }, existingId: undefined, myTrips: true });
+    } finally {
+      vi.doUnmock('@/lib/server/enquiries');
+      vi.resetModules();
+    }
   });
 });

@@ -40,13 +40,15 @@ function readParams(id: string, sp: Params) {
 export async function generateMetadata({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Params> }): Promise<Metadata> {
   const q = readParams((await params).id, await searchParams);
   const map = await load(q.id, q.from, q.to);
-  // a page that only says why there is nothing to show is not one for search engines
-  if ('problem' in map) return { title: 'This bus · Bus Radio', robots: { index: false } };
+  // one trip's seats change by the minute and the trip goes: never in search engines' index, though
+  // its links (back to search, the booking page) may be followed
+  if ('problem' in map) return { title: 'This bus · Bus Radio', robots: { index: false, follow: true } };
   const from = map.stops.find((s) => s.seq === map.trip.fromSeq)!;
   const to = map.stops.find((s) => s.seq === map.trip.toSeq)!;
   return {
     title: `${from.city} to ${to.city}, ${formatIstDate(map.trip.boardAt)}: pick seats · Bus Radio`,
     description: `${map.bus.name}, ${map.bus.typeLine}. Leaves ${from.point} at ${formatIstTime(map.trip.boardAt)}.`,
+    robots: { index: false, follow: true },
   };
 }
 

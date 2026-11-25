@@ -1,45 +1,30 @@
 'use client';
 
-import { useState } from 'react';
-import { EnquiryIcon, InfoIcon } from './icons';
+import { EnquiryIcon } from './icons';
 
-const NOTE = {
-  customer: 'Enquiries open with search, coming next. You will send one from the bus you pick.',
-  staff: 'Enquiries are sent by travellers from customer accounts, not from staff accounts.',
-} as const;
+/** The id of the search card's slot on /book: where "Send an enquiry" takes people. */
+export const FIND_ID = 'bk-find';
 
 /**
- * The "Send an enquiry" button. Signed out, it is a link to sign in, coming back to /book.
- * Signed in, enquiries are not open yet, so it shows a short note in place.
+ * The "Send an enquiry" button on /book, for everyone: an enquiry is sent from a bus's seat map, so
+ * it takes people up to the search card and puts them in From. Without JavaScript it is a plain
+ * jump to the card.
  */
-export default function EnquiryCall({ who }: { who: 'guest' | 'customer' | 'staff' }) {
-  const [open, setOpen] = useState(false);
-
-  if (who === 'guest') {
-    return (
-      <a className="bk-cta" href="/login?next=%2Fbook">
-        <EnquiryIcon />
-        Send an enquiry
-      </a>
-    );
+export default function EnquiryCall() {
+  function toSearch(e: React.MouseEvent<HTMLAnchorElement>) {
+    const slot = document.getElementById(FIND_ID);
+    const from = slot?.querySelector<HTMLInputElement>('input[name="from"]');
+    if (!slot || !from) return;
+    e.preventDefault();
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    slot.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    from.focus({ preventScroll: true });
   }
 
   return (
-    <div className="bk-cta-wrap">
-      <button
-        className="bk-cta"
-        type="button"
-        aria-expanded={open}
-        aria-controls="bk-enquiry-note"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <EnquiryIcon />
-        Send an enquiry
-      </button>
-      <p className="bk-cta-note" id="bk-enquiry-note" hidden={!open}>
-        <InfoIcon />
-        {NOTE[who]}
-      </p>
-    </div>
+    <a className="bk-cta" href={`#${FIND_ID}`} onClick={toSearch}>
+      <EnquiryIcon />
+      Send an enquiry
+    </a>
   );
 }

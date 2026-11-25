@@ -14,8 +14,11 @@ export default function BookingHeader({
   me,
   here,
   back = { href: '/', label: 'Back to the radio' },
+  account = true,
 }: {
   me: SessionUser | null;
+  /** False where the page cannot know who is signed in (the error page): no account links at all. */
+  account?: boolean;
   /** The page this bar sits on: where Log in and Sign up bring people back to, and which link is current. */
   here: string;
   /** The one way back from this page: the radio by default; My trips goes back to Booking. */
@@ -29,32 +32,34 @@ export default function BookingHeader({
           <BackIcon />
           {back.label}
         </a>
-        <nav className="bk-head__acct" aria-label="Your account">
-          {me ? (
-            <>
-              <span className="bk-head__who">{me.name}</span>
-              {me.role === 'customer' ? (
-                <a className="bk-hbtn" href="/account" aria-current={here === '/account' ? 'page' : undefined}>
-                  My trips
-                </a>
-              ) : (
-                <a className="bk-hbtn" href={homeFor(me.role)}>
-                  {roleTitle(me.role)} area
-                </a>
-              )}
-              <SignOutButton className="bk-hbtn bk-hbtn--line" />
-            </>
-          ) : (
-            <>
-              <ReturnLink to="/login" fallback={here} className="bk-hbtn">
-                Log in
-              </ReturnLink>
-              <ReturnLink to="/signup" fallback={here} className="bk-hbtn bk-hbtn--solid">
-                Sign up
-              </ReturnLink>
-            </>
-          )}
-        </nav>
+        {account ? (
+          <nav className="bk-head__acct" aria-label="Your account">
+            {me ? (
+              <>
+                <span className="bk-head__who">{me.name}</span>
+                {me.role === 'customer' ? (
+                  <a className="bk-hbtn" href="/account" aria-current={here === '/account' ? 'page' : undefined}>
+                    My trips
+                  </a>
+                ) : (
+                  <a className="bk-hbtn" href={homeFor(me.role)}>
+                    {roleTitle(me.role)} area
+                  </a>
+                )}
+                <SignOutButton className="bk-hbtn bk-hbtn--line" to="book" />
+              </>
+            ) : (
+              <>
+                <ReturnLink to="/login" fallback={here} className="bk-hbtn">
+                  Log in
+                </ReturnLink>
+                <ReturnLink to="/signup" fallback={here} className="bk-hbtn bk-hbtn--solid">
+                  Sign up
+                </ReturnLink>
+              </>
+            )}
+          </nav>
+        ) : null}
       </div>
     </header>
   );

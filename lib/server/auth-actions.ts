@@ -76,6 +76,12 @@ export async function signUpAction(_prev: SignUpState, formData: FormData): Prom
   return { errors: {}, values };
 }
 
+/** Staff sign out to the login page. */
 export async function signOutAction(): Promise<void> {
   await signOut({ redirectTo: '/login' });
+}
+
+/** From the booking pages: back to the booking front page, signed out. */
+export async function signOutToBookingAction(): Promise<void> {
+  await signOut({ redirectTo: '/book' });
 }

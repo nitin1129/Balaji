@@ -7,6 +7,7 @@ import { continuityProblems, type PlanLeg } from '@/lib/domain/plan';
 import { expandSchedule, istMidnight } from '@/lib/domain/schedule';
 import { formatIstDate, formatIstTime, istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
+import { closeOpenEnquiries } from '@/lib/server/enquiry-close';
 import {
   LONGEST_MS,
   NOT_IN_SERVICE,
@@ -269,7 +270,8 @@ export async function setTripCrew(tripId: number, input: CrewInput, actorId: num
 
 /**
  * Cancel one trip that has not left. Refused while it has booked seats: refunds and moving people
- * come with bookings, in a later step. Logs `cancel_trip`.
+ * come with bookings, in a later step. Its open enquiries are cancelled with it ("Trip cancelled by
+ * Bus Radio"). Logs `cancel_trip` with how many enquiries closed.
  */
 export async function cancelTrip(tripId: number, actorId: number, database: DbOrTx = appDb): Promise<void> {
   await database.transaction(async (tx) => {
@@ -285,7 +287,9 @@ export async function cancelTrip(tripId: number, actorId: number, database: DbOr
     const sold = Number(n ?? 0);
     if (sold > 0) failSchedule('form', `This trip has ${sold} booked ${sold === 1 ? 'seat' : 'seats'}, so it can’t be cancelled here`);
     await tx.update(trips).set({ status: 'cancelled' }).where(eq(trips.id, t.id));
-    await logActivity(actorId, 'cancel_trip', 'trip', t.id, about(t), tx);
+    // the enquiries last, after the bus and the trip
+    const closedEnquiries = await closeOpenEnquiries([t.id], 'Trip cancelled by Bus Radio', actorId, tx);
+    await logActivity(actorId, 'cancel_trip', 'trip', t.id, { ...about(t), closedEnquiries }, tx);
   });
 }
 

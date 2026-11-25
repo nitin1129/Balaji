@@ -17,8 +17,9 @@ export default async function AccountPage() {
   const [found, list] = await Promise.all([getCustomerProfile(me.id), listMyEnquiries(me.id)]);
   const profile = found ?? { name: me.name, phone: null, email: null };
   const now = new Date();
-  // still to come and still open first; the rest (gone, cancelled, closed) under Earlier
-  const isOpen = (e: MyEnquiryCard) => e.status !== 'cancelled' && e.status !== 'expired' && e.boardAt.getTime() > now.getTime();
+  // still to come and still open first; the rest (gone, cancelled, closed, or the trip cancelled) under Earlier
+  const isOpen = (e: MyEnquiryCard) =>
+    e.status !== 'cancelled' && e.status !== 'expired' && e.tripStatus !== 'cancelled' && e.boardAt.getTime() > now.getTime();
   const open = list.filter(isOpen);
   const earlier = list.filter((e) => !isOpen(e));
 

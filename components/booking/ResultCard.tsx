@@ -141,7 +141,7 @@ export default function ResultCard({ trip, headingLevel = 3 }: { trip: ListedTri
               ) : null}
             </>
           ) : (
-            <span className="bk-rc__nofare">Fare on the seat map</span>
+            <span className="bk-rc__nofare">Fare on request</span>
           )}
         </p>
         <div className="bk-rc__seats">

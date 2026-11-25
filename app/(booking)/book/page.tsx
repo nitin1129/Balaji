@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
-import EnquiryCall from '@/components/booking/EnquiryCall';
+import EnquiryCall, { FIND_ID } from '@/components/booking/EnquiryCall';
 import HeroArt from '@/components/booking/HeroArt';
 import HowItWorks from '@/components/booking/HowItWorks';
 import SearchShell from '@/components/booking/SearchShell';
@@ -36,7 +36,6 @@ const TRUST = [
 /** The booking section's front page: search, how it works, why trust us, and the enquiry path. */
 export default async function BookPage() {
   const [me, cities] = await Promise.all([currentUser(), listCities()]);
-  const who = !me ? 'guest' : me.role === 'customer' ? 'customer' : 'staff';
   const firstName = me?.name.trim().split(/\s+/)[0];
 
   return (
@@ -59,7 +58,7 @@ export default async function BookPage() {
       </div>
 
       <main className="bk-main">
-        <div className="bk-search-slot">
+        <div className="bk-search-slot" id={FIND_ID}>
           <SearchShell today={istDateKey(new Date())} cities={cities} />
         </div>
 
@@ -93,14 +92,8 @@ export default async function BookPage() {
             </p>
           </div>
           <div className="bk-ticket__stub">
-            <p className="bk-ticket__small">
-              {who === 'guest'
-                ? 'Sign in first, so you can follow your enquiry in My trips.'
-                : who === 'customer'
-                  ? 'Your enquiries and their status show in My trips.'
-                  : `Signed in as ${me?.name}.`}
-            </p>
-            <EnquiryCall who={who} />
+            <p className="bk-ticket__small">Find your bus, pick seats, then send the enquiry from the seat map.</p>
+            <EnquiryCall />
           </div>
         </section>
       </main>

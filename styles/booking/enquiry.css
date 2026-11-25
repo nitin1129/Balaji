@@ -437,6 +437,15 @@
   overflow-wrap: anywhere;
 }
 
+/* why a trip went to Earlier when Bus Radio, not the customer, closed it */
+.bk-tk__note {
+  margin: 0;
+  color: var(--bk-ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .bk-tk__seats {
   display: flex;
   flex-wrap: wrap;

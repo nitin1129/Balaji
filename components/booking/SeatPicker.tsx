@@ -43,6 +43,8 @@ export default function SeatPicker({
     partly: seats.some((s) => s.pick === 'partly'),
   };
   const free = seats.filter((s) => s.pick === 'free').length;
+  // the key's swatches take the shape of the bus's seats: a berth on a sleeper-only bus
+  const swatch = has.seat || !has.berth ? 'sm-key sm-key--seat' : 'sm-key sm-key--berth';
 
   return (
     <div className="bk-sp">
@@ -84,44 +86,44 @@ export default function SeatPicker({
 
       <ul className="bk-key" aria-label="Key to the seat map">
         <li>
-          <span className="sm-key sm-key--seat" aria-hidden="true" />
+          <span className={swatch} aria-hidden="true" />
           Free, price on the seat
         </li>
         <li>
-          <span className="sm-key sm-key--seat" data-state="selected" aria-hidden="true" />
+          <span className={swatch} data-state="selected" aria-hidden="true" />
           Your pick
         </li>
         {has.partly ? (
           <li>
-            <span className="sm-key sm-key--seat" data-state="partly" aria-hidden="true" />
+            <span className={swatch} data-state="partly" aria-hidden="true" />
             Free part of the way, conductor decides
           </li>
         ) : null}
         {has.partly ? (
           <li>
-            <span className="sm-key sm-key--seat" data-state="selected-partly" aria-hidden="true" />
+            <span className={swatch} data-state="selected-partly" aria-hidden="true" />
             Your pick, part of the way
           </li>
         ) : null}
         {has.held ? (
           <li>
-            <span className="sm-key sm-key--seat" data-state="held" aria-hidden="true" />
+            <span className={swatch} data-state="held" aria-hidden="true" />
             On hold
           </li>
         ) : null}
         {has.booked ? (
           <li>
-            <span className="sm-key sm-key--seat" data-state="booked" aria-hidden="true" />
+            <span className={swatch} data-state="booked" aria-hidden="true" />
             Booked
           </li>
         ) : null}
         {has.quota ? (
           <li>
-            <span className="sm-key sm-key--seat" data-state="quota" aria-hidden="true" />
+            <span className={swatch} data-state="quota" aria-hidden="true" />
             Reserved, not sold online
           </li>
         ) : null}
-        {/* the seat shape is already the "Free" entry; a bus with berths too gets the berth shape */}
+        {/* the swatches above are seats on a bus with seats; one with berths too gets the berth shape here */}
         {has.seat && has.berth ? (
           <li>
             <span className="sm-key sm-key--berth" aria-hidden="true" />

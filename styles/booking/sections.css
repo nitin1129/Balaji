@@ -273,36 +273,6 @@
   scale: 0.96;
 }
 
-.bk-cta-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: oklch(0.3 0.08 27 / 0.35);
-  color: var(--bk-cream-hi);
-  font-size: 0.975rem;
-  line-height: 1.45;
-}
-
-.bk-cta-note[hidden] {
-  display: none;
-}
-
-.bk-cta-note svg {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .bk-cta-note:not([hidden]) {
-    animation: bk-note-in 260ms var(--bk-ease);
-  }
-}
-
 @media (max-width: 760px) {
   .bk-ticket {
     grid-template-columns: 1fr;

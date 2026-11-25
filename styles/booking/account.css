@@ -137,3 +137,46 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- not found and error (app/(booking)/not-found.tsx, error.tsx) ---------- */
+
+.bk-lost {
+  width: 100%;
+  max-width: var(--bk-max);
+  margin: 0 auto;
+  padding: clamp(28px, 6vw, 64px) var(--bk-gut) clamp(48px, 8vw, 96px);
+}
+
+.bk-lost__card {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 40px 24px 32px;
+}
+
+.bk-lost__title {
+  margin: 16px 0 0;
+  font-size: clamp(1.5rem, 1.25rem + 1vw, 1.875rem);
+  font-weight: 800;
+  font-stretch: 78%;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.bk-lost__ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.bk-lost__ways .bk-btn {
+  margin-top: 0;
+}
+
+@media (max-width: 480px) {
+  .bk-lost__ways {
+    flex-direction: column;
+    align-self: stretch;
+  }
+}

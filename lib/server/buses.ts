@@ -1,6 +1,6 @@
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import { db as appDb, type Db, type DbOrTx } from '@/lib/db/client';
 import { buses, busPhotos, schedules, seatLegs, seats, surcharges, trips, users } from '@/lib/db/schema';
 import { allowedPatterns, generateLayout } from '@/lib/domain/generateLayout';
@@ -24,6 +24,7 @@ import {
 } from '@/lib/domain/layout';
 import { env } from '@/lib/env';
 import { logActivity } from '@/lib/server/activity';
+import { closeOpenEnquiries } from '@/lib/server/enquiry-close';
 import { logError } from '@/lib/server/log';
 import { UploadError, saveImage } from '@/lib/server/uploads';
 import { duplicateKey } from '@/lib/server/users';
@@ -401,7 +402,9 @@ export type UpdateBusInput = {
 
 /**
  * Change a bus's details: name, registration, make and model, AC, amenities and whether it is in
- * service. The number, type and pattern stay. Saved and logged (`update_bus`) together.
+ * service. The number, type and pattern stay. Saved and logged (`update_bus`) together. Taken out
+ * of service, the open enquiries on its trips still to come are cancelled ("This bus is no longer
+ * running"), and the log says how many.
  */
 export async function updateBus(busId: number, input: UpdateBusInput, actorId: number, database: DbOrTx = appDb): Promise<void> {
   const name = cleanName(input?.name);
@@ -413,8 +416,32 @@ export async function updateBus(busId: number, input: UpdateBusInput, actorId: n
   const amenities = cleanAmenities(input.amenities);
   await mustExist(busId, database);
   await (database as Db).transaction(async (tx) => {
+    // the bus first, then its trips, then their enquiries: the same order as every other change
+    const [before] = await tx.select({ isActive: buses.isActive }).from(buses).where(eq(buses.id, busId)).for('update');
     await tx.update(buses).set({ name, registration, makeModel, isAc, amenities, isActive }).where(eq(buses.id, busId));
-    await logActivity(actorId, 'update_bus', 'bus', busId, { name, registration, makeModel, isAc, amenities, isActive }, tx);
+    let closedEnquiries = 0;
+    if (before?.isActive && !isActive) {
+      const ahead = await tx
+        .select({ id: trips.id })
+        .from(trips)
+        .where(and(eq(trips.busId, busId), eq(trips.status, 'scheduled'), gt(trips.departAt, new Date())))
+        .orderBy(asc(trips.id))
+        .for('update');
+      closedEnquiries = await closeOpenEnquiries(
+        ahead.map((t) => t.id),
+        'This bus is no longer running',
+        actorId,
+        tx,
+      );
+    }
+    await logActivity(
+      actorId,
+      'update_bus',
+      'bus',
+      busId,
+      { name, registration, makeModel, isAc, amenities, isActive, ...(closedEnquiries ? { closedEnquiries } : {}) },
+      tx,
+    );
   });
 }
 

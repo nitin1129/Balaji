@@ -265,6 +265,12 @@ function tripWords(detail: Detail): string {
   return `the ${text(detail.busCode) ?? 'bus'} trip${when}`;
 }
 
+/** " and closed 2 enquiries": the customers' enquiries Bus Radio closed with it, when there were any. */
+function closedWords(detail: Detail): string {
+  const n = typeof detail.closedEnquiries === 'number' && detail.closedEnquiries > 0 ? detail.closedEnquiries : 0;
+  return n ? ` and closed ${n} ${n === 1 ? 'enquiry' : 'enquiries'}` : '';
+}
+
 /** " for 2 seats on bus_101" (each part only when the log has it). */
 function enquiryWords(detail: Detail): string {
   const n = typeof detail.seatCount === 'number' && detail.seatCount > 0 ? detail.seatCount : null;
@@ -287,7 +293,7 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
     case 'update_layout': // the name the first bus screens used
       return `saved the seat layout of ${thing}`;
     case 'update_bus':
-      return `updated the details of ${thing}`;
+      return `updated the details of ${thing}${closedWords(detail)}`;
     case 'add_photo':
       return `added a photo to ${thing}`;
     case 'remove_photo':
@@ -368,7 +374,7 @@ function sentence(action: string, entity: string, thing: string, detail: Detail,
     case 'set_trip_crew':
       return `changed the crew of ${tripWords(detail)}`;
     case 'cancel_trip':
-      return `cancelled ${tripWords(detail)}`;
+      return `cancelled ${tripWords(detail)}${closedWords(detail)}`;
     case 'create_trip': {
       const at = typeof detail.departAt === 'string' ? new Date(detail.departAt) : null;
       const when = at && !Number.isNaN(at.getTime()) ? ` at ${formatIstTime(at)} on ${formatIstDate(at)}` : '';

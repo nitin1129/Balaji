@@ -13,11 +13,11 @@ import { logError } from '@/lib/server/log';
 
 export type EnquiryActionResult =
   | { ok: true; id: number }
-  | { ok: false; errors: EnquiryErrors; signIn?: true; existingId?: number };
+  | { ok: false; errors: EnquiryErrors; signIn?: true; existingId?: number; myTrips?: true };
 
 const SERVER_TROUBLE = 'Not sent. Something went wrong on our side. Try again in a minute.';
 const LOG_IN = 'Log in to send your enquiry. Your seats stay picked.';
-const STAFF = 'Enquiries are sent from a customer account. You are signed in as staff.';
+const STAFF = 'Enquiries are sent from a customer account. You are signed in with a staff or agent account.';
 
 async function customer(): Promise<{ id: number } | { refused: EnquiryActionResult }> {
   const me = await currentUser();
@@ -34,7 +34,9 @@ export async function sendEnquiryAction(input: unknown): Promise<EnquiryActionRe
     revalidatePath('/account');
     return { ok: true, id };
   } catch (error) {
-    if (error instanceof EnquiryError) return { ok: false, errors: error.fields, existingId: error.existingId };
+    if (error instanceof EnquiryError) {
+      return { ok: false, errors: error.fields, existingId: error.existingId, ...(error.myTrips ? { myTrips: true as const } : {}) };
+    }
     logError('Enquiry not sent', error);
     return { ok: false, errors: { form: SERVER_TROUBLE } };
   }

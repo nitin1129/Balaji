@@ -109,3 +109,14 @@ journeys checked against each bus and its crew, one lock order, switch-off count
 - The public seat map shows held seats as "On hold" without the countdown the spec mentions (section 3): on
   purpose for now. A customer's page does not need to know when another person's hold runs out, and showing it
   would invite refresh-racing. Revisit if the owner wants it; `seat_legs.expires_at` already has the time.
+- Search results: a card's "from" price counts fully free seats only, while the seat map may show a cheaper
+  seat that is free part of the way (conductor decides). Decide whether the card should say "from" the
+  cheaper part-way price, or keep counting only seats that are surely free. (Final review M2.)
+- Enquiries keep only stop positions (`from_seq`, `to_seq`), so a route edit can shift what they point at.
+  In the bookings step, either count open enquiries in `bookedReach` so a route can't be cut under them, or
+  snapshot the city, point and minutes on the enquiry. (Final review M4.)
+- Search matches only the first stop in the boarding city on a route (Koyambedu, not Perungalathur, for
+  Chennai), so the card's time and price are for that stop. Decide whether search should offer each stop
+  in the city. (Final review M7.)
+- The tracking page's label column (Bus, Seats, Passengers...) is tight at 360 px: stack the label over the
+  value below 400 px. (Final review M10.)

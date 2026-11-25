@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, ne } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import {
   buses,
@@ -12,8 +12,10 @@ import {
   type EnquiryStatus,
 } from '@/lib/db/schema';
 import { canCancel, checkPassenger } from '@/lib/domain/enquiry';
+import { MAX_ROUTE_MINUTES } from '@/lib/domain/routes';
 import { MAX_SEATS } from '@/lib/domain/seat-pick';
 import { logActivity } from '@/lib/server/activity';
+import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
 import { getTripSeatMap, TripMapError } from '@/lib/server/seatmap';
 import { BAD_EMAIL, BAD_PHONE, isEmail, normalizeEmail, normalizePhone } from '@/lib/server/users';
 
@@ -43,14 +45,22 @@ export class EnquiryError extends Error {
     public fields: EnquiryErrors,
     /** A duplicate: the enquiry already sent. */
     public existingId?: number,
+    /** Over a limit: the form offers My trips, where one can be cancelled. */
+    public myTrips?: boolean,
   ) {
     super(Object.values(fields)[0] ?? 'Not sent');
     this.name = 'EnquiryError';
   }
 }
 
-/** A second press within this long, for the same seats on the same trip, is the same enquiry. */
+/** A second press within this long, for the same seats on the same trip and part, is the same enquiry. */
 export const DUPLICATE_WINDOW_MS = 60_000;
+
+/** The limits on one customer: open enquiries for one trip, open ones for trips still to come, and sent in a day. */
+export const MAX_OPEN_PER_TRIP = 3;
+export const MAX_OPEN_AHEAD = 10;
+export const MAX_SENT_PER_DAY = 20;
+const DAY_MS = 86_400_000;
 
 const NOT_A_CUSTOMER = 'Log in with a customer account to send an enquiry.';
 const NOT_FOUND = 'We could not find that enquiry.';
@@ -116,19 +126,25 @@ export async function createEnquiry(
       : [];
     if (!me || me.role !== 'customer' || me.status !== 'active') throw new EnquiryError({ form: NOT_A_CUSTOMER });
 
-    // a plain read, never FOR UPDATE: the customer's row lock above already queues one customer's sends,
-    // and gap locks here would make two different customers deadlock on the insert below
+    // the trip's row, locked next: enquiries for one trip (and, from step 5, staff holds) take turns.
+    // Both locks come before any plain read, so this transaction's snapshot is taken after them and
+    // the reads below (the seats too) see everything committed before it got its turn
+    const tripId = whole(f.tripId) || 0;
+    await tx.select({ id: trips.id }).from(trips).where(eq(trips.id, tripId)).for('update');
+
+    // plain reads, never FOR UPDATE: the customer's row lock above already queues one customer's
+    // sends, and gap locks here would make two different customers deadlock on the insert below
+    const fromSeq = whole(f.fromSeq);
+    const toSeq = whole(f.toSeq);
     const since = new Date(now.getTime() - DUPLICATE_WINDOW_MS);
     const recent = await tx
-      .select({ id: enquiries.id, seats: enquiries.seats })
+      .select({ id: enquiries.id, seats: enquiries.seats, fromSeq: enquiries.fromSeq, toSeq: enquiries.toSeq })
       .from(enquiries)
-      .where(and(eq(enquiries.customerId, customerId), eq(enquiries.tripId, whole(f.tripId) || 0), ne(enquiries.status, 'cancelled'), gt(enquiries.createdAt, since)));
-    const twin = recent.find((r) => sameSet(parseJson<EnquirySeat[]>(r.seats).map((s) => s.label), labels));
+      .where(and(eq(enquiries.customerId, customerId), eq(enquiries.tripId, tripId), ne(enquiries.status, 'cancelled'), gt(enquiries.createdAt, since)));
+    const twin = recent.find((r) => r.fromSeq === fromSeq && r.toSeq === toSeq && sameSet(parseJson<EnquirySeat[]>(r.seats).map((s) => s.label), labels));
     if (twin) throw new EnquiryError({ form: 'You sent this enquiry a moment ago. It is in My trips.' }, twin.id);
 
-    // the trip's row, locked: enquiries for one trip (and, from step 5, staff holds) take turns, so
-    // the seats below are read as they are now, not from an older snapshot
-    await tx.select({ id: trips.id }).from(trips).where(eq(trips.id, whole(f.tripId) || 0)).for('update');
+    await checkLimits(customerId, tripId, now, tx);
 
     // the trip and its seats as they are right now (seatState for this part, at `now`: an expired
     // hold is free; a live hold or request is not), with this part's prices: the map the customer saw
@@ -199,6 +215,55 @@ export async function createEnquiry(
   });
 }
 
+/**
+ * The limits on one customer, read inside createEnquiry's transaction after the customer's row lock
+ * (so two sends of theirs count one after the other): open enquiries for this trip, open ones whose
+ * bus has not yet reached their boarding stop, and every one sent in the last 24 hours.
+ */
+async function checkLimits(customerId: number, tripId: number, now: Date, tx: DbOrTx): Promise<void> {
+  const over = (text: string) => new EnquiryError({ form: `${text} Cancel one in My trips to send another.` }, undefined, true);
+  const open = await tx
+    .select({ tripId: enquiries.tripId, fromSeq: enquiries.fromSeq, routeId: trips.routeId, departAt: trips.departAt })
+    .from(enquiries)
+    .innerJoin(trips, eq(trips.id, enquiries.tripId))
+    .where(
+      and(
+        eq(enquiries.customerId, customerId),
+        inArray(enquiries.status, [...OPEN_ENQUIRY]),
+        eq(trips.status, 'scheduled'),
+        // a trip that left more than the longest route ago has reached every stop
+        gt(trips.departAt, new Date(now.getTime() - MAX_ROUTE_MINUTES * MIN)),
+      ),
+    );
+  if (open.filter((e) => e.tripId === tripId).length >= MAX_OPEN_PER_TRIP) {
+    throw over(`You already have ${MAX_OPEN_PER_TRIP} open enquiries for this bus.`);
+  }
+  if (open.length >= MAX_OPEN_AHEAD) {
+    // still to come: the bus has not yet reached the boarding stop
+    const routeIds = [...new Set(open.map((e) => e.routeId))];
+    const stopRows = await tx
+      .select({ routeId: stops.routeId, seq: stops.seq, minutes: stops.minutesFromStart })
+      .from(stops)
+      .where(inArray(stops.routeId, routeIds));
+    const boardAt = (e: (typeof open)[number]) =>
+      e.departAt.getTime() + (stopRows.find((s) => s.routeId === e.routeId && s.seq === e.fromSeq)?.minutes ?? 0) * MIN;
+    if (open.filter((e) => boardAt(e) > now.getTime()).length >= MAX_OPEN_AHEAD) {
+      throw over(`You have ${MAX_OPEN_AHEAD} open enquiries for trips still to come.`);
+    }
+  }
+  const [{ n }] = await tx
+    .select({ n: count() })
+    .from(enquiries)
+    .where(and(eq(enquiries.customerId, customerId), gt(enquiries.createdAt, new Date(now.getTime() - DAY_MS))));
+  if (Number(n) >= MAX_SENT_PER_DAY) {
+    throw new EnquiryError(
+      { form: `You have sent ${MAX_SENT_PER_DAY} enquiries in the last 24 hours, the most for one day. Try again later, and follow the ones you sent in My trips.` },
+      undefined,
+      true,
+    );
+  }
+}
+
 /* ---------- reading them back ---------- */
 
 export type MyEnquiryCard = {
@@ -211,6 +276,8 @@ export type MyEnquiryCard = {
   totalPaise: number;
   /** Seats sent without a fare (none on the route for that part): "plus 1 seat with fare on request". */
   unpriced: number;
+  /** A part-way seat is in it: its price holds only if the conductor agrees. */
+  provisional: boolean;
   fromSeq: number;
   toSeq: number;
   fromCity: string;
@@ -222,6 +289,8 @@ export type MyEnquiryCard = {
   dropAt: Date;
   busName: string;
   busCode: string;
+  /** A cancelled trip puts the enquiry under Earlier, whatever its own status. */
+  tripStatus: 'scheduled' | 'cancelled' | 'departed';
 };
 
 export type MyEnquiry = MyEnquiryCard & {
@@ -230,7 +299,6 @@ export type MyEnquiry = MyEnquiryCard & {
   contactPhone: string;
   email: string | null;
   surchargePercent: number;
-  tripStatus: 'scheduled' | 'cancelled' | 'departed';
   events: { kind: string; text: string | null; byUser: number | null; at: Date }[];
 };
 
@@ -294,6 +362,7 @@ async function withStops(rows: Row[], database: DbOrTx) {
       passengerCount: passengers.length,
       totalPaise: r.totalPaise,
       unpriced: seatList.filter((s) => s.farePaise === null).length,
+      provisional: seatList.some((s) => s.fareProvisional),
       fromSeq: r.fromSeq,
       toSeq: r.toSeq,
       fromCity: from?.city ?? 'Boarding stop',
@@ -304,6 +373,7 @@ async function withStops(rows: Row[], database: DbOrTx) {
       dropAt: new Date(r.departAt.getTime() + (to?.minutesFromStart ?? 0) * MIN),
       busName: r.busName,
       busCode: r.busCode,
+      tripStatus: r.tripStatus as MyEnquiryCard['tripStatus'],
     };
     return { card, seatList, passengers, row: r };
   });
@@ -349,7 +419,6 @@ export async function getMyEnquiry(id: number, customerId: number, database: DbO
     contactPhone: x.row.contactPhone as string,
     email: (x.row.email as string | null) ?? null,
     surchargePercent: x.row.surchargePercent as number,
-    tripStatus: x.row.tripStatus as MyEnquiry['tripStatus'],
     events,
   };
 }
@@ -358,14 +427,22 @@ export async function getMyEnquiry(id: number, customerId: number, database: DbO
 export async function cancelMyEnquiry(id: number, customerId: number, database: DbOrTx = appDb, now: Date = new Date()): Promise<void> {
   if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(customerId) || customerId <= 0) throw new EnquiryError({ form: NOT_FOUND });
   await database.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ status: enquiries.status, routeId: trips.routeId, departAt: trips.departAt, fromSeq: enquiries.fromSeq, seats: enquiries.seats, busCode: buses.code })
+    // the enquiry's row alone is locked: a trip being cancelled locks its bus and trip and then its
+    // enquiries, so locking the trip here, after the enquiry, could deadlock with it
+    const [mine] = await tx
+      .select({ status: enquiries.status, tripId: enquiries.tripId, fromSeq: enquiries.fromSeq, seats: enquiries.seats })
       .from(enquiries)
-      .innerJoin(trips, eq(trips.id, enquiries.tripId))
-      .innerJoin(buses, eq(buses.id, trips.busId))
       .where(and(eq(enquiries.id, id), eq(enquiries.customerId, customerId)))
       .for('update');
-    if (!row) throw new EnquiryError({ form: NOT_FOUND });
+    if (!mine) throw new EnquiryError({ form: NOT_FOUND });
+    const [trip] = await tx
+      .select({ routeId: trips.routeId, departAt: trips.departAt, busCode: buses.code })
+      .from(trips)
+      .innerJoin(buses, eq(buses.id, trips.busId))
+      .where(eq(trips.id, mine.tripId))
+      .limit(1);
+    if (!trip) throw new EnquiryError({ form: NOT_FOUND });
+    const row = { ...mine, ...trip };
     if (row.status === 'cancelled') throw new EnquiryError({ form: 'This enquiry is already cancelled.' });
     if (row.status === 'ticketed') throw new EnquiryError({ form: 'Your ticket is issued, so this can’t be cancelled here. Ask our team to cancel the ticket.' });
     if (!canCancel(row.status)) throw new EnquiryError({ form: 'This enquiry is closed.' });

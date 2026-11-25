@@ -25,6 +25,7 @@ export default function EnquiryTicket({ e, now }: { e: MyEnquiryCard; now: Date 
         <p className="bk-tk__meta">
           {e.busName}, {plural(e.passengerCount, 'passenger')}. Sent {formatIstDateTime(e.createdAt, now)}.
         </p>
+        {e.tripStatus === 'cancelled' ? <p className="bk-tk__note">Cancelled by Bus Radio. This trip is not running.</p> : null}
         <ul className="bk-tk__seats" aria-label="Seats asked for">
           {e.seats.map((l) => (
             <li key={l}>{l}</li>
@@ -36,6 +37,7 @@ export default function EnquiryTicket({ e, now }: { e: MyEnquiryCard; now: Date 
         <span className="bk-tk__total">
           {formatRupees(e.totalPaise)}
           {e.unpriced ? <span className="bk-tk__more">plus {e.unpriced === 1 ? '1 seat' : `${e.unpriced} seats`} with fare on request</span> : null}
+          {e.provisional ? <span className="bk-tk__more">(if the conductor agrees)</span> : null}
         </span>
         <span className="bk-tk__open" aria-hidden="true">
           Track

@@ -43,11 +43,15 @@ function searchHref(from: string, to: string, date: string, carry?: URLSearchPar
   return `/search?${p}`;
 }
 
+// results change by the hour and the date: not for search engines' index, but their links may be followed
+const ROBOTS = { index: false, follow: true } as const;
+
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
   const { from, to, date } = readSearch(await searchParams, istDateKey(new Date()));
-  if (!from || !to) return { title: 'Search buses · Bus Radio' };
+  if (!from || !to) return { title: 'Search buses · Bus Radio', robots: ROBOTS };
   return {
     title: `${from} to ${to} buses, ${dayLabel(date)} · Bus Radio`,
+    robots: ROBOTS,
     description: `Our buses from ${from} to ${to} on ${dayLabel(date)}: times, free seats and fares.`,
   };
 }

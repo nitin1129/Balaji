@@ -421,11 +421,14 @@ button.sm-seat:focus-visible {
 }
 
 /* picked, but free only part of the way: red, with a lighter band at the foot (below the label and
-   the price, which stay on the red) so the part-way cue stays */
+   the price, which stay on the red) so the part-way cue stays. The key's swatch takes the picked
+   seat's ink and accent too, so it reads as the same seat */
 .sm-seat.is-selected[data-state='partly'],
 .sm-key[data-state='selected-partly'] {
   --sm-fill: linear-gradient(to top, oklch(0.8 0.08 27) 28%, var(--bk-red) 28%);
   --sm-line: var(--bk-red);
+  --sm-ink: var(--sm-on-red);
+  --sm-accent: oklch(0.985 0.01 85 / 0.6);
 }
 
 /* ---------- edit mode: where a seat could go ---------- */

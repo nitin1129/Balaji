@@ -202,6 +202,23 @@ describe('recentActivity', () => {
     ]);
   });
 
+  it('says how many enquiries closed with a cancelled trip or a bus taken out of service', async () => {
+    const userId = await addUser('Dev Admin');
+    const busId = await addBus('bus_101');
+    const t0 = new Date('2026-11-21T05:00:00Z').getTime();
+    const departAt = '2026-11-25T16:00:00.000Z';
+    await db.insert(activityLog).values([
+      { userId, action: 'cancel_trip', entity: 'trip', entityId: 5, data: { busCode: 'bus_101', departAt, closedEnquiries: 0 }, createdAt: new Date(t0) },
+      { userId, action: 'cancel_trip', entity: 'trip', entityId: 6, data: { busCode: 'bus_101', departAt, closedEnquiries: 1 }, createdAt: new Date(t0 + 60_000) },
+      { userId, action: 'update_bus', entity: 'bus', entityId: busId, data: { isActive: false, closedEnquiries: 3 }, createdAt: new Date(t0 + 120_000) },
+    ]);
+    expect((await recentActivity(10, db)).map((e) => e.text)).toEqual([
+      'updated the details of bus_101 and closed 3 enquiries',
+      'cancelled the bus_101 trip at 9:30 PM on Wed, 25 Nov and closed 1 enquiry',
+      'cancelled the bus_101 trip at 9:30 PM on Wed, 25 Nov',
+    ]);
+  });
+
   it('reads data kept as a JSON string (MariaDB), e.g. the code of a bus that is gone', async () => {
     const userId = await addUser('Dev Admin');
     await db.insert(activityLog).values({

@@ -60,7 +60,7 @@ export default function EnquiryForm({ who }: { who: EnquiryWho }) {
     return (
       <div className="bk-enq-gate" id={ENQUIRY_GATE_ID} tabIndex={-1}>
         <p className="bk-enq-gate__title">Enquiries come from customer accounts</p>
-        <p className="bk-enq-gate__text">You are signed in as staff. To try this page as a customer, sign out and log in with a customer account.</p>
+        <p className="bk-enq-gate__text">You are signed in with a staff or agent account. To try this page as a customer, sign out and log in with a customer account.</p>
       </div>
     );
   }
@@ -77,7 +77,7 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
 
   const [draft, setDraft] = useState<Draft>(() => drafts.get(draftKey) ?? { rows: {}, phone: who.phone, email: who.email });
   const [errors, setErrors] = useState<Errors>({});
-  const [summary, setSummary] = useState<{ text: string; existingId?: number; seats?: boolean; fields?: true } | null>(null);
+  const [summary, setSummary] = useState<{ text: string; existingId?: number; myTrips?: boolean; seats?: boolean; fields?: true } | null>(null);
   const [pending, setPending] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
@@ -188,7 +188,7 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
         const n = Object.keys(fields).length;
         setSummary(
           form || peopleProblem
-            ? { text: [form, peopleProblem].filter(Boolean).join(' '), existingId: r.existingId }
+            ? { text: [form, peopleProblem].filter(Boolean).join(' '), existingId: r.existingId, myTrips: r.myTrips }
             : { text: n === 1 ? 'One thing to fix before we can send this.' : `${n} things to fix before we can send this.`, fields: true },
         );
       }
@@ -226,6 +226,10 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
             {shown.existingId ? (
               <a className="bk-enq__alert-link" href={`/account/enquiries/${shown.existingId}`}>
                 Open it in My trips
+              </a>
+            ) : shown.myTrips ? (
+              <a className="bk-enq__alert-link" href="/account">
+                Open My trips
               </a>
             ) : null}
             {shown.seats ? <p className="bk-enq__alert-more">Pick another seat in step 1, then send again.</p> : null}

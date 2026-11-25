@@ -61,7 +61,7 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
               </span>
               <div>
                 <p className="bk-sent__t">Enquiry sent</p>
-                <p className="bk-sent__x">An agent or our team picks it up soon, and each step shows here. We’ll hold your seats when an agent picks up your enquiry.</p>
+                <p className="bk-sent__x">An agent or our team picks it up soon, and each step shows here. Your seats are held only once an agent or our team picks up your enquiry.</p>
               </div>
             </div>
           </div>

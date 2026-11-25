@@ -99,7 +99,6 @@ type Part = { routeId: number; from: StopRow; to: StopRow; stops: StopRow[] };
 
 /** On each route, the first stop in `from` and the first stop in `to` after it. */
 function partsOf(rows: StopRow[], fromKey: string, toKey: string): Part[] {
-  const byRoute = new Map<number, StopRow[]>();
   const out: Part[] = [];
   for (const [routeId, list] of group(rows, (s) => s.routeId)) {
     list.sort((a, b) => a.seq - b.seq);
