@@ -80,6 +80,7 @@ export default function BookPanel({
   onPhase,
   onSheet,
   secondOptions,
+  fareOf,
 }: {
   tripId: number;
   fromSeq: number;
@@ -106,6 +107,8 @@ export default function BookPanel({
   onSheet?: (shown: boolean) => void;
   /** The trip's own conductor: the seats he may give for a piece of the rest of the way. */
   secondOptions?: (fromSeq: number, toSeq: number, own: string) => { label: string; classWords: string }[];
+  /** A seat's fare for the part (the desk's map), for the dearer-seat total of the conductor's split rows. */
+  fareOf?: (label: string) => number | null;
 }) {
   const uid = useId();
   const [phone, setPhone] = useState(prefill?.phone ?? '');
@@ -189,7 +192,13 @@ export default function BookPanel({
     if (asking && paid) setPaid(false);
   }, [asking, paid]);
 
-  const total = rows.reduce((n, r) => n + (r.farePaise ?? 0), 0);
+  // the passenger pays one fare, for the dearer of their seats (as the server works it out)
+  const fareFor = (r: PickedRow): number | null => {
+    const seconds = r.partly && !canAskConductor ? r.second.map((p) => (p.label ? (fareOf?.(p.label) ?? null) : null)) : [];
+    const all = [r.farePaise, ...seconds].filter((f): f is number => f !== null);
+    return all.length ? Math.max(...all) : null;
+  };
+  const total = rows.reduce((n, r) => n + (fareFor(r) ?? 0), 0);
   const phase: 'form' | 'held' | 'done' = done ? 'done' : held ? 'held' : 'form';
   const hasWork = phase !== 'form' || rows.length > 0;
   const general = errors.form ?? errors.seats ?? errors.passengers ?? errors.enquiryId;
@@ -249,6 +258,7 @@ export default function BookPanel({
           ? {
               ...h,
               totalPaise: r.totalPaise,
+              holdExpiresAt: r.holdExpiresAt ?? h.holdExpiresAt,
               requests: h.requests.filter((q) => now.get(q.label) === 'pending'),
               answered: [...h.answered, ...decided.filter((q) => now.get(q.label) !== 'lapsed').map((q) => ({ label: q.label, approved: now.get(q.label) === 'approved' }))],
             }
@@ -458,6 +468,7 @@ export default function BookPanel({
                   onSend={(label, send) => onRowsChange(rows.map((r) => (r.label === label ? { ...r, sendToConductor: send } : r)))}
                   onRemove={(label) => onRowsChange(rows.filter((r) => r.label !== label))}
                   secondOptions={secondOptions}
+                  fareFor={fareFor}
                   onSecond={(label, k, seat) => onRowsChange(rows.map((r) => (r.label === label ? { ...r, second: r.second.map((p, j) => (j === k ? { ...p, label: seat } : p)) } : r)))}
                 />
                 <div className="dk-contact">

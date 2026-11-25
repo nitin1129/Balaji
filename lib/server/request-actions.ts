@@ -15,9 +15,12 @@ import { approveChoices, decideRequest, type ApproveChoices } from '@/lib/server
    errors instead of throwing. */
 
 export type RequestErrors = Record<string, string>;
-export type DecideResult = { ok: true } | { ok: false; errors: RequestErrors };
+/** `holdExpiresAt`: when the booking's hold now runs out (ISO), moved on by an approval. */
+export type DecideResult = { ok: true; holdExpiresAt: string | null } | { ok: false; errors: RequestErrors };
 export type ChoicesResult = { ok: true; choices: ApproveChoices } | { ok: false; errors: RequestErrors };
-export type HeldRequests = { ok: true; requests: { label: string; status: 'pending' | 'approved' | 'declined' | 'lapsed' }[]; totalPaise: number } | { ok: false; errors: RequestErrors };
+export type HeldRequests =
+  | { ok: true; requests: { label: string; status: 'pending' | 'approved' | 'declined' | 'lapsed' }[]; totalPaise: number; holdExpiresAt: string | null }
+  | { ok: false; errors: RequestErrors };
 
 const SERVER_TROUBLE = 'Not saved. Something went wrong on our side. Try again in a minute.';
 const GONE = 'This request is no longer waiting for you. It may have been decided, or its hold ran out.';
@@ -49,9 +52,9 @@ export async function decideRequestAction(requestId: unknown, input: unknown): P
         }
       : { approve: false as const, reason: typeof f.reason === 'string' ? f.reason.slice(0, 600) : undefined };
   try {
-    await decideRequest(rid, decision, me);
+    const out = await decideRequest(rid, decision, me);
     refreshStaff();
-    return { ok: true };
+    return { ok: true, holdExpiresAt: out.holdExpiresAt ? out.holdExpiresAt.toISOString() : null };
   } catch (error) {
     if (error instanceof BookingError) return { ok: false, errors: error.fields };
     logError('Deciding a seat request failed', error);
@@ -80,7 +83,7 @@ export async function heldRequestsAction(bookingId: unknown): Promise<HeldReques
   const bid = id(bookingId);
   if (!bid) return { ok: false, errors: { form: 'We could not find that booking.' } };
   try {
-    const [b] = await db.select({ tripId: bookings.tripId, totalPaise: bookings.totalPaise }).from(bookings).where(eq(bookings.id, bid)).limit(1);
+    const [b] = await db.select({ tripId: bookings.tripId, totalPaise: bookings.totalPaise, holdExpiresAt: bookings.holdExpiresAt }).from(bookings).where(eq(bookings.id, bid)).limit(1);
     if (!b) return { ok: false, errors: { form: 'We could not find that booking.' } };
     if (me.role === 'conductor') {
       const [t] = await db.select({ conductorId: trips.conductorId }).from(trips).where(eq(trips.id, b.tripId)).limit(1);
@@ -92,7 +95,7 @@ export async function heldRequestsAction(bookingId: unknown): Promise<HeldReques
       .innerJoin(seats, eq(seats.id, seatRequests.seatId))
       .where(eq(seatRequests.bookingId, bid))
       .orderBy(asc(seatRequests.id));
-    return { ok: true, requests: rows, totalPaise: b.totalPaise };
+    return { ok: true, requests: rows, totalPaise: b.totalPaise, holdExpiresAt: b.holdExpiresAt ? b.holdExpiresAt.toISOString() : null };
   } catch (error) {
     logError('Reading a booking’s seat requests failed', error);
     return { ok: false, errors: { form: 'Could not check the conductor’s answer.' } };

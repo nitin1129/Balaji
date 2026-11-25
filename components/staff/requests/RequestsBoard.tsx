@@ -2,16 +2,20 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState, useTransition } from 'react';
+import { formatIstTime } from '@/lib/format';
 import { decideRequestAction } from '@/lib/server/request-actions';
 import type { RequestCard as Card } from '@/lib/server/requests';
 import { toast } from '../Toast';
 import ApproveSheet, { type SheetOutcome } from './ApproveSheet';
 import RequestCard, { type CardView } from './RequestCard';
+import { isGone } from './gone';
 
 /* The seat requests waiting for the person looking, soonest boarding first. One clock ticks for all
    the cards (the conductor's countdown to the team, the team's "Waiting 12 min"); the list is read
    again every 30 seconds while the page is in view, so a new request shows up on the conductor's
-   phone without a reload. A decided card leaves the list at once, with a toast saying what happened. */
+   phone (or desk) without a reload. A decided card leaves the list at once, with a toast. A failure
+   that leaves the request where it was (the server, the connection) keeps the card and says so on it;
+   only a refusal meaning the request is gone (decided, ran out, let go) takes the card away. */
 
 const OFFLINE = 'Not saved. Check the connection and try again.';
 const REFRESH_MS = 30_000;
@@ -21,6 +25,7 @@ export default function RequestsBoard({
   view,
   base,
   showTrip = true,
+  title,
   empty,
 }: {
   cards: Card[];
@@ -28,6 +33,8 @@ export default function RequestsBoard({
   /** '/conductor', '/team' or '/admin', for the booking links. */
   base: string;
   showTrip?: boolean;
+  /** The desk: a heading over the cards (h2), shown only while there are cards; the cards are then h3. */
+  title?: string;
   /** What to show when nothing waits (the page passes its own words; the desk shows nothing). */
   empty?: React.ReactNode;
 }) {
@@ -36,6 +43,7 @@ export default function RequestsBoard({
   const [now, setNow] = useState<number | null>(null);
   const [gone, setGone] = useState<Set<number>>(() => new Set());
   const [busy, setBusy] = useState<number | null>(null);
+  const [errors, setErrors] = useState<Record<number, string>>({});
   const [approving, setApproving] = useState<Card | null>(null);
 
   const refresh = useCallback(() => startRefresh(() => router.refresh()), [router]);
@@ -77,8 +85,18 @@ export default function RequestsBoard({
     refresh();
   }
 
+  function sayOnCard(id: number, message: string | null) {
+    setErrors((e) => {
+      const next = { ...e };
+      if (message) next[id] = message;
+      else delete next[id];
+      return next;
+    });
+  }
+
   async function decline(card: Card, reason: string): Promise<boolean> {
     setBusy(card.id);
+    sayOnCard(card.id, null);
     let r: Awaited<ReturnType<typeof decideRequestAction>>;
     try {
       r = await decideRequestAction(card.id, { approve: false, reason: reason.trim() || undefined });
@@ -92,8 +110,13 @@ export default function RequestsBoard({
       return true;
     }
     const message = r.errors.form ?? Object.values(r.errors)[0] ?? 'Not saved.';
-    toast(message, 'error');
-    if (message !== OFFLINE) drop(card.id);
+    if (isGone(message)) {
+      toast(message, 'error');
+      drop(card.id);
+    } else {
+      // the request still waits: the card stays, with what went wrong
+      sayOnCard(card.id, message);
+    }
     return false;
   }
 
@@ -101,16 +124,18 @@ export default function RequestsBoard({
     const card = approving;
     setApproving(null);
     if (!card) return;
-    if (outcome.ok) toast(`${card.seatLabel} approved, with ${outcome.label} for the rest. ${card.bookingCode} is ready for payment.`);
-    else toast(outcome.gone, 'error');
+    if (outcome.ok) {
+      const until = outcome.holdExpiresAt ? ` The hold lasts until ${formatIstTime(new Date(outcome.holdExpiresAt))}.` : '';
+      toast(`${card.seatLabel} approved${outcome.label ? `, with ${outcome.label} for the rest` : ''}. ${card.bookingCode} is ready for payment.${until}`);
+    } else toast(outcome.gone, 'error');
     drop(card.id);
   }
 
   if (shown.length === 0) return empty ? <>{empty}</> : null;
 
-  return (
+  const list = (
     <>
-      <ol className="rq-list" aria-label="Seat requests">
+      <ol className="rq-list" aria-label={title ? undefined : 'Seat requests'}>
         {shown.map((c) => (
           <li key={c.id}>
             <RequestCard
@@ -119,8 +144,13 @@ export default function RequestsBoard({
               now={now}
               busy={busy === c.id}
               showTrip={showTrip}
+              headingLevel={title ? 3 : 2}
+              error={errors[c.id] ?? null}
               bookingHref={`${base}/bookings/${c.bookingId}`}
-              onApprove={() => setApproving(c)}
+              onApprove={() => {
+                sayOnCard(c.id, null);
+                setApproving(c);
+              }}
               onDecline={(reason) => decline(c, reason)}
             />
           </li>
@@ -128,5 +158,15 @@ export default function RequestsBoard({
       </ol>
       <ApproveSheet card={approving} onClose={() => setApproving(null)} onDone={sheetDone} />
     </>
+  );
+
+  if (!title) return list;
+  return (
+    <section className="rq-desk" aria-labelledby="rq-desk-title">
+      <h2 className="rq-desk__title" id="rq-desk-title">
+        {title}
+      </h2>
+      {list}
+    </section>
   );
 }

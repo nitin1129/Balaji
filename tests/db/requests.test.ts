@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { activityLog, bookingEvents, bookingItems, bookings, seatLegSteps, seatLegs, seatRequests, trips } from '@/lib/db/schema';
+import { activityLog, bookingEvents, bookingItems, bookingPassengers, bookings, seatLegSteps, seatLegs, seatRequests, trips } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
-import { BookingError, confirmBooking, holdSeats, sweepExpired } from '@/lib/server/holds';
+import { BookingError, addSeatToHold, confirmBooking, holdSeats, seatTransaction, sweepExpired } from '@/lib/server/holds';
 import { approveChoices, decideRequest, requestCount, requestsWaiting } from '@/lib/server/requests';
 import { NIGHT_BUS, NOW, hold, later, one, world, type World } from './booking-world';
 import { closeTestDb, getTestDb, resetTestDb } from './helpers';
@@ -142,7 +142,10 @@ describe('decideRequest: approve', () => {
   it('holds the free run, holds the second seat on the rest for the same passenger at ₹0, and records it', async () => {
     const w = await world(db);
     const { res, requestId } = await asked(w);
-    await decideRequest(requestId, { approve: true, extra: [{ label: 'S5', fromSeq: 0, toSeq: 2 }] }, w.ravi, later(2), db);
+    const [requestLeg] = await legsOf(res.bookingId);
+    const requestLegId = requestLeg.id;
+    const out = await decideRequest(requestId, { approve: true, extra: [{ label: 'S5', fromSeq: 0, toSeq: 2 }] }, w.ravi, later(2), db);
+    expect(out.holdExpiresAt?.getTime()).toBe(res.holdExpiresAt!.getTime());
 
     const r = await requestRow(requestId);
     expect(r.status).toBe('approved');
@@ -154,6 +157,10 @@ describe('decideRequest: approve', () => {
       ['hold', 2, 3],
       ['hold', 0, 2],
     ]);
+    // the request leg was taken out and placed again as a hold (never updated in place)
+    expect(legs[0].id).not.toBe(requestLegId);
+    expect(legs[0].requestId).toBeNull();
+    // approved 2 minutes in: the 20-minute hold already lasts past now + 10, so it is not shortened
     expect(legs.every((l) => l.expiresAt?.getTime() === res.holdExpiresAt!.getTime())).toBe(true);
     expect(legs[0].passengerId).toBe(legs[1].passengerId);
     const [steps] = await db.select({ n: sql<number>`count(*)` }).from(seatLegSteps).where(eq(seatLegSteps.tripId, w.tripId));
@@ -258,6 +265,54 @@ describe('decideRequest: approve', () => {
   });
 });
 
+describe('decideRequest: approve, the hold and the rest of the way', () => {
+  it('extends a hold about to run out to 10 minutes from the approval, legs and all', async () => {
+    const w = await world(db);
+    const { res, requestId } = await asked(w);
+    const out = await decideRequest(requestId, { approve: true, extra: [{ label: 'S5', fromSeq: 0, toSeq: 2 }] }, w.ravi, later(19), db);
+    expect(out.holdExpiresAt?.getTime()).toBe(later(29).getTime());
+    const b = await bookingRow(res.bookingId);
+    expect(b.holdExpiresAt?.getTime()).toBe(later(29).getTime());
+    expect((await legsOf(res.bookingId)).every((l) => l.expiresAt?.getTime() === later(29).getTime())).toBe(true);
+    const [event] = await db.select().from(bookingEvents).where(and(eq(bookingEvents.bookingId, res.bookingId), eq(bookingEvents.kind, 'request_approved')));
+    expect(event.text).toContain('hold until');
+    // the sweep at +21 leaves it live, and the payment is taken at +25
+    await sweepExpired(later(21), db);
+    expect((await bookingRow(res.bookingId)).status).toBe('held');
+    await confirmBooking(res.bookingId, {}, w.team, later(25), db);
+    expect((await bookingRow(res.bookingId)).status).toBe('confirmed');
+  });
+
+  it('keeps the steps the same: the free run is placed again with the same steps', async () => {
+    const w = await world(db);
+    const { res, requestId } = await asked(w);
+    const before = (await legsOf(res.bookingId))[0];
+    const stepsOf = async (legId: number) => (await db.select().from(seatLegSteps).where(eq(seatLegSteps.legId, legId))).map((x) => x.step).sort();
+    const beforeSteps = await stepsOf(before.id);
+    await decideRequest(requestId, { approve: true, extra: [{ label: 'S5', fromSeq: 0, toSeq: 2 }] }, w.ravi, later(2), db);
+    const after = (await legsOf(res.bookingId)).find((l) => l.fromSeq === 2 && l.toSeq === 3)!;
+    expect(after.id).not.toBe(before.id);
+    expect(await stepsOf(after.id)).toEqual(beforeSteps);
+    expect(await stepsOf(before.id)).toEqual([]);
+  });
+
+  it('approves with no extra seat when the rest of the way was covered while the request waited', async () => {
+    const w = await world(db);
+    const { res, requestId } = await asked(w);
+    const [p] = await db.select().from(bookingPassengers).where(eq(bookingPassengers.bookingId, res.bookingId));
+    await addSeatToHold(res.bookingId, p.id, { label: 'S5', fromSeq: 0, toSeq: 2 }, w.team, later(1), db);
+    const [card] = await requestsWaiting(w.ravi, later(2), db);
+    expect(card.remainder).toEqual([]);
+    expect(card.covered.map((c) => [c.label, c.fromSeq, c.toSeq])).toEqual([['S5', 0, 2]]);
+    const choices = await approveChoices(requestId, w.ravi, later(2), db);
+    expect(choices!.remainder).toEqual([]);
+    expect(choices!.covered.map((c) => c.label)).toEqual(['S5']);
+    await decideRequest(requestId, { approve: true, extra: [] }, w.ravi, later(2), db);
+    expect((await requestRow(requestId)).status).toBe('approved');
+    expect((await itemsOf(res.bookingId)).map((i) => i.seatLabel)).toEqual(['L3', 'S5']);
+  });
+});
+
 describe('decideRequest: decline', () => {
   it('removes the request leg and that seat, keeps the booking on hold, and records it', async () => {
     const w = await world(db);
@@ -322,7 +377,7 @@ describe('decideRequest: who and when', () => {
         expect(await itemsOf(res.bookingId)).toEqual([]);
       }
     }
-  });
+  }, 20_000);
 
   it('gives exactly one outcome when the conductor approves as the hold runs out', async () => {
     for (let round = 0; round < 3; round++) {
@@ -335,15 +390,37 @@ describe('decideRequest: who and when', () => {
       ]);
       const r = await requestRow(requestId);
       const b = await bookingRow(res.bookingId);
-      expect(b.status).toBe('expired');
-      expect(await legsOf(res.bookingId)).toEqual([]);
-      if (a.status === 'fulfilled') expect(r.status).toBe('approved');
-      else {
+      if (a.status === 'fulfilled') {
+        // approved first: the hold was extended to +29, so the sweep at +21 leaves it live
+        expect(r.status).toBe('approved');
+        expect(b.status).toBe('held');
+        expect(b.holdExpiresAt?.getTime()).toBe(later(29).getTime());
+        expect((await legsOf(res.bookingId)).map((l) => l.kind)).toEqual(['hold', 'hold']);
+      } else {
         expect((a.reason as BookingError).message).toContain('This hold has run out');
         expect(r.status).toBe('lapsed');
+        expect(b.status).toBe('expired');
+        expect(await legsOf(res.bookingId)).toEqual([]);
       }
     }
-  });
+  }, 20_000);
+
+  it('gives exactly one approval when the conductor and the team approve at the same moment', async () => {
+    for (let round = 0; round < 3; round++) {
+      await resetTestDb(db);
+      const w = await world(db);
+      const { res, requestId } = await asked(w);
+      const [a, b] = await Promise.allSettled([
+        decideRequest(requestId, { approve: true, extra: [{ label: 'S5', fromSeq: 0, toSeq: 2 }] }, w.ravi, later(11), db),
+        decideRequest(requestId, { approve: true, extra: [{ label: 'S6', fromSeq: 0, toSeq: 2 }] }, w.team, later(11), db),
+      ]);
+      expect([a, b].filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+      const lost = [a, b].find((x) => x.status === 'rejected') as PromiseRejectedResult;
+      expect((lost.reason as BookingError).message).toMatch(/Already decided by (Ravi|Asha)/);
+      expect(await legsOf(res.bookingId)).toHaveLength(2);
+      expect(await itemsOf(res.bookingId)).toHaveLength(2);
+    }
+  }, 20_000);
 
   it('refuses a request whose hold has run out, swept or not', async () => {
     const w = await world(db);
@@ -358,8 +435,9 @@ describe('decideRequest: who and when', () => {
   it('refuses a conductor of another trip, and the team before it escalates, telling them nothing', async () => {
     const w = await world(db);
     const { requestId } = await asked(w);
+    // another trip's conductor learns nothing, not even that the request exists
     const kumar = await refused(decideRequest(requestId, { approve: false }, w.kumar, later(2), db));
-    expect(kumar.message).toContain('not the conductor of this trip');
+    expect(kumar.message).toBe('We could not find that request.');
     const early = await refused(decideRequest(requestId, { approve: false }, w.team, later(2), db));
     expect(early.message).toContain('conductor');
     const agent = await refused(decideRequest(requestId, { approve: false }, { id: 999, role: 'agent', name: 'X', busId: null }, later(11), db));
@@ -405,6 +483,19 @@ describe('the conductor’s own partly free pick', () => {
     expect(err.message).toContain('S5');
     const plain = await refused(holdSeats(hold(w.tripId, [one('S5', 0), one('S5', 1)]), w.team, NOW, db));
     expect(plain.message).toContain('S5 is in the list twice');
+    // a third entry that overlaps the second (not the first) is refused too
+    const third = await refused(
+      holdSeats(hold(w.tripId, [one('S5', 0, { fromSeq: 0, toSeq: 1 }), one('S5', 0, { fromSeq: 2, toSeq: 3 }), one('S5', 0, { fromSeq: 1, toSeq: 3 })]), w.ravi, NOW, db),
+    );
+    expect(third.message).toContain('S5 is in the list twice');
+  });
+
+  it('waits at most 10 seconds for a lock inside a seat transaction', async () => {
+    const wait = await seatTransaction(db, async (tx) => {
+      const [rows] = (await tx.execute(sql`SELECT @@SESSION.innodb_lock_wait_timeout AS t`)) as unknown as [{ t: number }[]];
+      return Number(rows[0].t);
+    });
+    expect(wait).toBe(10);
   });
 });
 

@@ -7,6 +7,7 @@ import { AlertIcon, CheckIcon, CloseIcon } from '@/components/icons';
 import { approveChoicesAction, decideRequestAction, type RequestErrors } from '@/lib/server/request-actions';
 import type { ApproveChoices, RequestCard } from '@/lib/server/requests';
 import Button from '../Button';
+import { isGone } from './gone';
 
 /* Approving a request: L3 is booked only where it is free, so the passenger needs a second seat for
    the rest of the way. The sheet shows the bus with only the seats free for that rest pressable, a
@@ -16,10 +17,8 @@ import Button from '../Button';
 const OFFLINE = 'Not saved. Check the connection and try again.';
 const CLASS_WORDS = { seater: 'seat', sleeper_lower: 'lower berth', sleeper_upper: 'upper berth' } as const;
 
-export type SheetOutcome = { ok: true; label: string } | { ok: false; gone: string };
-
-/** Refusals that mean the request is no longer there to approve: close the sheet and say so. */
-const GONE = /Already decided|has run out|was let go|no longer waiting|not the conductor/;
+/** `label`: the seats given for the rest ('' when it was already covered); `holdExpiresAt`: the hold's new end (ISO). */
+export type SheetOutcome = { ok: true; label: string; holdExpiresAt: string | null } | { ok: false; gone: string };
 
 export default function ApproveSheet({ card, onClose, onDone }: { card: RequestCard | null; onClose: () => void; onDone: (outcome: SheetOutcome) => void }) {
   const uid = useId();
@@ -73,7 +72,10 @@ export default function ApproveSheet({ card, onClose, onDone }: { card: RequestC
   const pieces = choices?.remainder ?? card.remainder;
   const piece = pieces[active];
   const picked = picks[active] ?? null;
-  const allPicked = pieces.length > 0 && pieces.every((_, i) => picks[i]);
+  // seats added while the request waited may already cover the rest: nothing to pick then
+  const coveredAll = choices !== null && pieces.length === 0;
+  const covered = (choices?.covered ?? card.covered ?? []).map((c) => `${c.label} for ${c.fromCity} to ${c.toCity}`).join(' and ');
+  const allPicked = coveredAll || (pieces.length > 0 && pieces.every((_, i) => picks[i]));
   const labels = [...new Set(picks.filter((p): p is string => Boolean(p)))];
 
   const mapSeats: MapSeat[] = (choices?.seats ?? []).map((s) => {
@@ -114,11 +116,11 @@ export default function ApproveSheet({ card, onClose, onDone }: { card: RequestC
     }
     setBusy(false);
     if (r.ok) {
-      onDone({ ok: true, label: labels.join(' and ') });
+      onDone({ ok: true, label: labels.join(' and '), holdExpiresAt: r.holdExpiresAt });
       return;
     }
     const message = r.errors.form ?? r.errors.seats ?? Object.values(r.errors)[0] ?? 'Not saved.';
-    if (GONE.test(message)) {
+    if (isGone(message)) {
       onDone({ ok: false, gone: message });
       return;
     }
@@ -138,7 +140,9 @@ export default function ApproveSheet({ card, onClose, onDone }: { card: RequestC
               Approve {card.seatLabel} for {card.passenger.name}
             </h2>
             <p className="rq-sheet__text" id={`${uid}-text`}>
-              {card.seatLabel} covers {card.free.fromCity} to {card.free.toCity}. Pick a seat for {rest}, at no extra fare.
+              {coveredAll
+                ? `${card.seatLabel} covers ${card.free.fromCity} to ${card.free.toCity}. The rest of the way is already covered by ${covered}.`
+                : `${card.seatLabel} covers ${card.free.fromCity} to ${card.free.toCity}. Pick a seat for ${rest}, at no extra fare.`}
             </p>
           </div>
           <button type="button" className="st-iconbtn rq-sheet__close" onClick={() => ref.current?.close()}>
@@ -172,6 +176,8 @@ export default function ApproveSheet({ card, onClose, onDone }: { card: RequestC
               <span className="rq-skel rq-skel--short" />
               <span className="sr-only">Loading the seats</span>
             </div>
+          ) : coveredAll ? (
+            <p className="rq-sheet__none">Already covered by {covered}. Approve to keep {card.seatLabel} for its free run.</p>
           ) : mapSeats.some((s) => !s.blocked) ? (
             <SeatMap className="rq-sm" seats={mapSeats} decks={choices.decks} mode="view" selected={picked ? [picked] : []} legend={false} onSeatClick={(label) => choose(label)} />
           ) : (
@@ -189,7 +195,9 @@ export default function ApproveSheet({ card, onClose, onDone }: { card: RequestC
 
         <footer className="rq-sheet__foot">
           <p className="rq-sheet__summary">
-            {allPicked ? (
+            {coveredAll ? (
+              <>No second seat needed</>
+            ) : allPicked ? (
               <>
                 {labels.join(' and ')} for {rest}
               </>
@@ -202,7 +210,7 @@ export default function ApproveSheet({ card, onClose, onDone }: { card: RequestC
               Cancel
             </Button>
             <Button variant="primary" icon={CheckIcon} loading={busy} disabled={!allPicked || !choices} onClick={approve}>
-              {allPicked ? `Approve with ${labels.join(' and ')}` : 'Approve'}
+              {allPicked && labels.length ? `Approve with ${labels.join(' and ')}` : 'Approve'}
             </Button>
           </div>
         </footer>

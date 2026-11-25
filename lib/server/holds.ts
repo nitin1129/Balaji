@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { MySqlTransaction } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import {
@@ -96,11 +96,15 @@ export const onConfirmed: ((bookingId: number, tx: DbOrTx) => Promise<void>)[] =
 const SEAT_TXS = new WeakSet<object>();
 /**
  * Deadlock found: the whole transaction is tried again. Not a lock wait timeout (1205): that one has
- * already waited innodb_lock_wait_timeout, and trying again would make staff wait as long once more.
- * (A deadlock inside a nested seat transaction can reach here as 1305, "savepoint does not exist",
- * once MySQL has rolled the whole transaction back; that is not retried either.)
+ * already waited LOCK_WAIT_SECONDS, and trying again would make staff wait as long once more; it is
+ * answered with BUSY instead. (A deadlock inside a nested seat transaction can reach here as 1305,
+ * "savepoint does not exist", once MySQL has rolled the whole transaction back; not retried either.)
  */
 const RETRY_ERRNO = new Set([1213]);
+const ERRNO_LOCK_WAIT = 1205;
+/** How long a seat write waits for a row lock before giving up (MySQL's own default is 50 s). */
+const LOCK_WAIT_SECONDS = 10;
+export const BUSY = 'Those seats are busy right now. Try again.';
 const RETRIES = 2;
 /** Binary logging in STATEMENT format refuses READ COMMITTED writes. */
 const ERRNO_BINLOG_STATEMENT = 1665;
@@ -121,10 +125,13 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * A transaction for seat writes: READ COMMITTED, so reads after the trip lock see everything committed
  * before it, and range scans take no gap locks (two trips' sellers never block each other).
  *
- * At the top it is tried up to 3 times in all when MySQL picks it as a deadlock victim or a lock wait
- * times out (a short, jittered pause between): everything in it rolled back, so running `fn` again is
- * safe as long as `fn` only writes to the database. Inside another seat transaction it is a savepoint;
- * inside any other transaction it throws (that transaction's isolation and lock order are unknown).
+ * At the top it waits at most LOCK_WAIT_SECONDS for any row lock (set on the session as the
+ * transaction starts; the pooled connection keeps that shorter wait). It is tried up to 3 times in
+ * all when MySQL picks it as a deadlock victim (a short, jittered pause between): everything in it
+ * rolled back, so running `fn` again is safe as long as `fn` only writes to the database. A lock wait
+ * that times out is not tried again: it becomes a BookingError, BUSY. Inside another seat transaction
+ * it is a savepoint; inside any other transaction it throws (that transaction's isolation and lock
+ * order are unknown).
  */
 export async function seatTransaction<T>(database: DbOrTx, fn: (tx: DbOrTx) => Promise<T>): Promise<T> {
   if (database instanceof MySqlTransaction) {
@@ -141,6 +148,7 @@ export async function seatTransaction<T>(database: DbOrTx, fn: (tx: DbOrTx) => P
       return await (database as typeof appDb).transaction(
         async (tx) => {
           SEAT_TXS.add(tx);
+          await tx.execute(sql.raw(`SET SESSION innodb_lock_wait_timeout = ${LOCK_WAIT_SECONDS}`));
           return fn(tx);
         },
         { isolationLevel: 'read committed' },
@@ -154,6 +162,10 @@ export async function seatTransaction<T>(database: DbOrTx, fn: (tx: DbOrTx) => P
       if (errno !== null && RETRY_ERRNO.has(errno) && attempt < RETRIES) {
         await pause(20 * (attempt + 1) + Math.floor(Math.random() * 40));
         continue;
+      }
+      if (errno === ERRNO_LOCK_WAIT) {
+        logError('A seat write waited too long for a lock', error);
+        throw new BookingError({ form: BUSY });
       }
       throw error;
     }
@@ -505,8 +517,10 @@ function readHold(input: HoldInput): ReadHold {
       }
       // one seat twice only for two runs of its own that do not overlap (the conductor's second seat
       // for a rest of the way in two pieces, before and after the free run)
-      const twin = picks.find((p) => p.label === label);
-      if (twin && (!hasRun || twin.fromSeq === null || twin.toSeq === null || sFrom === null || sTo === null || (twin.fromSeq < sTo && sFrom < twin.toSeq))) {
+      const clash = picks
+        .filter((p) => p.label === label)
+        .some((t) => !hasRun || t.fromSeq === null || t.toSeq === null || sFrom === null || sTo === null || (t.fromSeq < sTo && sFrom < t.toSeq));
+      if (clash) {
         errors.seats = `${label} is in the list twice.`;
         break;
       }
@@ -767,7 +781,8 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
           isExtra: p.extra,
         });
       }
-      const requestIds = new Map<string, number>();
+      // keyed by the planned row: one seat may be in the list twice (the conductor's two-piece rest)
+      const requestIds = new Map<Planned, number>();
       for (const p of requests) {
         const [res] = await tx.insert(seatRequests).values({
           tripId: trip.id,
@@ -787,7 +802,7 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
           }),
           createdAt: now,
         });
-        requestIds.set(p.label, Number(res.insertId));
+        requestIds.set(p, Number(res.insertId));
       }
       for (const p of planned) {
         await placeLeg(tx, {
@@ -800,7 +815,7 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
           expiresAt: h.paid ? null : holdExpiresAt,
           bookingId: booking.id,
           passengerId: passengerIds[p.passenger],
-          requestId: requestIds.get(p.label),
+          requestId: requestIds.get(p),
           createdBy: actor.id,
         });
       }

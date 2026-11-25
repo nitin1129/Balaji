@@ -35,6 +35,8 @@ export default function RequestCard({
   busy,
   bookingHref,
   showTrip = true,
+  headingLevel = 3,
+  error = null,
   onApprove,
   onDecline,
 }: {
@@ -44,6 +46,10 @@ export default function RequestCard({
   /** The clock, ticked by the board (null before the page has mounted). */
   now: number | null;
   busy: boolean;
+  /** h2 on the Seat requests page, h3 on the desk (under its own h2). */
+  headingLevel?: 2 | 3;
+  /** A failure that keeps the card (the server, the connection): said on the card. */
+  error?: string | null;
   bookingHref: string;
   /** The desk already shows the trip: leave it off there. */
   showTrip?: boolean;
@@ -65,12 +71,18 @@ export default function RequestCard({
 
   // the line: the asked part's pieces in order, the free run solid, the rest dashed, each as wide as its time
   const timeOf = (seq: number) => asDate(card.stops.find((s) => s.seq === seq)?.at ?? card.boardAt).getTime();
+  const covered = card.covered ?? [];
   const pieces = [
     ...card.remainder.map((r) => ({ ...r, kind: 'rest' as const })),
+    ...covered.map((c) => ({ ...c, kind: 'covered' as const })),
     { ...card.free, kind: 'free' as const },
   ].sort((a, b) => a.fromSeq - b.fromSeq);
   const grow = (p: { fromSeq: number; toSeq: number }) => Math.max(1, Math.round((timeOf(p.toSeq) - timeOf(p.fromSeq)) / 60_000));
   const rest = card.remainder.map((r) => `${r.fromCity} to ${r.toCity}`).join(' and ');
+  const coveredWords = covered.map((c) => `${c.label} for ${c.fromCity} to ${c.toCity}`).join(' and ');
+  // a hold that has run out can't be decided: the request lapsed with it
+  const ranOut = now !== null && holdLeft <= 0;
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
 
   let timing: { text: string; tone?: 'warn' | 'late' };
   if (view === 'conductor') {
@@ -93,12 +105,12 @@ export default function RequestCard({
   return (
     <article className="rq-card" aria-labelledby={titleId} data-escalated={card.escalated || undefined}>
       <header className="rq-card__head">
-        <h3 className="rq-card__title" id={titleId}>
+        <Heading className="rq-card__title" id={titleId}>
           <span className="rq-card__seat">{card.seatLabel}</span>
           <span className="rq-card__who">
             {card.passenger.name}, {card.passenger.age}
           </span>
-        </h3>
+        </Heading>
         <p className="rq-card__timing" data-tone={timing.tone}>
           <ClockIcon />
           <span suppressHydrationWarning>{now === null && view === 'conductor' && !card.escalated ? 'Waiting for you' : timing.text}</span>
@@ -129,7 +141,8 @@ export default function RequestCard({
           <span className="rq-route__free">
             Free {card.free.fromCity} to {card.free.toCity}.
           </span>{' '}
-          Needs a second seat for {rest}.
+          {card.remainder.length ? `Needs a second seat for ${rest}.` : `Already covered by ${coveredWords}.`}
+          {card.remainder.length && covered.length ? ` Already covered by ${coveredWords}.` : ''}
         </p>
       </div>
 
@@ -143,7 +156,7 @@ export default function RequestCard({
         <div>
           <dt>Booking</dt>
           <dd>
-            <a className="st-link" href={bookingHref}>
+            <a className="st-link rq-card__code" href={bookingHref}>
               {card.bookingCode}
             </a>
           </dd>
@@ -181,7 +194,7 @@ export default function RequestCard({
             >
               Keep it
             </Button>
-            <Button type="submit" variant="danger" loading={busy}>
+            <Button type="submit" variant="danger" loading={busy} disabled={ranOut}>
               Decline {card.seatLabel}
             </Button>
           </div>
@@ -190,7 +203,7 @@ export default function RequestCard({
         <div className="rq-card__actions" ref={actionsRef}>
           <Button
             variant="secondary"
-            disabled={busy}
+            disabled={busy || ranOut}
             onClick={() => {
               setDeclining(true);
               window.setTimeout(() => reasonRef.current?.focus(), 0);
@@ -198,12 +211,18 @@ export default function RequestCard({
           >
             Decline
           </Button>
-          <Button variant="primary" icon={CheckIcon} disabled={busy} onClick={onApprove}>
+          <Button variant="primary" icon={CheckIcon} disabled={busy || ranOut} onClick={onApprove}>
             Approve
           </Button>
         </div>
       )}
-      {now !== null && holdLeft <= 0 ? (
+      {error ? (
+        <p className="st-field__error rq-card__error" role="alert">
+          <AlertIcon />
+          {error}
+        </p>
+      ) : null}
+      {ranOut ? (
         <p className="rq-card__gone" role="status">
           <AlertIcon />
           The hold has run out, so this request has lapsed.

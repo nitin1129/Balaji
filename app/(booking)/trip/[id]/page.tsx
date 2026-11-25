@@ -12,7 +12,7 @@ import { isStep, tripHref, type PickerSeat, type PointOption, type TripPart } fr
 import { SEAT_CLASSES, type SeatClass } from '@/lib/domain/fares';
 import { boardingDateKey } from '@/lib/domain/pricing';
 import { formatDuration, tidyCity } from '@/lib/domain/routes';
-import { canPick, midSentence, partlyNote, readSeatsParam, seatsNotice } from '@/lib/domain/seat-pick';
+import { canPick, midSentence, partlyNote, readSeatsParam, seatsNotice, tripTitle } from '@/lib/domain/seat-pick';
 import { parseStopSeq, parseTripId } from '@/lib/domain/trip-params';
 import { formatIstDate, formatIstTime, formatPhone, formatRupees, istDateKey } from '@/lib/format';
 import { currentUser } from '@/lib/server/guard';
@@ -44,14 +44,15 @@ function readParams(id: string, sp: Params) {
 
 export async function generateMetadata({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Params> }): Promise<Metadata> {
   const q = readParams((await params).id, await searchParams);
-  const map = await load(q.id, q.from, q.to);
+  const [map, site] = await Promise.all([load(q.id, q.from, q.to), getPublicSettings()]);
   // one trip's seats change by the minute and the trip goes: never in search engines' index, though
   // its links (back to search, the booking page) may be followed
   if ('problem' in map) return { title: 'This bus · Bus Radio', robots: { index: false, follow: true } };
   const from = map.stops.find((s) => s.seq === map.trip.fromSeq)!;
   const to = map.stops.find((s) => s.seq === map.trip.toSeq)!;
   return {
-    title: `${from.city} to ${to.city}, ${formatIstDate(map.trip.boardAt)}: pick seats · Bus Radio`,
+    // a date not on sale yet gets a neutral title: there are no seats to pick
+    title: `${tripTitle(from.city, to.city, formatIstDate(map.trip.boardAt), onSale(map.trip.boardAt, new Date(), site.bookAheadDays))} · Bus Radio`,
     description: `${map.bus.name}, ${map.bus.typeLine}. Leaves ${from.point} at ${formatIstTime(map.trip.boardAt)}.`,
     robots: { index: false, follow: true },
   };

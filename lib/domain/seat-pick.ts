@@ -112,3 +112,8 @@ export function inr(paise: number): string {
   const rest = whole.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
   return `${paise < 0 ? '-' : ''}₹${rest ? `${rest},${last}` : last}`;
 }
+
+/** The trip page's title: it asks to pick seats only when the date is on sale. */
+export function tripTitle(fromCity: string, toCity: string, dateWords: string, onSale: boolean): string {
+  return `${fromCity} to ${toCity}, ${dateWords}${onSale ? ': pick seats' : ''}`;
+}

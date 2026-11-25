@@ -288,14 +288,8 @@ export default function TripDesk({
 
           <DeskCounts counts={desk.counts} takingsPaise={desk.takingsPaise} />
 
-          {requests.length ? (
-            <section className="rq-desk" aria-labelledby="dk-requests-title">
-              <h2 className="rq-desk__title" id="dk-requests-title">
-                Seat requests for you
-              </h2>
-              <RequestsBoard cards={requests} view={viewer.canSellQuota ? 'conductor' : 'team'} base={base} showTrip={false} />
-            </section>
-          ) : null}
+          {/* always there, so a request made while the desk is open comes in on its own refresh */}
+          <RequestsBoard cards={requests} view={viewer.canSellQuota ? 'conductor' : 'team'} base={base} showTrip={false} title="Seat requests for you" />
 
           {!viewer.windowOpen && viewer.why ? (
             <p className="dk-closed" role="status">
@@ -338,6 +332,7 @@ export default function TripDesk({
           onRefresh={refresh}
           onPhase={setPhase}
           onSheet={setSheetShown}
+          fareOf={(label) => bySeat.get(label)?.farePaise ?? null}
           secondOptions={(fromSeq, toSeq, own) =>
             seats
               .filter((s) => canGive(s, fromSeq, toSeq, rows.map((r) => r.label).filter((l) => l !== own).concat(own)))

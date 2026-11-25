@@ -1,7 +1,6 @@
 import { and, asc, eq, gt, inArray, lte, ne, sql } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { bookingEvents, bookingItems, bookingPassengers, bookings, buses, routes, seatLegs, seatRequests, seats, stops, trips, users } from '@/lib/db/schema';
-import { remainderOf } from '@/lib/domain/booking';
 import { seatClassOf, type SeatClass } from '@/lib/domain/fares';
 import { deckSizes, type Deck, type DeckSizes, type SeatKind } from '@/lib/domain/layout';
 import { seatState } from '@/lib/domain/segments';
@@ -38,8 +37,30 @@ import { getSettings } from '@/lib/server/settings';
    outcome: the second reads "Already decided by Ravi". */
 
 const MIN = 60_000;
+
+type Run = { from: number; to: number };
+
+/**
+ * The stretches of the asked part no seat of the passenger covers yet: the asked part less the free
+ * run and any seat added for them while the request waited (in order; none when all is covered).
+ */
+export function restOfTheWay(ask: Run, covered: Run[]): Run[] {
+  const out: Run[] = [];
+  let at = ask.from;
+  for (const r of [...covered].sort((a, b) => a.from - b.from || a.to - b.to)) {
+    const from = Math.max(r.from, ask.from);
+    const to = Math.min(r.to, ask.to);
+    if (to <= from) continue;
+    if (from > at) out.push({ from: at, to: from });
+    at = Math.max(at, to);
+  }
+  if (at < ask.to) out.push({ from: at, to: ask.to });
+  return out;
+}
+
 const NO_REQUEST = 'We could not find that request.';
-const NOT_YOURS = 'You are not the conductor of this trip, so you can’t decide its seat requests.';
+/** After an approval the hold lasts at least this long from now (or the admin's hold time, if shorter). */
+const APPROVAL_HOLD_MINUTES = 10;
 const NOT_STAFF = 'Only the trip’s conductor, the admin and the ticket team decide seat requests.';
 const RAN_OUT = 'This hold has run out, so the request lapsed. Hold the seats again.';
 const LET_GO = 'This hold was let go, so the request is closed.';
@@ -63,7 +84,10 @@ export type RequestCard = {
   seatLabel: string;
   ask: { fromSeq: number; toSeq: number; fromCity: string; toCity: string };
   free: { fromSeq: number; toSeq: number; fromCity: string; toCity: string };
+  /** What still needs a second seat: the asked part less the free run and the passenger's other seats. */
   remainder: { fromSeq: number; toSeq: number; fromCity: string; toCity: string }[];
+  /** Seats the passenger already has on this booking for other stretches (added while the request waited). */
+  covered: { label: string; fromSeq: number; toSeq: number; fromCity: string; toCity: string }[];
   /** The asked part's stops, in order, for the route line. */
   stops: RequestStop[];
   passenger: { name: string; age: number };
@@ -106,6 +130,8 @@ export async function requestsWaiting(viewer: SessionUser, now: Date = new Date(
       routeName: routes.name,
       busCode: buses.code,
       seatLabel: seats.label,
+      seatId: seatRequests.seatId,
+      passengerId: seatRequests.passengerId,
       passengerName: bookingPassengers.name,
       passengerAge: bookingPassengers.age,
       code: bookings.code,
@@ -132,12 +158,18 @@ export async function requestsWaiting(viewer: SessionUser, now: Date = new Date(
     .from(stops)
     .where(inArray(stops.routeId, routeIds))
     .orderBy(asc(stops.routeId), asc(stops.seq));
+  // each passenger's other seats on the booking (a seat added for the rest while the request waited)
+  const itemRows = await database
+    .select({ passengerId: bookingItems.passengerId, seatId: bookingItems.seatId, label: bookingItems.seatLabel, fromSeq: bookingItems.fromSeq, toSeq: bookingItems.toSeq })
+    .from(bookingItems)
+    .where(inArray(bookingItems.passengerId, [...new Set(rows.map((r) => r.passengerId))]));
 
   const cards = rows.map((r): RequestCard => {
     const mine = stopRows.filter((s) => s.routeId === r.routeId);
     const at = (seq: number) => new Date(r.departAt.getTime() + (mine.find((s) => s.seq === seq)?.minutesFromStart ?? 0) * MIN);
     const city = (seq: number) => mine.find((s) => s.seq === seq)?.city ?? `stop ${seq + 1}`;
     const run = (from: number, to: number) => ({ fromSeq: from, toSeq: to, fromCity: city(from), toCity: city(to) });
+    const others = itemRows.filter((i) => i.passengerId === r.passengerId && !(i.seatId === r.seatId && i.fromSeq === r.freeFrom && i.toSeq === r.freeTo));
     return {
       id: r.id,
       tripId: r.tripId,
@@ -149,7 +181,8 @@ export async function requestsWaiting(viewer: SessionUser, now: Date = new Date(
       seatLabel: r.seatLabel,
       ask: run(r.askFrom, r.askTo),
       free: run(r.freeFrom, r.freeTo),
-      remainder: remainderOf({ from: r.askFrom, to: r.askTo }, { from: r.freeFrom, to: r.freeTo }).map((p) => run(p.from, p.to)),
+      remainder: restOfTheWay({ from: r.askFrom, to: r.askTo }, [{ from: r.freeFrom, to: r.freeTo }, ...others.map((o) => ({ from: o.fromSeq, to: o.toSeq }))]).map((p) => run(p.from, p.to)),
+      covered: others.map((o) => ({ label: o.label, ...run(o.fromSeq, o.toSeq) })),
       stops: mine.filter((s) => s.seq >= r.askFrom && s.seq <= r.askTo).map((s) => ({ seq: s.seq, city: s.city, at: at(s.seq) })),
       passenger: { name: r.passengerName, age: r.passengerAge },
       bookingCode: r.code,
@@ -186,7 +219,8 @@ export async function requestCount(viewer: SessionUser, now: Date = new Date(), 
  */
 function decider(actor: SessionUser, trip: LockedTrip, escalatesAt: Date, now: Date): 'admin' | 'team' | 'conductor' {
   if (actor?.role === 'conductor') {
-    if (trip.conductorId !== actor.id) fail('form', NOT_YOURS);
+    // as if there were no such request: another trip's conductor learns nothing about it
+    if (trip.conductorId !== actor.id) fail('form', NO_REQUEST);
     return 'conductor';
   }
   if (actor?.role === 'admin' || actor?.role === 'team') {
@@ -225,7 +259,10 @@ export type ApproveChoices = {
   requestId: number;
   seatLabel: string;
   passenger: string;
+  /** What still needs a seat; empty when seats added while it waited already cover the rest. */
   remainder: { fromSeq: number; toSeq: number; fromCity: string; toCity: string }[];
+  /** The passenger's other seats on the booking, for "Already covered by S5". */
+  covered: { label: string; fromSeq: number; toSeq: number; fromCity: string; toCity: string }[];
   decks: DeckSizes;
   seats: ApproveSeat[];
   /** A seat free for all of the rest, of the asked seat's class when there is one; null when none is. */
@@ -250,6 +287,8 @@ export async function approveChoices(requestId: number, viewer: SessionUser, now
       freeTo: seatRequests.freeTo,
       escalatesAt: seatRequests.escalatesAt,
       seatId: seatRequests.seatId,
+      bookingId: seatRequests.bookingId,
+      passengerId: seatRequests.passengerId,
       bookingStatus: bookings.status,
       expiresAt: bookings.holdExpiresAt,
       passenger: bookingPassengers.name,
@@ -269,7 +308,7 @@ export async function approveChoices(requestId: number, viewer: SessionUser, now
   const escalatedFor = (viewer?.role === 'admin' || viewer?.role === 'team') && r.escalatesAt.getTime() <= now.getTime();
   if (!ownConductor && !escalatedFor) return null;
 
-  const [seatRows, legRows, stopRows] = await Promise.all([
+  const [seatRows, legRows, stopRows, itemRows] = await Promise.all([
     database
       .select({ id: seats.id, label: seats.label, kind: seats.kind, deck: seats.deck, row: seats.row, col: seats.col, isDouble: seats.isDouble, isQuota: seats.isQuota })
       .from(seats)
@@ -277,9 +316,14 @@ export async function approveChoices(requestId: number, viewer: SessionUser, now
       .orderBy(asc(seats.deck), asc(seats.row), asc(seats.col)),
     database.select({ seatId: seatLegs.seatId, fromSeq: seatLegs.fromSeq, toSeq: seatLegs.toSeq, kind: seatLegs.kind, expiresAt: seatLegs.expiresAt }).from(seatLegs).where(eq(seatLegs.tripId, r.tripId)),
     database.select({ seq: stops.seq, city: stops.city }).from(stops).where(eq(stops.routeId, r.routeId)).orderBy(asc(stops.seq)),
+    database
+      .select({ seatId: bookingItems.seatId, label: bookingItems.seatLabel, fromSeq: bookingItems.fromSeq, toSeq: bookingItems.toSeq })
+      .from(bookingItems)
+      .where(and(eq(bookingItems.bookingId, r.bookingId), eq(bookingItems.passengerId, r.passengerId))),
   ]);
   const city = (seq: number) => stopRows.find((s) => s.seq === seq)?.city ?? `stop ${seq + 1}`;
-  const pieces = remainderOf({ from: r.askFrom, to: r.askTo }, { from: r.freeFrom, to: r.freeTo });
+  const others = itemRows.filter((i) => !(i.seatId === r.seatId && i.fromSeq === r.freeFrom && i.toSeq === r.freeTo));
+  const pieces = restOfTheWay({ from: r.askFrom, to: r.askTo }, [{ from: r.freeFrom, to: r.freeTo }, ...others.map((o) => ({ from: o.fromSeq, to: o.toSeq }))]);
   const asked = seatRows.find((s) => s.id === r.seatId);
   const askedClass = asked ? seatClassOf(asked) : null;
 
@@ -305,6 +349,7 @@ export async function approveChoices(requestId: number, viewer: SessionUser, now
     seatLabel: asked?.label ?? '',
     passenger: r.passenger,
     remainder: pieces.map((p) => ({ fromSeq: p.from, toSeq: p.to, fromCity: city(p.from), toCity: city(p.to) })),
+    covered: others.map((o) => ({ label: o.label, fromSeq: o.fromSeq, toSeq: o.toSeq, fromCity: city(o.fromSeq), toCity: city(o.toSeq) })),
     decks: deckSizes(seatRows),
     seats: list,
     suggest,
@@ -341,13 +386,21 @@ function readDecision(decision: Decision): { approve: true; extra: Extra[] } | {
 /**
  * Approve or decline a seat request, for the trip's conductor (any time) or, once it escalated,
  * admin and the team. Approving needs `extra` seats that cover the rest of the passenger's way
- * exactly (up to two seats; one seat may cover both pieces of a rest in two pieces). Throws a
- * BookingError with a readable message for anything people can fix; nothing is written then.
+ * exactly (up to two seats; one seat may cover both pieces of a rest in two pieces), and extends
+ * the booking's hold to at least APPROVAL_HOLD_MINUTES from now so the team has time to take the
+ * payment. Returns when the hold now runs out. Throws a BookingError with a readable message for
+ * anything people can fix; nothing is written then.
  */
-export async function decideRequest(requestId: number, decision: Decision, actor: SessionUser, now: Date = new Date(), database: DbOrTx = appDb): Promise<void> {
+export async function decideRequest(
+  requestId: number,
+  decision: Decision,
+  actor: SessionUser,
+  now: Date = new Date(),
+  database: DbOrTx = appDb,
+): Promise<{ holdExpiresAt: Date | null }> {
   const d = readDecision(decision);
   const peek = await peekRequest(requestId, database);
-  await seatTransaction(database, async (tx) => {
+  return seatTransaction(database, async (tx) => {
     const rules = await getSettings(tx);
     const trip = await lockTripForSeats(peek.tripId, tx, [actor?.id]);
     // who may decide comes first: someone who may not learns nothing about the request
@@ -391,10 +444,13 @@ export async function decideRequest(requestId: number, decision: Decision, actor
         createdAt: now,
       });
       await logActivity(actor.id, 'decline_request', 'seat_request', r.id, { code: b.code, tripId: trip.id, seat: label, role, withReason: Boolean(d.reason) }, tx);
-      return;
+      return { holdExpiresAt: b.holdExpiresAt };
     }
 
-    // approving: the trip may still be sold to by this person, and the extra seats cover the rest
+    // approving: the trip may still be sold to by this person, and the extra seats cover the rest.
+    // Cutoff 0 on purpose: approving answers a request made while sales were open (its seats are
+    // already held), so it is not a new sale; addSeatToHold puts a new seat on sale and applies the
+    // admin's cutoff. The bus leaving the boarding stop still closes it for admin and the team.
     checkSellable(trip, role, b.fromSeq, b.toSeq, now);
     const extra = d.extra;
     const part = { from: b.fromSeq, to: b.toSeq };
@@ -418,7 +474,11 @@ export async function decideRequest(requestId: number, decision: Decision, actor
     }
     if (at < part.to) fail('seats', `Pick a seat for ${partWords(trip, at, part.to)} too.`);
 
+    // the request leg comes out and the free run goes back in as a hold (a leg's run is never updated
+    // in place); the seat must still be free for it, which the steps key backs up
+    await removeLegs(tx, { legIds: reqLegs.map((l) => l.id) });
     const [bySeat, legs] = await Promise.all([busSeats(trip.busId, tx), legsBySeat(trip.id, tx)]);
+    if (seatState(legs.get(r.seatId) ?? [], free, now).state !== 'free') fail('seats', `${label} was just taken for part of that trip. Decline the request instead.`);
     const placed = extra.map((x) => {
       const s = bySeat.get(x.label);
       if (!s) fail('seats', `${x.label} is not a seat on this bus.`);
@@ -429,9 +489,26 @@ export async function decideRequest(requestId: number, decision: Decision, actor
       return { ...x, seat: s! };
     });
 
-    // the request leg is now a hold on the free run (same run, so its steps stay); the extras are held with it
-    await tx.update(seatLegs).set({ kind: 'hold' }).where(inArray(seatLegs.id, reqLegs.map((l) => l.id)));
+    // the team needs time to take the payment: the hold lasts at least APPROVAL_HOLD_MINUTES (or the
+    // admin's whole hold time, if shorter) from now, never less than it already had
+    const floor = now.getTime() + Math.min(APPROVAL_HOLD_MINUTES, rules.holdMinutes) * MIN;
+    const holdExpiresAt = new Date(Math.max(b.holdExpiresAt!.getTime(), floor));
+    await placeLeg(tx, {
+      tripId: trip.id,
+      seatId: r.seatId,
+      seatLabel: label,
+      fromSeq: free.from,
+      toSeq: free.to,
+      kind: 'hold',
+      expiresAt: holdExpiresAt,
+      bookingId: b.id,
+      passengerId: r.passengerId,
+      createdBy: actor.id,
+    });
     for (const p of placed) {
+      // the deliberate exception to addSeatToHold's dearest-seat rule (the ledger ruling): the seat
+      // the conductor gives for the rest of the way is always a ₹0 extra, so approving never
+      // changes what the passenger was quoted
       await tx.insert(bookingItems).values({
         bookingId: b.id,
         passengerId: r.passengerId,
@@ -451,18 +528,26 @@ export async function decideRequest(requestId: number, decision: Decision, actor
         fromSeq: p.from,
         toSeq: p.to,
         kind: 'hold',
-        expiresAt: b.holdExpiresAt,
+        expiresAt: holdExpiresAt,
         bookingId: b.id,
         passengerId: r.passengerId,
         createdBy: actor.id,
       });
+    }
+    // every other live leg of the booking (its other seats, its other requests) moves with the hold
+    if (holdExpiresAt.getTime() !== b.holdExpiresAt!.getTime()) {
+      await tx
+        .update(seatLegs)
+        .set({ expiresAt: holdExpiresAt })
+        .where(and(eq(seatLegs.bookingId, b.id), inArray(seatLegs.kind, ['hold', 'request'])));
+      await tx.update(bookings).set({ holdExpiresAt }).where(eq(bookings.id, b.id));
     }
     await tx.update(seatRequests).set({ status: 'approved', decidedBy: actor.id, decidedAt: now }).where(eq(seatRequests.id, r.id));
     const withExtra = placed.length ? `, with ${placed.map((p) => `${p.seat.label} for ${partWords(trip, p.from, p.to)}`).join(' and ')}` : '';
     await tx.insert(bookingEvents).values({
       bookingId: b.id,
       kind: 'request_approved',
-      text: `${label} for ${partWords(trip, free.from, free.to)}${withExtra}`,
+      text: `${label} for ${partWords(trip, free.from, free.to)}${withExtra}; hold until ${formatIstTime(holdExpiresAt)}`,
       byUser: actor.id,
       createdAt: now,
     });
@@ -471,8 +556,9 @@ export async function decideRequest(requestId: number, decision: Decision, actor
       'approve_request',
       'seat_request',
       r.id,
-      { code: b.code, tripId: trip.id, seat: label, extra: placed.map((p) => ({ seat: p.seat.label, fromSeq: p.from, toSeq: p.to })), role },
+      { code: b.code, tripId: trip.id, seat: label, extra: placed.map((p) => ({ seat: p.seat.label, fromSeq: p.from, toSeq: p.to })), role, holdExpiresAt: holdExpiresAt.toISOString() },
       tx,
     );
+    return { holdExpiresAt };
   });
 }

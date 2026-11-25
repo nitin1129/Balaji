@@ -38,6 +38,7 @@ export default function PassengerRows({
   onRemove,
   secondOptions,
   onSecond,
+  fareFor,
 }: {
   rows: PickedRow[];
   /** `passenger.<i>.name|age|gender`, and `seat.<label>` for a seat's own refusal. */
@@ -51,6 +52,8 @@ export default function PassengerRows({
   /** The seats the conductor may give for a piece of the rest of the way (free for all of it). */
   secondOptions?: (fromSeq: number, toSeq: number, own: string) => { label: string; classWords: string }[];
   onSecond?: (label: string, piece: number, seat: string) => void;
+  /** What the row costs: its seat's fare, or the dearer of its seats when the conductor gives a second one. */
+  fareFor?: (row: PickedRow) => number | null;
 }) {
   return (
     <ol className="dk-rows">
@@ -64,7 +67,7 @@ export default function PassengerRows({
             <div className="dk-row__head">
               <span className="dk-row__seat">{r.label}</span>
               <span className="dk-row__class">{r.classWords}</span>
-              <span className="dk-row__fare">{r.farePaise !== null ? formatRupees(r.farePaise) : 'No fare'}</span>
+              <span className="dk-row__fare">{(fareFor ? fareFor(r) : r.farePaise) !== null ? formatRupees((fareFor ? fareFor(r) : r.farePaise)!) : 'No fare'}</span>
               <button type="button" className="st-link dk-row__remove" onClick={() => onRemove(r.label)} disabled={disabled} aria-describedby={withSeat()}>
                 Remove<span className="sr-only"> {r.label}</span>
               </button>
@@ -74,7 +77,7 @@ export default function PassengerRows({
               <div className="dk-row__partly">
                 <p>
                   Free from {r.partly.fromCity} to {r.partly.toCity} only.
-                  {canAskConductor ? ' The conductor decides on the rest of the way.' : ' Give a second seat for the rest of the way, at no extra fare.'}
+                  {canAskConductor ? ' The conductor decides on the rest of the way.' : ' Give a second seat for the rest of the way. The passenger pays one fare, for the dearer seat.'}
                 </p>
                 {!canAskConductor && r.second.length ? (
                   <div className="dk-second">

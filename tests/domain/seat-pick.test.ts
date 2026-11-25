@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { boardingDateKey, partFare } from '@/lib/domain/pricing';
 import { formatRupees } from '@/lib/format';
 import { parseTripId, parseStopSeq } from '@/lib/domain/trip-params';
-import { canPick, inr, readSeatsParam, seatsNotice, keepPickable, MAX_SEATS, midSentence, parseSeatsParam, partlyNote, seatsParam, togglePick, type PickSeat } from '@/lib/domain/seat-pick';
+import { canPick, inr, readSeatsParam, seatsNotice, keepPickable, MAX_SEATS, midSentence, parseSeatsParam, partlyNote, seatsParam, togglePick, tripTitle, type PickSeat } from '@/lib/domain/seat-pick';
 
 const seat = (label: string, state: PickSeat['state'], extra: Partial<PickSeat> = {}): PickSeat => ({ label, state, ...extra });
 
@@ -126,5 +126,12 @@ describe('pricing a part of a route', () => {
       ruleId: null,
     });
     expect(partFare({ rows, stops, from: 0, to: 2, cls: 'sleeper_upper', rules: [rule], departAt, routeId: 1, busId: 1 })).toBeNull();
+  });
+});
+
+describe('tripTitle', () => {
+  it('asks to pick seats only when the date is on sale', () => {
+    expect(tripTitle('Chennai', 'Madurai', 'Thu, 26 Nov', true)).toBe('Chennai to Madurai, Thu, 26 Nov: pick seats');
+    expect(tripTitle('Chennai', 'Madurai', 'Thu, 26 Nov', false)).toBe('Chennai to Madurai, Thu, 26 Nov');
   });
 });

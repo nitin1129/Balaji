@@ -479,3 +479,27 @@
   color: var(--st-success);
   font-weight: 600;
 }
+
+/* the booking code: a 40 px target on a phone, though it reads as a plain link */
+.rq-card__code {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+
+.rq-card__facts > div {
+  display: grid;
+  align-content: start;
+}
+
+/* a seat the passenger already has for part of the rest (added while the request waited) */
+.rq-route__seg[data-kind='covered'] {
+  background: var(--st-ink-4);
+}
+
+.rq-card__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-2);
+  margin: 0;
+}
