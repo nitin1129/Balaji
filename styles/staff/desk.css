@@ -1,0 +1,1005 @@
+/* The trip desk (components/staff/desk) and the team's and conductor's trip lists. On a wide screen
+   the map and the booking panel sit side by side, the panel following the page; below 1024px the
+   panel is a sheet at the bottom of the screen whose total and primary button always show. */
+
+/* ---------- the trip ---------- */
+
+.dk-page {
+  --dk-panel-w: 392px;
+}
+
+.dk-trip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--st-4) var(--st-8);
+  margin-bottom: var(--st-6);
+}
+
+.dk-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2) 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dk-stop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 88px;
+  padding: var(--st-4) var(--st-4) 0 0;
+  color: var(--st-ink-3);
+}
+
+/* the road: a dot per stop on one line, solid and red over the part being sold */
+.dk-stop::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--st-line);
+}
+
+.dk-stop:last-child::before {
+  inset-inline-end: calc(100% - 10px);
+}
+
+.dk-stop::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--st-line-strong);
+  border-radius: 50%;
+  background: var(--st-surface);
+}
+
+.dk-stop[data-in] {
+  color: var(--st-ink);
+}
+
+.dk-stop[data-in]::after {
+  border-color: var(--st-red);
+}
+
+.dk-stop[data-in]:has(+ .dk-stop[data-in])::before {
+  background: var(--st-red);
+}
+
+.dk-stop__time {
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-stop__city {
+  font-weight: 600;
+}
+
+.dk-crew {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-3) var(--st-6);
+  margin: 0;
+}
+
+.dk-crew dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.dk-crew dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--st-2);
+  margin: 0;
+  font-weight: 550;
+}
+
+.dk-tel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: var(--st-ink-2);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.dk-tel:hover {
+  color: var(--st-red);
+  text-decoration: underline;
+}
+
+.dk-tel .st-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- layout ---------- */
+
+.dk-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-6);
+  align-items: start;
+}
+
+.dk-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-5);
+  min-width: 0;
+}
+
+.dk-main[aria-busy='true'] .dk-map {
+  opacity: 0.55;
+  transition: opacity var(--st-fast) var(--st-ease);
+}
+
+.dk-part {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--st-3);
+  max-width: 640px;
+}
+
+.dk-part__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ---------- counts ---------- */
+
+.dk-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+  margin: 0;
+}
+
+.dk-count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--st-2);
+  min-height: 40px;
+  padding: var(--st-2) var(--st-3);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+}
+
+.dk-count dt {
+  order: 2;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.dk-count dd {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-count[data-tone='free'] dd {
+  color: var(--st-success);
+}
+
+.dk-count[data-tone='warn'] {
+  border-color: var(--st-warning-line);
+  background: var(--st-warning-bg);
+}
+
+.dk-count[data-tone='warn'] dd {
+  color: var(--st-warning);
+}
+
+.dk-closed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-2);
+  margin: 0;
+  padding: var(--st-3) var(--st-4);
+  border: 1px solid var(--st-warning-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-warning-bg);
+  color: var(--st-ink);
+}
+
+.dk-closed .st-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--st-warning);
+}
+
+/* ---------- the map and what a seat says ---------- */
+
+.dk-map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+  min-width: 0;
+}
+
+/* seats this person can't pick: kept for the conductor, or sales closed for this part */
+.dk-sm .sm-seat[data-state='quota'][aria-disabled='true'],
+.dk-sm .sm-seat[data-state='free'][aria-disabled='true'] {
+  --sm-fill: var(--st-surface-3);
+  --sm-line: var(--st-line-strong);
+  --sm-ink: var(--st-ink-3);
+}
+
+.dk-inspect:empty {
+  display: none;
+}
+
+.dk-inspect__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-2);
+  padding: var(--st-3) var(--st-3) var(--st-3) var(--st-4);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+}
+
+.dk-inspect__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-3);
+}
+
+.dk-inspect__title {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+}
+
+.dk-inspect__class {
+  margin-inline-start: var(--st-1);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-weight: 500;
+}
+
+.dk-inspect__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dk-occ {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--st-3);
+  padding-top: var(--st-2);
+  border-top: 1px solid var(--st-line);
+}
+
+.dk-occ__what {
+  font-weight: 600;
+}
+
+.dk-occ[data-kind='hold'] .dk-occ__what,
+.dk-occ[data-kind='request'] .dk-occ__what {
+  color: var(--st-warning);
+}
+
+.dk-occ__who {
+  grid-column: 1;
+  color: var(--st-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.dk-occ__code {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-inspect__note {
+  margin: 0;
+  color: var(--st-ink-2);
+}
+
+/* ---------- the booking panel ---------- */
+
+.dk-panel {
+  min-width: 0;
+}
+
+.dk-panel__form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+}
+
+.dk-panel__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--st-3);
+  padding: var(--st-4) var(--st-5) var(--st-3);
+  border-bottom: 1px solid var(--st-line);
+}
+
+.dk-panel__title {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+}
+
+.dk-panel__part {
+  grid-column: 1;
+  margin: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.dk-panel__toggle {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-1);
+  min-height: 40px;
+  padding: 0 var(--st-2) 0 var(--st-3);
+  border: 1px solid var(--st-line-strong);
+  border-radius: 999px;
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font: inherit;
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dk-panel__toggle .st-icon {
+  width: 16px;
+  height: 16px;
+  rotate: -90deg;
+  transition: rotate var(--st-fast) var(--st-ease);
+}
+
+.dk-panel__toggle[aria-expanded='true'] .st-icon {
+  rotate: 90deg;
+}
+
+.dk-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-5);
+  padding: var(--st-4) var(--st-5) var(--st-5);
+}
+
+.dk-panel__body[hidden] {
+  display: none;
+}
+
+.dk-panel__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-3);
+  padding: var(--st-3) var(--st-4) var(--st-3) var(--st-5);
+  border-top: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+  border-end-start-radius: var(--st-r-lg);
+  border-end-end-radius: var(--st-r-lg);
+}
+
+.dk-total {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+.dk-total__label {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.dk-total__value {
+  font-size: var(--st-text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.dk-panel__foot .st-btn {
+  flex: none;
+  min-height: 44px;
+}
+
+.dk-empty {
+  padding: var(--st-4) 0;
+}
+
+.dk-empty__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.dk-empty__text {
+  margin: var(--st-1) 0 0;
+  color: var(--st-ink-3);
+}
+
+.dk-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-2);
+  padding: var(--st-3);
+  border: 1px solid var(--st-danger-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-danger-bg);
+  color: var(--st-ink);
+}
+
+.dk-alert:focus {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.dk-alert p {
+  margin: 0;
+}
+
+.dk-alert .st-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--st-danger);
+}
+
+/* a passenger per seat */
+
+.dk-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dk-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+  padding: var(--st-3);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-2);
+}
+
+.dk-row[data-invalid] {
+  border-color: var(--st-danger-line);
+}
+
+.dk-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-1) var(--st-2);
+}
+
+.dk-row__seat {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  height: 28px;
+  padding: 0 var(--st-2);
+  border-radius: var(--st-r-sm);
+  background: var(--st-red);
+  color: var(--st-on-red);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-row__class {
+  color: var(--st-ink-2);
+}
+
+.dk-row__fare {
+  margin-inline-start: auto;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-row__remove {
+  min-height: 40px;
+  padding: 0 var(--st-1);
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--st-text-sm);
+  cursor: pointer;
+}
+
+.dk-row__partly {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-1);
+  padding: var(--st-2) var(--st-3);
+  border-radius: var(--st-r-sm);
+  background: var(--st-warning-bg);
+}
+
+.dk-row__partly p {
+  margin: 0;
+}
+
+.dk-row__error {
+  margin: 0;
+}
+
+.dk-row__error:focus {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.dk-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-2);
+  min-height: 40px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dk-check input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--st-red);
+}
+
+.dk-row__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem;
+  gap: var(--st-3);
+}
+
+.dk-gender {
+  grid-column: 1 / -1;
+  border: 0;
+}
+
+.dk-gender .st-seg {
+  display: flex;
+}
+
+.dk-gender .st-seg__label {
+  min-height: 40px;
+}
+
+.dk-age {
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-contact,
+.dk-pay {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+}
+
+.dk-pay {
+  padding-top: var(--st-4);
+  border-top: 1px solid var(--st-line);
+}
+
+.dk-none {
+  margin: 0;
+  color: var(--st-ink-3);
+}
+
+/* after a hold, and once ticketed */
+
+.dk-held {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+}
+
+.dk-held__seats,
+.dk-done__seats {
+  margin: 0;
+  color: var(--st-ink-2);
+}
+
+.dk-held__asks {
+  margin: 0;
+  padding: var(--st-3) var(--st-3) var(--st-3) var(--st-6);
+  border-radius: var(--st-r-md);
+  background: var(--st-warning-bg);
+}
+
+.dk-held__more,
+.dk-done__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.dk-timer {
+  display: flex;
+  align-items: center;
+  gap: var(--st-2);
+  min-height: 44px;
+  padding: var(--st-2) var(--st-3);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-2);
+  color: var(--st-ink-2);
+}
+
+.dk-timer .st-icon {
+  flex: none;
+}
+
+.dk-timer__left {
+  color: var(--st-ink);
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-timer[data-tone='warn'] {
+  border-color: var(--st-warning-line);
+  background: var(--st-warning-bg);
+  color: var(--st-ink);
+}
+
+.dk-timer[data-tone='warn'] .st-icon,
+.dk-timer[data-tone='warn'] .dk-timer__left {
+  color: var(--st-warning);
+}
+
+.dk-timer[data-tone='over'] {
+  border-color: var(--st-danger-line);
+  background: var(--st-danger-bg);
+  color: var(--st-ink);
+}
+
+.dk-timer[data-tone='over'] .st-icon {
+  color: var(--st-danger);
+}
+
+.dk-done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--st-2);
+}
+
+.dk-done__mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--st-success-bg);
+  color: var(--st-success);
+}
+
+.dk-done__code {
+  margin: 0;
+  font-size: var(--st-text-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* wide: the panel beside the map, following the page */
+@media (min-width: 1024px) {
+  .dk-grid {
+    grid-template-columns: minmax(0, 1fr) var(--dk-panel-w);
+  }
+
+  .dk-panel {
+    position: sticky;
+    inset-block-start: calc(var(--st-top-h) + var(--st-4));
+  }
+
+  .dk-panel__form {
+    /* set by the panel from where it sits on screen; the fallback is the stuck position */
+    max-height: var(--dk-avail, calc(100dvh - var(--st-top-h) - var(--st-8)));
+  }
+
+  .dk-panel__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* phones and tablets: a sheet at the bottom of the screen, there once seats are picked */
+@media (max-width: 1023.98px) {
+  .dk-panel:not([data-has]) {
+    display: none;
+  }
+
+  .dk-page[data-has] {
+    padding-bottom: 140px;
+  }
+
+  .dk-panel {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 25;
+  }
+
+  .dk-panel__form {
+    max-height: 88dvh;
+    border-width: 1px 0 0;
+    border-radius: var(--st-r-lg) var(--st-r-lg) 0 0;
+    box-shadow: 0 -8px 32px -8px oklch(0.3 0.03 40 / 0.25);
+  }
+
+  .dk-panel__head {
+    padding: var(--st-3) var(--st-gutter) var(--st-2);
+  }
+
+  .dk-panel__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline: var(--st-gutter);
+  }
+
+  .dk-panel__foot {
+    padding: var(--st-3) var(--st-gutter) max(var(--st-3), env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+
+  /* the toasts move to the top while the sheet holds the bottom */
+  body:has(.dk-panel[data-has]) .st-toasts {
+    inset-block-start: calc(var(--st-top-h) + var(--st-2));
+    inset-block-end: auto;
+  }
+}
+
+@media (max-width: 479.98px) {
+  .dk-part {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dk-trip {
+    gap: var(--st-4);
+    margin-bottom: var(--st-5);
+  }
+
+  .dk-crew {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--st-2) var(--st-4);
+    width: 100%;
+  }
+
+  .dk-stop {
+    min-width: 76px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-panel__toggle .st-icon,
+  .dk-main[aria-busy='true'] .dk-map {
+    transition: none;
+  }
+}
+
+/* ---------- the Trips list's bus code opens its desk ---------- */
+
+a.tr-what__bus {
+  color: var(--st-ink);
+  text-decoration: none;
+}
+
+a.tr-what__bus:hover {
+  color: var(--st-red);
+  text-decoration: underline;
+}
+
+/* ---------- trip lists for the team and the conductor ---------- */
+
+.dt-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-6);
+}
+
+.dt-page > .st-page-head {
+  margin-bottom: 0;
+}
+
+.dt-panel {
+  overflow: hidden;
+}
+
+.dt-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dt-row {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) minmax(10rem, 14rem) auto;
+  align-items: center;
+  gap: var(--st-2) var(--st-5);
+  padding: var(--st-3) var(--st-5);
+}
+
+.dt-row + .dt-row {
+  border-top: 1px solid var(--st-line);
+}
+
+.dt-row[data-off] {
+  color: var(--st-ink-3);
+}
+
+.dt-when {
+  display: flex;
+  flex-direction: column;
+}
+
+.dt-when__time {
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-when__date {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.dt-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--st-2);
+  min-width: 0;
+}
+
+.dt-what__route {
+  flex-basis: 100%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dt-what__bus {
+  color: var(--st-ink-2);
+}
+
+.dt-fill {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dt-fill__text {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-fill__text strong {
+  color: var(--st-ink);
+}
+
+.dt-fill__bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--st-surface-3);
+  overflow: hidden;
+}
+
+.dt-fill__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--st-ink-2);
+}
+
+.dt-go {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.dt-go .st-btn {
+  min-height: 40px;
+}
+
+@media (max-width: 767.98px) {
+  .dt-row {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    padding: var(--st-3) var(--st-4);
+  }
+
+  .dt-fill {
+    grid-column: 1 / -1;
+  }
+
+  .dt-go {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+
+  .dt-go .st-btn {
+    flex: 1;
+  }
+}
+
+/* ---------- settings ---------- */
+
+.set-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-6);
+}
+
+.set-card {
+  max-width: 640px;
+}
+
+.set-card .st-panel__title .st-icon {
+  color: var(--st-ink-3);
+}
+
+.set-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+}
+
+.set-affix {
+  display: flex;
+  align-items: center;
+  gap: var(--st-2);
+}
+
+.set-affix__input.st-input {
+  width: 6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.set-affix__unit {
+  color: var(--st-ink-2);
+}
+
+.set-actions {
+  display: flex;
+  justify-content: flex-end;
+}

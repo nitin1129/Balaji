@@ -336,7 +336,14 @@ export type HoldInput = {
    * part. One passenger on two seats that together cover the part exactly (split seats): only the
    * trip's own conductor.
    */
-  seats: { label: string; passenger: number; fromSeq?: number; toSeq?: number }[];
+  seats: {
+    label: string;
+    passenger: number;
+    fromSeq?: number;
+    toSeq?: number;
+    /** The free run the desk showed for a partly free seat that staff chose to send to the conductor. */
+    partly?: { fromSeq: number; toSeq: number };
+  }[];
   phone: string;
   email?: string | null;
   agentId?: number | null;

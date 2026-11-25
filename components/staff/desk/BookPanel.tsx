@@ -1,0 +1,455 @@
+'use client';
+
+import { useEffect, useId, useRef, useState } from 'react';
+import { AlertIcon, CheckIcon, ChevronRightIcon, TicketIcon } from '@/components/icons';
+import { STAFF_MAX_SEATS, cleanUtr } from '@/lib/domain/booking';
+import { AGE_WRONG, GENDER_MISSING, NAME_MISSING } from '@/lib/domain/enquiry';
+import { formatRupees } from '@/lib/format';
+import { confirmBookingAction, holdSeatsAction, releaseHoldAction, type BookingErrors } from '@/lib/server/booking-actions';
+import Button from '../Button';
+import { Field, Switch } from '../Field';
+import { toast } from '../Toast';
+import AgentPicker, { type AgentOption } from './AgentPicker';
+import HoldTimer from './HoldTimer';
+import PassengerRows, { type PassengerDraft, type PickedRow } from './PassengerRows';
+
+/* The desk's booking panel. Picked seats become passenger rows; then the contact phone (needed),
+   an email (optional), who referred them (optional) and "Payment received". One primary button:
+   "Hold seats", or "Book and issue ticket" once payment is in. After a hold it counts down and
+   takes the payment ("Payment received", with the UPI reference) or lets the hold go.
+
+   On a wide screen it sits beside the map. On a phone it is a sheet at the bottom of the screen:
+   the total and the primary button always show, and the rest opens over the map when needed. A
+   failed save keeps everything typed; a refusal that names a seat goes on that seat's row. */
+
+const OFFLINE = 'Not saved. Check the connection and try again.';
+const PHONE_QUERY = '(max-width: 1023.98px)';
+
+export type DeskPrefill = {
+  enquiryId?: number;
+  phone?: string;
+  email?: string;
+  passengers?: { name: string; age: number | string; gender: string }[];
+  /** Seat labels to pick at once (those still sellable). */
+  seats?: string[];
+};
+
+type Held = { bookingId: number; code: string; holdExpiresAt: string; totalPaise: number; seats: string[]; requests: { label: string; freeFromCity: string; freeToCity: string }[] };
+type Done = { bookingId: number; code: string; ticketToken: string; seats: string[]; totalPaise: number };
+
+async function call<T>(run: () => Promise<T>): Promise<T | { ok: false; errors: BookingErrors }> {
+  try {
+    return await run();
+  } catch {
+    return { ok: false, errors: { form: OFFLINE } };
+  }
+}
+
+/** Where a seat refusal goes: on the row of the seat it names, or for the whole list. */
+function placeErrors(errors: BookingErrors, labels: string[]): BookingErrors {
+  const out: BookingErrors = { ...errors };
+  if (errors.seats) {
+    const named = labels.find((l) => new RegExp(`(^|[^A-Z0-9])${l.replace(/[^A-Z0-9]/gi, '')}([^A-Z0-9]|$)`, 'i').test(errors.seats));
+    if (named) {
+      out[`seat.${named}`] = errors.seats;
+      delete out.seats;
+    }
+  }
+  return out;
+}
+
+export default function BookPanel({
+  tripId,
+  fromSeq,
+  toSeq,
+  partWords,
+  rows,
+  agents,
+  canAskConductor,
+  windowOpen,
+  surcharge,
+  prefill,
+  bookingHref,
+  onRowsChange,
+  onBooked,
+  onRefresh,
+  onPhase,
+}: {
+  tripId: number;
+  fromSeq: number;
+  toSeq: number;
+  /** "Chennai to Madurai" */
+  partWords: string;
+  rows: PickedRow[];
+  agents: AgentOption[];
+  canAskConductor: boolean;
+  windowOpen: boolean;
+  surcharge: { percent: number; name: string | null };
+  prefill?: DeskPrefill;
+  bookingHref: (id: number) => string;
+  onRowsChange: (rows: PickedRow[]) => void;
+  /** Seats were held or sold: the picks are cleared. */
+  onBooked: () => void;
+  /** The map changed under us (a seat was taken): read it again. */
+  onRefresh: () => void;
+  /** Picking more seats only makes sense on a new booking: the desk locks the map otherwise. */
+  onPhase?: (phase: 'form' | 'held' | 'done') => void;
+}) {
+  const uid = useId();
+  const [phone, setPhone] = useState(prefill?.phone ?? '');
+  const [email, setEmail] = useState(prefill?.email ?? '');
+  const [agentId, setAgentId] = useState<number | null>(null);
+  const [paid, setPaid] = useState(false);
+  const [utr, setUtr] = useState('');
+  const [errors, setErrors] = useState<BookingErrors>({});
+  const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState<Held | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [open, setOpen] = useState(false);
+  const [phoneView, setPhoneView] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    const sync = () => setPhoneView(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  // wide screens: the panel never runs past the bottom of the window, so its total and button show
+  // before it sticks under the top bar too
+  useEffect(() => {
+    if (phoneView) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      const el = formRef.current;
+      if (!el) return;
+      const top = Math.max(el.getBoundingClientRect().top, 0);
+      el.style.setProperty('--dk-avail', `${Math.max(320, window.innerHeight - top - 16)}px`);
+    };
+    const later = () => {
+      if (!frame) frame = requestAnimationFrame(fit);
+    };
+    fit();
+    window.addEventListener('scroll', later, { passive: true });
+    window.addEventListener('resize', later);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', later);
+      window.removeEventListener('resize', later);
+    };
+  }, [phoneView]);
+
+  const asking = rows.some((r) => r.partly && r.sendToConductor);
+  // a partly free seat sent to the conductor can't be paid for yet
+  useEffect(() => {
+    if (asking && paid) setPaid(false);
+  }, [asking, paid]);
+
+  const total = rows.reduce((n, r) => n + (r.farePaise ?? 0), 0);
+  const phase: 'form' | 'held' | 'done' = done ? 'done' : held ? 'held' : 'form';
+  const hasWork = phase !== 'form' || rows.length > 0;
+  useEffect(() => {
+    onPhase?.(phase);
+  }, [phase, onPhase]);
+  const sheetOpen = !phoneView || open;
+
+  function fail(next: BookingErrors) {
+    setErrors(next);
+    setOpen(true);
+    // the first problem gets focus: a field, a seat row, or the panel's alert
+    requestAnimationFrame(() => {
+      const key = Object.keys(next)[0];
+      const p = /^passenger\.(\d+)\.(name|age|gender)$/.exec(key ?? '');
+      const target =
+        (p ? document.getElementById(`dk-p${p[1]}-${p[2]}`) : null) ??
+        (key?.startsWith('seat.') ? document.getElementById(`dk-seat-${key.slice(5)}-error`) : null) ??
+        (key === 'phone' || key === 'email' || key === 'utr' || key === 'agentId' ? document.getElementById(`${uid}-${key}`) : null) ??
+        alertRef.current;
+      target?.focus?.();
+      target?.scrollIntoView?.({ block: 'center' });
+    });
+  }
+
+  function check(): BookingErrors {
+    const e: BookingErrors = {};
+    rows.forEach((r, i) => {
+      if (!r.passenger.name.trim()) e[`passenger.${i}.name`] = NAME_MISSING;
+      const age = Number(r.passenger.age);
+      if (!r.passenger.age || !Number.isInteger(age) || age < 1 || age > 120) e[`passenger.${i}.age`] = AGE_WRONG;
+      if (!r.passenger.gender) e[`passenger.${i}.gender`] = GENDER_MISSING;
+      if (r.partly && canAskConductor && !r.sendToConductor) {
+        e[`seat.${r.label}`] = `Tick “Send to the conductor” for ${r.label}, or remove it and pick another seat.`;
+      }
+    });
+    if (!phone.trim()) e.phone = 'Type the passenger’s mobile number. The ticket goes there.';
+    if (paid) {
+      const u = cleanUtr(utr);
+      if (!u.ok) e.utr = u.error;
+    }
+    return e;
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (phase === 'held') return confirm();
+    if (rows.length === 0) return;
+    if (phoneView && !open) {
+      setOpen(true);
+    }
+    const problems = check();
+    if (Object.keys(problems).length) return fail(problems);
+    setBusy(true);
+    setErrors({});
+    const labels = rows.map((r) => r.label);
+    const result = await call(() =>
+      holdSeatsAction({
+        tripId,
+        fromSeq,
+        toSeq,
+        passengers: rows.map((r) => ({ name: r.passenger.name, age: Number(r.passenger.age), gender: r.passenger.gender })),
+        seats: rows.map((r, i) => ({ label: r.label, passenger: i, ...(r.partly && r.sendToConductor ? { partly: { fromSeq: r.partly.fromSeq, toSeq: r.partly.toSeq } } : {}) })),
+        phone,
+        email: email.trim() || null,
+        agentId,
+        enquiryId: prefill?.enquiryId ?? null,
+        paid: paid ? { utr: utr.trim() || null } : null,
+      }),
+    );
+    setBusy(false);
+    if (!result.ok) {
+      const placed = placeErrors(result.errors, labels);
+      fail(placed);
+      // a seat someone else just took: the map shows it now
+      if (Object.keys(placed).some((k) => k.startsWith('seat.')) || placed.seats) onRefresh();
+      return;
+    }
+    const seatsDone = rows.map((r) => r.label);
+    if (result.status === 'confirmed') {
+      setDone({ bookingId: result.bookingId, code: result.code, ticketToken: result.ticketToken, seats: seatsDone, totalPaise: total });
+      toast(`Ticket issued: ${result.code}`);
+    } else {
+      // the stop names the desk showed (a city with two stops says which)
+      const asked = result.requests.map((q) => {
+        const p = rows.find((r) => r.label === q.label)?.partly;
+        return p ? { ...q, freeFromCity: p.fromCity, freeToCity: p.toCity } : q;
+      });
+      setHeld({ bookingId: result.bookingId, code: result.code, holdExpiresAt: result.holdExpiresAt ?? new Date().toISOString(), totalPaise: total, seats: seatsDone, requests: asked });
+      toast(`${seatsDone.join(', ')} on hold as ${result.code}`);
+    }
+    setUtr('');
+    setPaid(false);
+    onBooked();
+  }
+
+  async function confirm() {
+    if (!held) return;
+    const u = cleanUtr(utr);
+    if (!u.ok) return fail({ utr: u.error });
+    setBusy(true);
+    setErrors({});
+    const result = await call(() => confirmBookingAction(held.bookingId, { utr: utr.trim() || null }));
+    setBusy(false);
+    if (!result.ok) return fail(placeErrors(result.errors, held.seats));
+    setDone({ bookingId: held.bookingId, code: result.code, ticketToken: result.ticketToken, seats: held.seats, totalPaise: held.totalPaise });
+    setHeld(null);
+    setUtr('');
+    toast(`Ticket issued: ${result.code}`);
+    onRefresh();
+  }
+
+  async function letGo() {
+    if (!held) return;
+    setBusy(true);
+    const result = await call(() => releaseHoldAction(held.bookingId));
+    setBusy(false);
+    if (!result.ok) return fail(result.errors);
+    toast(`${held.code} let go. ${held.seats.join(', ')} ${held.seats.length === 1 ? 'is' : 'are'} free again.`, 'info');
+    setHeld(null);
+    setErrors({});
+    reset();
+    onRefresh();
+  }
+
+  function reset() {
+    setDone(null);
+    setHeld(null);
+    setPhone('');
+    setEmail('');
+    setAgentId(null);
+    setPaid(false);
+    setUtr('');
+    setErrors({});
+    setOpen(false);
+  }
+
+  const seatCount = phase === 'form' ? rows.length : (held?.seats.length ?? done?.seats.length ?? 0);
+  const shownTotal = phase === 'form' ? total : (held?.totalPaise ?? done?.totalPaise ?? 0);
+  const summary = `${seatCount} ${seatCount === 1 ? 'seat' : 'seats'}`;
+  const bodyId = `${uid}-body`;
+  const general = errors.form ?? errors.seats ?? errors.passengers ?? errors.enquiryId;
+
+  return (
+    <aside className="dk-panel" data-has={hasWork || undefined} data-open={sheetOpen || undefined} aria-label="Booking">
+      <form className="dk-panel__form" onSubmit={submit} noValidate ref={formRef}>
+        <div className="dk-panel__head">
+          <h2 className="dk-panel__title">{phase === 'held' ? `${held!.code} on hold` : phase === 'done' ? 'Ticket issued' : 'New booking'}</h2>
+          <p className="dk-panel__part">{partWords}</p>
+          {phoneView && hasWork ? (
+            <button type="button" className="dk-panel__toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((o) => !o)}>
+              <span>{open ? 'Hide details' : phase === 'form' ? 'Passenger details' : 'Details'}</span>
+              <ChevronRightIcon />
+            </button>
+          ) : null}
+        </div>
+
+        <div className="dk-panel__body" id={bodyId} ref={bodyRef} hidden={!sheetOpen}>
+          {general ? (
+            <div className="dk-alert" role="alert" tabIndex={-1} ref={alertRef}>
+              <AlertIcon />
+              <p>{general}</p>
+            </div>
+          ) : null}
+
+          {phase === 'form' ? (
+            rows.length === 0 ? (
+              <div className="dk-empty">
+                <p className="dk-empty__title">{windowOpen ? 'Pick seats on the map' : 'Sales are closed for this part'}</p>
+                <p className="dk-empty__text">
+                  {windowOpen
+                    ? `Each seat gets a row for its passenger. Up to ${STAFF_MAX_SEATS} seats in one booking.`
+                    : 'Press a seat to see who is on it.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                <PassengerRows
+                  rows={rows}
+                  errors={errors}
+                  canAskConductor={canAskConductor}
+                  disabled={busy}
+                  onChange={(i, p: PassengerDraft) => onRowsChange(rows.map((r, k) => (k === i ? { ...r, passenger: p } : r)))}
+                  onSend={(label, send) => onRowsChange(rows.map((r) => (r.label === label ? { ...r, sendToConductor: send } : r)))}
+                  onRemove={(label) => onRowsChange(rows.filter((r) => r.label !== label))}
+                />
+                <div className="dk-contact">
+                  <Field id={`${uid}-phone`} label="Mobile number" hint="The ticket is sent here." error={errors.phone}>
+                    {(control) => (
+                      <input {...control} className="st-input" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={phone} disabled={busy} onChange={(e) => setPhone(e.target.value)} />
+                    )}
+                  </Field>
+                  <Field id={`${uid}-email`} label="Email" optional error={errors.email}>
+                    {(control) => (
+                      <input {...control} className="st-input" type="email" inputMode="email" autoComplete="off" maxLength={191} value={email} disabled={busy} onChange={(e) => setEmail(e.target.value)} />
+                    )}
+                  </Field>
+                  <AgentPicker id={`${uid}-agentId`} agents={agents} value={agentId} error={errors.agentId} onChange={setAgentId} />
+                </div>
+                <div className="dk-pay">
+                  <Switch
+                    id={`${uid}-paid`}
+                    label="Payment received"
+                    hint={asking ? 'The conductor decides first. Hold now, take the payment once they agree.' : 'The ticket is issued at once.'}
+                    checked={paid}
+                    disabled={asking || busy}
+                    onChange={setPaid}
+                  />
+                  {paid ? (
+                    <Field id={`${uid}-utr`} label="UPI reference" optional hint="The 12-digit number on the payment screenshot." error={errors.utr}>
+                      {(control) => (
+                        <input {...control} className="st-input st-input--mono" inputMode="numeric" autoComplete="off" maxLength={20} value={utr} disabled={busy} onChange={(e) => setUtr(e.target.value)} />
+                      )}
+                    </Field>
+                  ) : null}
+                </div>
+              </>
+            )
+          ) : null}
+
+          {phase === 'held' && held ? (
+            <div className="dk-held">
+              <HoldTimer expiresAt={held.holdExpiresAt} />
+              <p className="dk-held__seats">
+                {held.seats.join(', ')} for {partWords}
+              </p>
+              {held.requests.length ? (
+                <ul className="dk-held__asks">
+                  {held.requests.map((r) => (
+                    <li key={r.label}>
+                      {r.label} is with the conductor (free from {r.freeFromCity} to {r.freeToCity}). Take the payment once they decide.
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {held.requests.length === 0 ? (
+                <Field id={`${uid}-utr`} label="UPI reference" optional hint="The 12-digit number on the payment screenshot." error={errors.utr}>
+                  {(control) => (
+                    <input {...control} className="st-input st-input--mono" inputMode="numeric" autoComplete="off" maxLength={20} value={utr} disabled={busy} onChange={(e) => setUtr(e.target.value)} />
+                  )}
+                </Field>
+              ) : null}
+              <div className="dk-held__more">
+                <Button variant="ghost" size="sm" onClick={letGo} disabled={busy}>
+                  Let the hold go
+                </Button>
+                <Button variant="ghost" size="sm" href={bookingHref(held.bookingId)}>
+                  Open booking
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {phase === 'done' && done ? (
+            <div className="dk-done">
+              <span className="dk-done__mark" aria-hidden="true">
+                <CheckIcon />
+              </span>
+              <p className="dk-done__code">{done.code}</p>
+              <p className="dk-done__seats">
+                {done.seats.join(', ')} for {partWords}
+              </p>
+              <div className="dk-done__actions">
+                <Button icon={TicketIcon} href={`/t/${done.ticketToken}?new=1`}>
+                  Open ticket
+                </Button>
+                <Button variant="ghost" href={bookingHref(done.bookingId)}>
+                  Open booking
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {hasWork ? (
+          <div className="dk-panel__foot">
+            <p className="dk-total">
+              <span className="dk-total__label">
+                {summary}
+                {surcharge.percent && phase === 'form' ? `, ${surcharge.name ?? 'surcharge'} +${surcharge.percent}%` : ''}
+              </span>
+              <span className="dk-total__value">{formatRupees(shownTotal)}</span>
+            </p>
+            {phase === 'form' ? (
+              <Button type="submit" variant="primary" loading={busy} disabled={!windowOpen}>
+                {paid ? 'Book and issue ticket' : 'Hold seats'}
+              </Button>
+            ) : phase === 'held' ? (
+              <Button type="submit" variant="primary" loading={busy} disabled={held!.requests.length > 0}>
+                Payment received
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={reset}>
+                Sell more seats
+              </Button>
+            )}
+          </div>
+        ) : null}
+      </form>
+    </aside>
+  );
+}

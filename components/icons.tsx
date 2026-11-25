@@ -334,3 +334,25 @@ export const PowerIcon: Icon = (p) => (
     <path d="M6 5.5a6 6 0 1 0 8 0" />
   </Svg>
 );
+
+export const SettingsIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M4 6h6M14 6h2M4 14h2M10 14h6" />
+    <circle cx="12" cy="6" r="2" />
+    <circle cx="8" cy="14" r="2" />
+  </Svg>
+);
+
+export const HomeIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M3.5 9 10 3.5 16.5 9" />
+    <path d="M5 7.75v8.75h3.5V12.5h3v4H15V7.75" />
+  </Svg>
+);
+
+export const InboxIcon: Icon = (p) => (
+  <Svg {...p}>
+    <path d="M3 11.5 5 4.5h10l2 7v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />
+    <path d="M3 11.5h4l1 2h4l1-2h4" />
+  </Svg>
+);

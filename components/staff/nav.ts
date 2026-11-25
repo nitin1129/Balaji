@@ -3,10 +3,14 @@ import {
   BusIcon,
   CrewIcon,
   FareIcon,
+  HomeIcon,
+  InboxIcon,
   OverviewIcon,
   ReportIcon,
   RouteIcon,
   ScheduleIcon,
+  SeatIcon,
+  SettingsIcon,
   StaffIcon,
   TicketIcon,
   TripIcon,
@@ -36,7 +40,10 @@ export type NavKey =
   | 'reports'
   | 'queue'
   | 'my-trips'
-  | 'my-bookings';
+  | 'my-bookings'
+  | 'settings'
+  | 'home'
+  | 'requests';
 
 export type NavItem = {
   key: NavKey;
@@ -56,7 +63,9 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       items: [
         { key: 'overview', label: 'Overview', icon: OverviewIcon, href: '/admin' },
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/admin/trips' },
-        { key: 'bookings', label: 'Bookings', icon: TicketIcon, tag: 'Soon' },
+        { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/admin/bookings' },
+        { key: 'queue', label: 'Enquiries', icon: InboxIcon, tag: 'Soon' },
+        { key: 'requests', label: 'Seat requests', icon: SeatIcon, tag: 'Soon' },
       ],
     },
     {
@@ -66,6 +75,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'routes', label: 'Routes & stops', icon: RouteIcon, href: '/admin/routes' },
         { key: 'fares', label: 'Fares & surcharges', icon: FareIcon, href: '/admin/fares', also: ['/admin/surcharges'] },
         { key: 'schedules', label: 'Schedules', icon: ScheduleIcon, href: '/admin/schedules' },
+        { key: 'settings', label: 'Settings', icon: SettingsIcon, href: '/admin/settings' },
       ],
     },
     {
@@ -88,15 +98,21 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
     {
       label: 'Operations',
       items: [
-        { key: 'queue', label: 'Ticket queue', icon: TicketIcon, href: '/team' },
-        { key: 'bookings', label: 'Bookings', icon: TripIcon, tag: 'Later' },
+        { key: 'home', label: 'Home', icon: HomeIcon, href: '/team' },
+        { key: 'trips', label: 'Trips', icon: TripIcon, href: '/team/trips' },
+        { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/team/bookings' },
+        { key: 'queue', label: 'Enquiries', icon: InboxIcon, tag: 'Soon' },
+        { key: 'requests', label: 'Seat requests', icon: SeatIcon, tag: 'Soon' },
       ],
     },
   ],
   conductor: [
     {
       label: 'Operations',
-      items: [{ key: 'my-trips', label: 'My trips', icon: BusIcon, href: '/conductor' }],
+      items: [
+        { key: 'my-trips', label: 'My trips', icon: BusIcon, href: '/conductor' },
+        { key: 'requests', label: 'Seat requests', icon: SeatIcon, tag: 'Soon' },
+      ],
     },
   ],
   agent: [

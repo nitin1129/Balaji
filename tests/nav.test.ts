@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backLink, currentNav } from '@/components/staff/nav';
+import { NAV, backLink, currentNav } from '@/components/staff/nav';
 
 describe('backLink', () => {
   it('leads from a page inside a section to its list', () => {
@@ -54,5 +54,42 @@ describe('one trip and a bus’s plan', () => {
     // the plan goes back to its bus, like its Bus page button
     expect(backLink('admin', '/admin/buses/3/plan')).toEqual({ href: '/admin/buses/3', label: 'Bus page' });
     expect(backLink('admin', '/admin/buses/3/plan/')).toEqual({ href: '/admin/buses/3', label: 'Bus page' });
+  });
+});
+
+describe('bookings, settings and the team and conductor areas', () => {
+  it('opens Bookings and Settings for the admin', () => {
+    expect(currentNav('admin', '/admin/bookings')?.item.key).toBe('bookings');
+    expect(currentNav('admin', '/admin/bookings/5')?.item.key).toBe('bookings');
+    expect(backLink('admin', '/admin/bookings/5')).toEqual({ href: '/admin/bookings', label: 'Bookings' });
+    expect(currentNav('admin', '/admin/settings')?.item.key).toBe('settings');
+    expect(currentNav('admin', '/admin/settings')?.group.label).toBe('Setup');
+  });
+
+  it('puts a trip’s desk under Trips', () => {
+    expect(currentNav('admin', '/admin/trips/3')?.item.key).toBe('trips');
+    expect(backLink('admin', '/admin/trips/3')).toEqual({ href: '/admin/trips', label: 'Trips' });
+  });
+
+  it('gives the team a home, trips and bookings', () => {
+    expect(currentNav('team', '/team')?.item.key).toBe('home');
+    expect(currentNav('team', '/team/trips')?.item.key).toBe('trips');
+    expect(currentNav('team', '/team/trips/3')?.item.key).toBe('trips');
+    expect(currentNav('team', '/team/bookings/7')?.item.key).toBe('bookings');
+    expect(backLink('team', '/team/trips/3')).toEqual({ href: '/team/trips', label: 'Trips' });
+    expect(backLink('team', '/team/bookings')).toEqual({ href: '/team', label: 'Home' });
+  });
+
+  it('leads the conductor back to My trips', () => {
+    expect(currentNav('conductor', '/conductor/trips/3')?.item.key).toBe('my-trips');
+    expect(backLink('conductor', '/conductor/trips/3')).toEqual({ href: '/conductor', label: 'My trips' });
+    expect(backLink('conductor', '/conductor/bookings/9')).toEqual({ href: '/conductor', label: 'My trips' });
+  });
+
+  it('has the new keys, with Seat requests still to come in every area', () => {
+    for (const section of ['admin', 'team', 'conductor'] as const) {
+      const items = NAV[section].flatMap((g) => g.items);
+      expect(items.find((i) => i.key === 'requests')).toMatchObject({ label: 'Seat requests' });
+    }
   });
 });

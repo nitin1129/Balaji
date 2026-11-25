@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { AlertIcon, CheckIcon, CrewIcon, TrashIcon } from '@/components/icons';
+import { AlertIcon, CheckIcon, CrewIcon, SeatIcon, TrashIcon } from '@/components/icons';
 import { formatIstDate, formatIstTime, formatPhone } from '@/lib/format';
 import { cancelTripAction, setTripCrewAction, type TripActionResult } from '@/lib/server/schedule-actions';
 import type { ScheduleErrors } from '@/lib/server/schedules';
@@ -169,7 +169,10 @@ function TripRow({
           <span className="tr-when__date">{formatIstDate(arrive)}</span>
         </div>
         <div className="tr-what">
-          <span className="tr-what__bus">{t.busCode}</span>
+          <a className="tr-what__bus" href={`/admin/trips/${t.id}`}>
+            {t.busCode}
+            <span className="sr-only">, open the trip desk</span>
+          </a>
           <span className="tr-what__route">{t.routeName}</span>
           <span className="tr-what__status">
             {statusOf(t)}
@@ -192,6 +195,11 @@ function TripRow({
           <Person role="Cleaner" p={t.cleaner} />
         </dl>
         <div className="tr-actions">
+          {t.status !== 'cancelled' ? (
+            <Button size="sm" variant={live ? 'secondary' : 'ghost'} icon={SeatIcon} href={`/admin/trips/${t.id}`}>
+              {live ? 'Sell seats' : 'Seats'}
+            </Button>
+          ) : null}
           {live ? (
             <>
               <Button size="sm" icon={CrewIcon} aria-expanded={open === 'crew'} onClick={() => onOpen(open === 'crew' ? null : 'crew')}>
