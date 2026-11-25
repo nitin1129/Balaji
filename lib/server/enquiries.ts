@@ -13,7 +13,7 @@ import {
 } from '@/lib/db/schema';
 import { canCancel, checkPassenger } from '@/lib/domain/enquiry';
 import { MAX_ROUTE_MINUTES } from '@/lib/domain/routes';
-import type { Settings } from '@/lib/domain/settings';
+import { notOnSale, onSale, type Settings } from '@/lib/domain/settings';
 import { getSettings } from '@/lib/server/settings';
 import { logActivity } from '@/lib/server/activity';
 import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
@@ -61,7 +61,7 @@ export const DUPLICATE_WINDOW_MS = 60_000;
  * The limits on one customer (seats in one enquiry, open enquiries for one trip, open ones for trips
  * still to come, sent in a day) are the admin's: Settings (enquiryMax...), read with each send.
  */
-type Limits = Pick<Settings, 'enquiryMaxSeats' | 'enquiryMaxOpenPerTrip' | 'enquiryMaxOpenAhead' | 'enquiryMaxPerDay'>;
+type Limits = Pick<Settings, 'enquiryMaxSeats' | 'enquiryMaxOpenPerTrip' | 'enquiryMaxOpenAhead' | 'enquiryMaxPerDay' | 'bookAheadDays'>;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const DAY_MS = 86_400_000;
 
@@ -159,6 +159,8 @@ export async function createEnquiry(
       if (error instanceof TripMapError) throw new EnquiryError({ form: error.message });
       throw error;
     }
+    // seats are on sale up to the admin's days ahead (Settings: bookAheadDays), by the India day the passenger boards
+    if (!onSale(map.trip.boardAt, now, limits.bookAheadDays)) throw new EnquiryError({ form: notOnSale(now, limits.bookAheadDays) });
 
     const byLabel = new Map(map.seats.map((s) => [s.label.toUpperCase(), s]));
     const asked: EnquirySeat[] = [];

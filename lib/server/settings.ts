@@ -1,7 +1,8 @@
 import { inArray } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { settings } from '@/lib/db/schema';
-import { SETTING_DEFAULTS, SETTING_KEYS, cleanSetting, type PublicSettings, type SettingKey, type Settings } from '@/lib/domain/settings';
+import { cache } from 'react';
+import { SETTING_DEFAULTS, SETTING_KEYS, cleanSetting, settingsFromRows, type PublicSettings, type SettingKey, type Settings } from '@/lib/domain/settings';
 import { logActivity } from '@/lib/server/activity';
 
 /* The admin's settings, one `settings` row per key. The keys, defaults and checks live in
@@ -20,44 +21,26 @@ export class SettingsError extends Error {
   }
 }
 
-/*
- * How a value is stored: `{ "v": value }`. MySQL hands a JSON column back parsed and MariaDB hands it
- * back as text, so a bare JSON string ("9840012345") could not be told from text that needs parsing;
- * inside an object it always can. Rows saved bare before (holdMinutes, step 5 task 1) still read.
- */
+/** How a value is stored (settingsFromRows reads it back; see unwrapStored). */
 const wrap = (value: unknown) => ({ v: value });
 
-function unwrap(raw: unknown): unknown {
-  let value = raw;
-  if (typeof value === 'string') {
-    try {
-      value = JSON.parse(value);
-    } catch {
-      return raw;
-    }
-  }
-  if (value !== null && typeof value === 'object' && !Array.isArray(value) && 'v' in value) return (value as { v: unknown }).v;
-  return value;
-}
-
-/** The rows as they are, falling back to the defaults for any key never saved (or saved wrong). */
-function fromRows(rows: { key: string; value: unknown }[]): Settings {
-  const out: Settings = { ...SETTING_DEFAULTS };
-  for (const key of SETTING_KEYS) {
-    const row = rows.find((r) => r.key === key);
-    if (!row) continue;
-    const r = cleanSetting(key, unwrap(row.value));
-    if (r.ok) (out as Record<Key, unknown>)[key] = r.value;
-  }
-  return out;
-}
-
-export async function getSettings(database: DbOrTx = appDb): Promise<Settings> {
+async function readSettings(database: DbOrTx): Promise<Settings> {
   const rows = await database.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, SETTING_KEYS));
-  return fromRows(rows);
+  return settingsFromRows(rows);
 }
 
-/** What a customer page may know: no staff rules leave the server through it. */
+/** One read per request for page renders (React's cache): a page, its footer and its search share it. */
+const readOncePerRequest = cache(() => readSettings(appDb));
+
+/**
+ * The settings. From the app's database during a page render, read once per request; from a
+ * transaction (or any other handle, the tests' own), read fresh each time.
+ */
+export async function getSettings(database: DbOrTx = appDb): Promise<Settings> {
+  return database === appDb ? readOncePerRequest() : readSettings(database);
+}
+
+/** What a customer page may know: no staff rules leave the server through it. Read once per request like getSettings. */
 export async function getPublicSettings(database: DbOrTx = appDb): Promise<PublicSettings> {
   const s = await getSettings(database);
   return {
@@ -94,22 +77,47 @@ export async function saveSettings(patch: Partial<Settings>, actorId: number, da
   }
   if (Object.keys(errors).length) throw new SettingsError(errors);
 
-  return database.transaction(async (tx) => {
-    // the rows that exist are locked, so two admins saving at once take turns
-    const rows = await tx.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, SETTING_KEYS)).for('update');
-    const before = fromRows(rows);
-    const changed = keys.filter((k) => !same(before[k], clean[k]));
-    if (changed.length === 0) return before;
-    const after: Settings = { ...before };
-    for (const key of changed) {
-      (after as Record<Key, unknown>)[key] = clean[key];
-      await tx
-        .insert(settings)
-        .values({ key, value: wrap(clean[key]) })
-        .onDuplicateKeyUpdate({ set: { value: wrap(clean[key]) } });
-    }
-    const pick = (s: Settings) => Object.fromEntries(changed.map((k) => [k, s[k]]));
-    await logActivity(actorId, 'change_settings', 'settings', null, { old: pick(before), new: pick(after) }, tx);
-    return after;
-  });
+  const save = () =>
+    database.transaction(async (tx) => {
+      // the rows that exist are locked, so two admins saving at once take turns
+      const rows = await tx.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, SETTING_KEYS)).for('update');
+      const before = settingsFromRows(rows);
+      // across fields, against what is saved: a close-to-boarding escalation is never the longer one
+      const usual = (clean.requestEscalateMinutes ?? before.requestEscalateMinutes) as number;
+      const urgent = (clean.requestEscalateUrgentMinutes ?? before.requestEscalateUrgentMinutes) as number;
+      if (('requestEscalateMinutes' in clean || 'requestEscalateUrgentMinutes' in clean) && urgent > usual) {
+        throw new SettingsError({ requestEscalateUrgentMinutes: `Make this no longer than the usual ${usual} ${usual === 1 ? 'minute' : 'minutes'}.` });
+      }
+      const changed = keys.filter((k) => !same(before[k], clean[k]));
+      if (changed.length === 0) return before;
+      const after: Settings = { ...before };
+      for (const key of changed) {
+        (after as Record<Key, unknown>)[key] = clean[key];
+        await tx
+          .insert(settings)
+          .values({ key, value: wrap(clean[key]) })
+          .onDuplicateKeyUpdate({ set: { value: wrap(clean[key]) } });
+      }
+      const pick = (s: Settings) => Object.fromEntries(changed.map((k) => [k, s[k]]));
+      await logActivity(actorId, 'change_settings', 'settings', null, { old: pick(before), new: pick(after) }, tx);
+      return after;
+    });
+  try {
+    return await save();
+  } catch (error) {
+    // two saves crossing (rows that did not exist yet are inserted, not locked) can deadlock: once more
+    if (errnoOf(error) !== DEADLOCK) throw error;
+    return save();
+  }
+}
+
+const DEADLOCK = 1213;
+
+/** The MySQL error number somewhere in an error's causes (Drizzle wraps the driver's error). */
+function errnoOf(error: unknown): number | null {
+  for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const n = (e as { errno?: unknown }).errno;
+    if (typeof n === 'number') return n;
+  }
+  return null;
 }

@@ -113,19 +113,40 @@ describe('settings', () => {
     expect(await getSettings(db)).toEqual({ ...SETTING_DEFAULTS, holdMinutes: 25 });
   });
 
-  it('reads a stored value of the wrong kind as the default', async () => {
-    await db.insert(settings).values([
-      { key: 'staffMaxSeats', value: 'ten' },
-      { key: 'saleCutoffMinutes', value: 999 },
-      { key: 'businessName', value: 7 },
-      { key: 'supportPhone', value: '12' },
-      { key: 'gstin', value: 'xx' },
-      { key: 'noticeOn', value: 'yes' },
-      { key: 'noticeText', value: ['a'] },
-      { key: 'tripRules', value: 'one line' },
-      { key: 'bookAheadDays', value: 3 },
-      { key: 'enquiryMaxSeats', value: 9 },
-    ]);
+  it('reads a stored value of the wrong kind as the default, for every key', async () => {
+    const wrong: Record<keyof typeof SETTING_DEFAULTS, unknown> = {
+      holdMinutes: 'twenty',
+      businessName: 7,
+      supportPhone: '12',
+      supportEmail: 'nobody',
+      officeAddress: 42,
+      gstin: 'xx',
+      staffMaxSeats: 'ten',
+      saleCutoffMinutes: 999,
+      requestEscalateMinutes: 0,
+      requestEscalateUrgentMinutes: 31,
+      requestUrgentHours: 25,
+      enquiryMaxSeats: 9,
+      enquiryMaxOpenPerTrip: 0,
+      enquiryMaxOpenAhead: 51,
+      enquiryMaxPerDay: 101,
+      bookAheadDays: 3,
+      noticeOn: 'yes',
+      noticeText: ['a'],
+      tripRules: 'one line',
+    };
+    expect(Object.keys(wrong).sort()).toEqual(Object.keys(SETTING_DEFAULTS).sort());
+    await db.insert(settings).values(Object.entries(wrong).map(([key, value]) => ({ key, value: { v: value } })));
     expect(await getSettings(db)).toEqual(SETTING_DEFAULTS);
+  });
+
+  it('refuses a close-to-boarding escalation longer than the usual one, against what is saved', async () => {
+    const me = await admin();
+    const both = await refusal(saveSettings({ requestEscalateMinutes: 5, requestEscalateUrgentMinutes: 8 }, me, db));
+    expect(both).toEqual({ requestEscalateUrgentMinutes: 'Make this no longer than the usual 5 minutes.' });
+    // one key alone is checked against the saved other one (10)
+    const alone = await refusal(saveSettings({ requestEscalateUrgentMinutes: 12 }, me, db));
+    expect(alone.requestEscalateUrgentMinutes).toContain('10 minutes');
+    expect((await saveSettings({ requestEscalateMinutes: 5, requestEscalateUrgentMinutes: 5 }, me, db)).requestEscalateUrgentMinutes).toBe(5);
   });
 });

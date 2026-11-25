@@ -38,6 +38,9 @@ describe('the booking site notice', () => {
     expect(banner({ noticeOn: true, noticeText: null })).toBe('');
     const html = banner({ noticeOn: true, noticeText: 'Pongal rush: book early & buses fill fast.' });
     expect(html).toContain('Pongal rush: book early &amp; buses fill fast.');
-    expect(html).toContain('role="status"');
+    // an aside with a name, not a live region: it is there when the page opens, it is not news
+    expect(html).toContain('<aside');
+    expect(html).toContain('aria-label="Notice"');
+    expect(html).not.toContain('role="status"');
   });
 });

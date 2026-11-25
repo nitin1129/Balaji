@@ -1,7 +1,8 @@
 // The admin's settings: every key, its default, its check and the words it refuses with, plus the
 // sentences the settings page previews. No database here: the server keeps them
 // (lib/server/settings.ts) and the settings page checks with the same rules as it is typed.
-import { formatPhone } from '@/lib/format';
+import { addDays } from '@/lib/domain/documents';
+import { formatIstDate, formatPhone, istDateKey } from '@/lib/format';
 import { HOLD_LIMITS, STAFF_MAX_SEATS } from './booking';
 import { isEmail, normalizePhone } from './contact';
 
@@ -108,6 +109,8 @@ export const SETTING_GROUPS = {
 export type SettingGroup = keyof typeof SETTING_GROUPS;
 
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/** Characters that would add to or break a mailto: link (or the page around it). */
+const EMAIL_UNSAFE = /[?&,;%<>"']/;
 const HAS_TAG = /[<>]/;
 
 type Clean<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -141,7 +144,7 @@ const CLEAN: { [K in SettingKey]: (v: unknown) => Clean<Settings[K]> } = {
   supportEmail: (v) => {
     if (blank(v)) return good(null);
     const e = typeof v === 'string' ? v.trim().toLowerCase() : '';
-    return e && isEmail(e) ? good(e) : bad('Type an email like help@example.com, or leave it empty.');
+    return e && isEmail(e) && !EMAIL_UNSAFE.test(e) ? good(e) : bad('Type an email like help@example.com, or leave it empty.');
   },
   officeAddress: (v) => {
     if (blank(v)) return good(null);
@@ -224,7 +227,7 @@ export function needHelp(s: Pick<Settings, 'businessName' | 'supportPhone' | 'su
   return {
     name: s.businessName,
     phone: s.supportPhone && tel ? { href: `tel:${tel}`, text: formatPhone(s.supportPhone) } : null,
-    email: s.supportEmail ? { href: `mailto:${s.supportEmail}`, text: s.supportEmail } : null,
+    email: s.supportEmail ? { href: `mailto:${encodeURI(s.supportEmail)}`, text: s.supportEmail } : null,
     address: s.officeAddress,
     gstin: s.gstin,
   };
@@ -235,3 +238,65 @@ export type PublicSettings = Pick<
   Settings,
   'businessName' | 'supportPhone' | 'supportEmail' | 'officeAddress' | 'gstin' | 'noticeOn' | 'noticeText' | 'tripRules' | 'enquiryMaxSeats' | 'bookAheadDays'
 >;
+
+/* ---------- reading what is stored ---------- */
+
+/**
+ * A stored value: settings are stored as `{"v": value}`. MySQL hands a JSON column back parsed and
+ * MariaDB hands it back as text, so a bare JSON string ("9840012345") could not be told from text
+ * that needs parsing; inside an object it always can. Rows saved bare before (holdMinutes, step 5
+ * task 1) still read: text is parsed when it is JSON, and kept as it is when it is not.
+ */
+export function unwrapStored(raw: unknown): unknown {
+  let value = raw;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return raw;
+    }
+  }
+  if (value !== null && typeof value === 'object' && !Array.isArray(value) && 'v' in value) return (value as { v: unknown }).v;
+  return value;
+}
+
+/** The settings from their rows: each key's value when it reads right, else its default. Unknown keys are left out. */
+export function settingsFromRows(rows: { key: string; value: unknown }[]): Settings {
+  const out: Settings = { ...SETTING_DEFAULTS };
+  for (const key of SETTING_KEYS) {
+    const row = rows.find((r) => r.key === key);
+    if (!row) continue;
+    const r = cleanSetting(key, unwrapStored(row.value));
+    if (r.ok) (out as Record<SettingKey, unknown>)[key] = r.value;
+  }
+  return out;
+}
+
+/* ---------- days to book ahead ---------- */
+
+/** The last India day seats are on sale for: today plus the admin's days ahead. */
+export function lastSaleDay(now: Date, bookAheadDays: number): string {
+  return addDays(istDateKey(now), bookAheadDays);
+}
+
+/** Whether a bus boarding at `boardAt` is on sale yet (its India boarding day is not past the last day). */
+export function onSale(boardAt: Date, now: Date, bookAheadDays: number): boolean {
+  return istDateKey(boardAt) <= lastSaleDay(now, bookAheadDays);
+}
+
+/** "This date is not on sale yet. We sell seats up to 90 days ahead, so up to Mon, 23 Feb." */
+export function notOnSale(now: Date, bookAheadDays: number): string {
+  const [y, m, d] = lastSaleDay(now, bookAheadDays).split('-').map(Number);
+  return `This date is not on sale yet. We sell seats up to ${bookAheadDays} days ahead, so up to ${formatIstDate(new Date(Date.UTC(y, m - 1, d, 6)))}.`;
+}
+
+/* ---------- the trip page's lines ---------- */
+
+/**
+ * A "Good to know" line as its title and the rest: "Cancelling. Ask from My trips." is "Cancelling."
+ * in bold and the rest plain. A line of one sentence has no title: all of it is plain.
+ */
+export function ruleParts(line: string): { lead: string; rest: string } {
+  const m = /^(.+?[.!?:])\s+(\S.*)$/.exec(line);
+  return m ? { lead: m[1], rest: m[2] } : { lead: '', rest: line };
+}

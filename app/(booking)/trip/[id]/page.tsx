@@ -17,17 +17,12 @@ import { parseStopSeq, parseTripId } from '@/lib/domain/trip-params';
 import { formatIstDate, formatIstTime, formatPhone, formatRupees, istDateKey } from '@/lib/format';
 import { currentUser } from '@/lib/server/guard';
 import { getTripSeatMap, TripMapError, type TripSeat, type TripSeatMap } from '@/lib/server/seatmap';
+import { onSale, ruleParts } from '@/lib/domain/settings';
 import { getPublicSettings } from '@/lib/server/settings';
 import { getCustomerProfile } from '@/lib/server/users';
 
 /** The icons beside the "Good to know" lines, in turn. */
 const RULE_ICONS = [EnquiryIcon, InfoIcon, TicketIcon, LiveIcon];
-
-/** "Cancelling. Ask from My trips." as its title ("Cancelling.") and the rest; a line of one sentence is all title. */
-function ruleParts(line: string): { lead: string; rest: string } {
-  const m = /^(.+?[.!?:])\s+(.+)$/.exec(line);
-  return m ? { lead: m[1], rest: m[2] } : { lead: line, rest: '' };
-}
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -111,8 +106,10 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const q = readParams(id, sp);
   const [me, map, site] = await Promise.all([currentUser(), load(q.id, q.from, q.to), getPublicSettings()]);
+  // seats are on sale up to the admin's days ahead, by the India day the passenger boards
+  const tooFar = !('problem' in map) && !onSale(map.trip.boardAt, new Date(), site.bookAheadDays);
 
-  if ('problem' in map) {
+  if ('problem' in map || tooFar) {
     const here = `/trip/${encodeURIComponent(id)}`;
     return (
       <div className="bk bk--trip">
@@ -125,9 +122,13 @@ export default async function TripPage({ params, searchParams }: { params: Promi
               <BusIcon />
             </span>
             <h1 className="bk-none__title" id="bk-none-title">
-              {map.problem}
+              {'problem' in map ? map.problem : 'This date is not on sale yet'}
             </h1>
-            <p className="bk-none__text">Search again to see the buses that are running and their free seats.</p>
+            <p className="bk-none__text">
+              {'problem' in map
+                ? 'Search again to see the buses that are running and their free seats.'
+                : `We sell seats up to ${site.bookAheadDays} days ahead. Search again for a date up to then.`}
+            </p>
             <div className="bk-none__acts">
               <a className="bk-btn" href="/book">
                 Search buses

@@ -659,3 +659,17 @@ describe('enquiry limits from Settings', () => {
     expect(e.fields.form).toContain('You have sent 1 enquiry in the last 24 hours');
   });
 });
+
+describe('days to book ahead', () => {
+  it('refuses an enquiry for a bus that boards past the last day on sale', async () => {
+    const w = await world();
+    const owner = await addUser('Owner', 'admin');
+    await saveSettings({ bookAheadDays: 7 }, owner, db);
+    // Tue 24 Nov + 7 days is Tue 1 Dec: a bus on 2 Dec is not on sale yet, one on 1 Dec is
+    const far = await addTrip(w.busId, w.routeId, new Date('2026-12-02T16:00:00Z'));
+    const e = await refused(createEnquiry(input(far), w.meena, NOW, db));
+    expect(e.fields.form).toBe('This date is not on sale yet. We sell seats up to 7 days ahead, so up to Tue, 1 Dec.');
+    const near = await addTrip(w.busId, w.routeId, new Date('2026-12-01T16:00:00Z'));
+    expect((await createEnquiry(input(near), w.meena, NOW, db)).id).toBeGreaterThan(0);
+  });
+});

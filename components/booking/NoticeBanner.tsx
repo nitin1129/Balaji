@@ -10,10 +10,11 @@ export function NoticeBanner({ settings, className }: { settings: Pick<PublicSet
   const text = settings.noticeOn ? settings.noticeText?.trim() : '';
   if (!text) return null;
   return (
-    <div className={`bk-notice ${className ?? ''}`.trim()} role="status">
+    // a named aside, not a live region: it is on the page from the start, it is not news
+    <aside className={`bk-notice ${className ?? ''}`.trim()} aria-label="Notice">
       <InfoIcon className="bk-notice__icon" />
       <p className="bk-notice__text">{text}</p>
-    </div>
+    </aside>
   );
 }
 

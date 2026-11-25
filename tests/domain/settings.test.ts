@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TRIP_RULES,
+  lastSaleDay,
+  onSale,
+  ruleParts,
   SETTING_DEFAULTS,
   SETTING_KEYS,
   cleanSetting,
@@ -94,6 +97,10 @@ describe('business details', () => {
     expect(ok('supportEmail', ' Help@BusRadio.in ')).toBe('help@busradio.in');
     expect(ok('supportEmail', '')).toBeNull();
     expect(no('supportEmail', 'help.busradio.in')).toBeTruthy();
+    // nothing that would add to or break the mailto: link
+    for (const bad of ['help@busradio.in?cc=x@y.in', 'a&b@busradio.in', 'a,b@busradio.in', 'a;b@busradio.in', 'a%b@busradio.in', 'a<b@busradio.in', 'a>b@busradio.in', 'a"b@busradio.in', "a'b@busradio.in"]) {
+      expect(no('supportEmail', bad)).toBeTruthy();
+    }
   });
 
   it('keeps the office address to 300 characters over several lines', () => {
@@ -170,5 +177,23 @@ describe('needHelp', () => {
       email: { href: 'mailto:help@busradio.in', text: 'help@busradio.in' },
       gstin: '33ABCDE1234F1Z5',
     });
+  });
+});
+
+describe('days to book ahead', () => {
+  const NOW = new Date('2026-11-24T06:30:00Z'); // noon in India, Tue 24 Nov
+  it('names the last India day on sale, and says whether a boarding time is on sale', () => {
+    expect(lastSaleDay(NOW, 30)).toBe('2026-12-24');
+    // 21:30 in India on 24 Dec is on sale; 03:00 on 25 Dec is not
+    expect(onSale(new Date('2026-12-24T16:00:00Z'), NOW, 30)).toBe(true);
+    expect(onSale(new Date('2026-12-24T21:30:00Z'), NOW, 30)).toBe(false);
+  });
+});
+
+describe('ruleParts', () => {
+  it('bolds a line’s first sentence only when another follows', () => {
+    expect(ruleParts('Cancelling. Ask from My trips.')).toEqual({ lead: 'Cancelling.', rest: 'Ask from My trips.' });
+    expect(ruleParts('Carry an ID.')).toEqual({ lead: '', rest: 'Carry an ID.' });
+    expect(ruleParts('Carry an ID')).toEqual({ lead: '', rest: 'Carry an ID' });
   });
 });

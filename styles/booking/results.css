@@ -1418,10 +1418,14 @@ html:has(.bk-sheet[open]) {
 
 /* a day past the last one on sale, in the date strip: shown, not a link */
 .bk-days__day.bk-days__day--off {
-  color: var(--bk-ink-3);
+  color: var(--bk-ink-2);
   background: transparent;
   border-style: dashed;
   cursor: default;
+}
+
+.bk-days__day--off .bk-days__wd {
+  color: var(--bk-ink-2);
 }
 
 .bk-days__day.bk-days__day--off:hover {

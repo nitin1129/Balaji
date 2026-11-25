@@ -10,8 +10,7 @@ import { seatState, type Leg } from '@/lib/domain/segments';
 import { parseAmenities } from '@/lib/server/buses';
 import { isDateKey } from '@/lib/server/schedules';
 import { getSettings } from '@/lib/server/settings';
-import { addDays } from '@/lib/domain/documents';
-import { istDateKey } from '@/lib/format';
+import { lastSaleDay } from '@/lib/domain/settings';
 
 /* The customer search: which of our buses run from one city to another on one India date, with the
    times at those two stops, the seats free for that part of the route and the lowest fare. Public:
@@ -125,7 +124,7 @@ export async function searchTrips(q: SearchQuery, now: Date = new Date(), databa
   if (!fromKey || !toKey || fromKey === toKey || !isDateKey(q.istDate)) return [];
   // seats are sold up to the admin's days ahead (Settings: bookAheadDays), counted from India's today
   const { bookAheadDays } = await getSettings(database);
-  if (q.istDate > addDays(istDateKey(now), bookAheadDays)) return [];
+  if (q.istDate > lastSaleDay(now, bookAheadDays)) return [];
   const [dayStart] = expandSchedule({ departTime: '00:00', weekdays: 127, dateFrom: q.istDate, dateTo: q.istDate });
   if (!dayStart) return [];
 

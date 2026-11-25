@@ -9,6 +9,7 @@ import {
   cutoffSentence,
   escalationSentence,
   needHelp,
+  ruleParts,
   type SettingKey,
 } from '@/lib/domain/settings';
 import { formatIstDate } from '@/lib/format';
@@ -274,16 +275,13 @@ export default function SettingsCards({ settings, today }: { settings: Settings;
                   <p className="set-preview__sub">Good to know</p>
                   <ul className="set-rules">
                     {rules.slice(0, TEXT_LIMITS.tripRules.lines).map((r, i) => {
-                      const m = /^(.+?[.!?:])\s+(.+)$/.exec(r);
+                      // as the bus page shows it: the first sentence in bold only when another follows
+                      const { lead, rest } = ruleParts(r);
                       return (
                         <li key={i}>
-                          {m ? (
-                            <>
-                              <strong>{m[1]}</strong> {m[2]}
-                            </>
-                          ) : (
-                            <strong>{r}</strong>
-                          )}
+                          {lead ? <strong>{lead}</strong> : null}
+                          {lead ? ' ' : null}
+                          {rest}
                         </li>
                       );
                     })}
@@ -317,7 +315,7 @@ export default function SettingsCards({ settings, today }: { settings: Settings;
                 id="set-site-tripRules"
                 label="Good to know"
                 error={errors.tripRules}
-                hint={`${lines} of ${TEXT_LIMITS.tripRules.lines} lines, one per line, up to ${TEXT_LIMITS.tripRules.chars} characters each. The first sentence of a line shows in bold.`}
+                hint={`${lines} of ${TEXT_LIMITS.tripRules.lines} lines, one per line, up to ${TEXT_LIMITS.tripRules.chars} characters each. A line’s first sentence shows in bold when another follows it.`}
               >
                 {(c) => <textarea {...c} className="st-input st-textarea set-rules-input" rows={7} value={draft.tripRules as string} disabled={busy} onChange={(e) => set('tripRules', e.target.value)} />}
               </Field>

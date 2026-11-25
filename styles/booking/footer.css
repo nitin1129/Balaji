@@ -78,7 +78,7 @@
 }
 
 .bk-help__gst {
-  color: var(--bk-ink-3);
+  color: var(--bk-ink-2);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
@@ -115,7 +115,7 @@
 }
 
 .bk-help__k {
-  color: var(--bk-ink-3);
+  color: var(--bk-ink-2);
   font-size: 0.875rem;
   font-weight: 600;
 }
