@@ -269,8 +269,8 @@ export async function setTripCrew(tripId: number, input: CrewInput, actorId: num
 }
 
 /**
- * Cancel one trip that has not left. Refused while it has booked seats: refunds and moving people
- * come with bookings, in a later step. Its open enquiries are cancelled with it ("Trip cancelled by
+ * Cancel one trip that has not left. Refused while it has booked seats (refunds and moving people
+ * come in a later step), and while seats are on hold or a seat request waits for the conductor. Its open enquiries are cancelled with it ("Trip cancelled by
  * Bus Radio"). Logs `cancel_trip` with how many enquiries closed.
  */
 export async function cancelTrip(tripId: number, actorId: number, database: DbOrTx = appDb): Promise<void> {
@@ -286,6 +286,16 @@ export async function cancelTrip(tripId: number, actorId: number, database: DbOr
       .for('update');
     const sold = Number(n ?? 0);
     if (sold > 0) failSchedule('form', `This trip has ${sold} booked ${sold === 1 ? 'seat' : 'seats'}, so it can’t be cancelled here`);
+    // a live hold, or a seat request waiting for the conductor (its request leg), is someone mid-sale
+    const [{ h }] = await tx
+      .select({ h: countDistinct(seatLegs.seatId) })
+      .from(seatLegs)
+      .where(and(eq(seatLegs.tripId, t.id), inArray(seatLegs.kind, ['hold', 'request']), or(isNull(seatLegs.expiresAt), gt(seatLegs.expiresAt, new Date()))))
+      .for('update');
+    const held = Number(h ?? 0);
+    if (held > 0) {
+      failSchedule('form', `This trip has ${held} ${held === 1 ? 'seat' : 'seats'} on hold or waiting for the conductor, so it can’t be cancelled yet. Let the holds go, or wait for them to run out`);
+    }
     await tx.update(trips).set({ status: 'cancelled' }).where(eq(trips.id, t.id));
     // the enquiries last, after the bus and the trip
     const closedEnquiries = await closeOpenEnquiries([t.id], 'Trip cancelled by Bus Radio', actorId, tx);

@@ -1,0 +1,50 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const holds = vi.hoisted(() => ({ sweepExpired: vi.fn() }));
+vi.mock('@/lib/server/holds', () => holds);
+
+const KEY = 'a-cron-key-long-enough-1234';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+  holds.sweepExpired.mockReset();
+});
+
+async function call(headers: Record<string, string> = {}) {
+  const { GET } = await import('@/app/api/cron/sweep/route');
+  return GET(new Request('http://localhost:3000/api/cron/sweep', { headers }));
+}
+
+describe('GET /api/cron/sweep', () => {
+  it('is a 404 without the right key, and sweeps nothing', async () => {
+    vi.stubEnv('CRON_SECRET', KEY);
+    expect((await call()).status).toBe(404);
+    expect((await call({ 'x-cron-key': 'wrong' })).status).toBe(404);
+    expect((await call({ 'x-cron-key': `${KEY}x` })).status).toBe(404);
+    expect(holds.sweepExpired).not.toHaveBeenCalled();
+  });
+
+  it('is a 404 when no CRON_SECRET is set, whatever is sent', async () => {
+    vi.stubEnv('CRON_SECRET', '');
+    expect((await call({ 'x-cron-key': '' })).status).toBe(404);
+    expect((await call({ 'x-cron-key': KEY })).status).toBe(404);
+    expect(holds.sweepExpired).not.toHaveBeenCalled();
+  });
+
+  it('sweeps with the right key and says what it did', async () => {
+    vi.stubEnv('CRON_SECRET', KEY);
+    holds.sweepExpired.mockResolvedValue({ holds: 2, requests: 1, enquiries: 0 });
+    const res = await call({ 'x-cron-key': KEY });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, holds: 2, requests: 1, enquiries: 0 });
+    expect(holds.sweepExpired).toHaveBeenCalledTimes(1);
+    expect(holds.sweepExpired.mock.calls[0][0]).toBeInstanceOf(Date);
+  });
+
+  it('refuses a CRON_SECRET shorter than 24 characters', async () => {
+    vi.stubEnv('CRON_SECRET', 'short');
+    const { env } = await import('@/lib/env');
+    expect(() => env.CRON_SECRET).toThrow(/CRON_SECRET/);
+  });
+});

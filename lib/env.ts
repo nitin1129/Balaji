@@ -7,6 +7,8 @@ const schema = z.object({
   AUTH_SECRET: z.string().min(1),
   APP_URL: z.string().url(),
   UPLOAD_DIR: z.string().min(1),
+  // the key Hostinger's cron sends to GET /api/cron/sweep (header x-cron-key); unset, that address is a 404
+  CRON_SECRET: z.string().min(24).optional().or(z.literal('').transform(() => undefined)),
 });
 
 export type Env = z.infer<typeof schema>;

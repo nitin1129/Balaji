@@ -50,6 +50,13 @@
       "when": 1795510095726,
       "tag": "0006_eminent_chronomancer",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1795582143008,
+      "tag": "0007_normal_christian_walker",
+      "breakpoints": true
     }
   ]
 }

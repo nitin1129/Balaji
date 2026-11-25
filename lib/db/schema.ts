@@ -1,4 +1,5 @@
 import {
+  type AnyMySqlColumn,
   bigint,
   boolean,
   date,
@@ -8,10 +9,12 @@ import {
   json,
   mysqlEnum,
   mysqlTable,
+  text,
   timestamp,
   uniqueIndex,
   varchar,
 } from 'drizzle-orm/mysql-core';
+import { BOOKING_STATUSES } from '../domain/booking';
 
 /*
  * One schema for MySQL 8 (local) and MariaDB 10.6+ (Hostinger): no CHECK
@@ -285,11 +288,39 @@ export const seatLegs = mysqlTable(
     toSeq: int('to_seq').notNull(),
     kind: mysqlEnum('kind', ['booked', 'hold', 'request']).notNull(),
     expiresAt: datetime('expires_at', { mode: 'date' }), // UTC
-    bookingId: idRef('booking_id'), // Stage 2
+    // no foreign key: legs made before step 5 (sample data) carry none
+    bookingId: idRef('booking_id'),
+    /** The passenger this leg seats (step 5 on). */
+    passengerId: idRef('passenger_id').references((): AnyMySqlColumn => bookingPassengers.id, { onDelete: 'restrict' }),
+    /** A `request` leg: the seat request it waits on. */
+    requestId: idRef('request_id').references((): AnyMySqlColumn => seatRequests.id, { onDelete: 'restrict' }),
     createdBy: idRef('created_by'),
     createdAt: createdAt(),
   },
-  (t) => [index('seat_legs_trip_seat_idx').on(t.tripId, t.seatId)],
+  (t) => [index('seat_legs_trip_seat_idx').on(t.tripId, t.seatId), index('seat_legs_booking_idx').on(t.bookingId)],
+);
+
+/**
+ * The lock behind "no double booking, ever": one row per stop step a live leg covers (a leg from stop
+ * 1 to stop 4 has steps 1, 2 and 3). Two legs on one seat of one trip that overlap would share a step,
+ * and the unique key refuses the second, whatever the code above it checked. Written and removed with
+ * its leg (lib/server/holds.ts placeLeg and removeLegs).
+ */
+export const seatLegSteps = mysqlTable(
+  'seat_leg_steps',
+  {
+    legId: idRef('leg_id')
+      .notNull()
+      .references(() => seatLegs.id, { onDelete: 'restrict' }),
+    tripId: idRef('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'restrict' }),
+    seatId: idRef('seat_id')
+      .notNull()
+      .references(() => seats.id, { onDelete: 'restrict' }),
+    step: int('step').notNull(),
+  },
+  (t) => [uniqueIndex('seat_leg_steps_trip_seat_step_unique').on(t.tripId, t.seatId, t.step), index('seat_leg_steps_leg_idx').on(t.legId)],
 );
 
 export const activityLog = mysqlTable(
@@ -383,3 +414,179 @@ export const settings = mysqlTable('settings', {
   value: json('value').notNull(),
   createdAt: createdAt(),
 });
+
+/* ---------- bookings (step 5) ---------- */
+
+// one list of statuses, the booking rules' own (a relative import: drizzle-kit reads this file too)
+
+/**
+ * Seats held or sold by staff (admin, ticket team, a trip's own conductor) on one trip, for one part
+ * of its route. `code` is what people read out and put in UPI notes; `ticket_token` (128 random bits)
+ * is the only thing that opens the ticket page. Prices and the surcharge are a snapshot taken when
+ * the seats were held. Whole bookings only: held, then confirmed, or let go (released), or run out
+ * (expired), or cancelled later (step 8).
+ */
+export const bookings = mysqlTable(
+  'bookings',
+  {
+    id: id(),
+    code: varchar('code', { length: 12 }).notNull(),
+    ticketToken: varchar('ticket_token', { length: 32 }).notNull(),
+    tripId: idRef('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'restrict' }),
+    fromSeq: int('from_seq').notNull(),
+    toSeq: int('to_seq').notNull(),
+    status: mysqlEnum('status', BOOKING_STATUSES).notNull(),
+    channel: mysqlEnum('channel', ['admin', 'team', 'conductor']).notNull(),
+    bookedBy: idRef('booked_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    /** The agent who sent the customer, for commission (step 7). */
+    agentId: idRef('agent_id').references(() => users.id, { onDelete: 'restrict' }),
+    customerId: idRef('customer_id').references(() => users.id, { onDelete: 'restrict' }),
+    enquiryId: idRef('enquiry_id').references(() => enquiries.id, { onDelete: 'restrict' }),
+    contactPhone: varchar('contact_phone', { length: 32 }).notNull(), // as normalizePhone keeps it
+    email: varchar('email', { length: 191 }),
+    totalPaise: int('total_paise').notNull(),
+    // the surcharge rule applied when the seats were held (no foreign key: a rule may be deleted later)
+    surchargePercent: int('surcharge_percent').notNull().default(0),
+    surchargeRuleId: idRef('surcharge_rule_id'),
+    surchargeName: varchar('surcharge_name', { length: 191 }),
+    holdExpiresAt: datetime('hold_expires_at', { mode: 'date' }), // UTC; null once confirmed
+    confirmedAt: datetime('confirmed_at', { mode: 'date' }),
+    confirmedBy: idRef('confirmed_by').references(() => users.id, { onDelete: 'restrict' }),
+    /** The UPI reference number (12 digits), used once across all bookings. */
+    utr: varchar('utr', { length: 32 }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('bookings_code_unique').on(t.code),
+    uniqueIndex('bookings_ticket_token_unique').on(t.ticketToken),
+    uniqueIndex('bookings_utr_unique').on(t.utr),
+    index('bookings_trip_idx').on(t.tripId),
+    index('bookings_status_expires_idx').on(t.status, t.holdExpiresAt),
+    index('bookings_enquiry_idx').on(t.enquiryId),
+    index('bookings_agent_confirmed_idx').on(t.agentId, t.confirmedAt),
+    index('bookings_confirmed_idx').on(t.confirmedAt),
+  ],
+);
+
+export const bookingPassengers = mysqlTable(
+  'booking_passengers',
+  {
+    id: id(),
+    bookingId: idRef('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'restrict' }),
+    name: varchar('name', { length: 191 }).notNull(),
+    age: int('age').notNull(),
+    gender: mysqlEnum('gender', ['female', 'male', 'other']).notNull(),
+    sort: int('sort').notNull().default(0),
+  },
+  (t) => [index('booking_passengers_booking_idx').on(t.bookingId)],
+);
+
+/**
+ * One seat for one passenger for one run of stops. A passenger's first item carries their fare for
+ * the booking's whole part; a seat that covers the rest of their way (`is_extra`) carries ₹0.
+ */
+export const bookingItems = mysqlTable(
+  'booking_items',
+  {
+    id: id(),
+    bookingId: idRef('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'restrict' }),
+    passengerId: idRef('passenger_id')
+      .notNull()
+      .references(() => bookingPassengers.id, { onDelete: 'restrict' }),
+    seatId: idRef('seat_id')
+      .notNull()
+      .references(() => seats.id, { onDelete: 'restrict' }),
+    seatLabel: varchar('seat_label', { length: 16 }).notNull(),
+    seatClass: mysqlEnum('seat_class', ['seater', 'sleeper_lower', 'sleeper_upper']).notNull(),
+    fromSeq: int('from_seq').notNull(),
+    toSeq: int('to_seq').notNull(),
+    farePaise: int('fare_paise').notNull(),
+    isQuota: boolean('is_quota').notNull().default(false),
+    isExtra: boolean('is_extra').notNull().default(false),
+  },
+  (t) => [index('booking_items_booking_idx').on(t.bookingId)],
+);
+
+/** What happened to a booking, oldest first: held, confirmed, released, expired... with who did it. */
+export const bookingEvents = mysqlTable(
+  'booking_events',
+  {
+    id: id(),
+    bookingId: idRef('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'restrict' }),
+    kind: varchar('kind', { length: 32 }).notNull(),
+    text: varchar('text', { length: 500 }),
+    byUser: idRef('by_user').references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('booking_events_booking_idx').on(t.bookingId, t.createdAt)],
+);
+
+/**
+ * A partly free seat picked by admin or the ticket team: the trip's conductor decides. While it
+ * waits, a `request` leg holds the seat on its free run, for as long as the booking's hold.
+ */
+export const seatRequests = mysqlTable(
+  'seat_requests',
+  {
+    id: id(),
+    tripId: idRef('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'restrict' }),
+    seatId: idRef('seat_id')
+      .notNull()
+      .references(() => seats.id, { onDelete: 'restrict' }),
+    bookingId: idRef('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'restrict' }),
+    passengerId: idRef('passenger_id')
+      .notNull()
+      .references(() => bookingPassengers.id, { onDelete: 'restrict' }),
+    askFrom: int('ask_from').notNull(),
+    askTo: int('ask_to').notNull(),
+    freeFrom: int('free_from').notNull(),
+    freeTo: int('free_to').notNull(),
+    status: mysqlEnum('status', ['pending', 'approved', 'declined', 'lapsed']).notNull().default('pending'),
+    askedBy: idRef('asked_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    decidedBy: idRef('decided_by').references(() => users.id, { onDelete: 'restrict' }),
+    decidedAt: datetime('decided_at', { mode: 'date' }),
+    reason: varchar('reason', { length: 300 }),
+    /** When admin and the team see it too (stored at creation). */
+    escalatesAt: datetime('escalates_at', { mode: 'date' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('seat_requests_trip_status_idx').on(t.tripId, t.status), index('seat_requests_status_escalates_idx').on(t.status, t.escalatesAt)],
+);
+
+/**
+ * Tickets and notices waiting to go out by email or SMS. Rows stay `queued` until the senders are
+ * switched on (step 8), so nothing is lost while they are off.
+ */
+export const outbox = mysqlTable(
+  'outbox',
+  {
+    id: id(),
+    channel: mysqlEnum('channel', ['email', 'sms']).notNull(),
+    toAddress: varchar('to_address', { length: 191 }).notNull(),
+    subject: varchar('subject', { length: 191 }),
+    body: text('body').notNull(),
+    status: mysqlEnum('status', ['queued', 'sent', 'failed', 'off']).notNull().default('queued'),
+    tries: int('tries').notNull().default(0),
+    lastError: varchar('last_error', { length: 500 }),
+    bookingId: idRef('booking_id').references(() => bookings.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    sentAt: datetime('sent_at', { mode: 'date' }),
+  },
+  (t) => [index('outbox_status_created_idx').on(t.status, t.createdAt), index('outbox_booking_idx').on(t.bookingId)],
+);

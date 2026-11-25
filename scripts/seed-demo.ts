@@ -16,7 +16,26 @@
  */
 import { and, asc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
 import { connect, type Db } from '@/lib/db/client';
-import { buses, crew, fares, routes, schedules, seatLegs, seats, stops, surcharges, trips, users } from '@/lib/db/schema';
+import {
+  bookingEvents,
+  bookingItems,
+  bookingPassengers,
+  bookings,
+  buses,
+  crew,
+  fares,
+  outbox,
+  routes,
+  schedules,
+  seatLegSteps,
+  seatLegs,
+  seatRequests,
+  seats,
+  stops,
+  surcharges,
+  trips,
+  users,
+} from '@/lib/db/schema';
 import { generateLayout } from '@/lib/domain/generateLayout';
 import type { BusType, SeatPattern } from '@/lib/domain/layout';
 import { reverseStops } from '@/lib/domain/plan';
@@ -25,6 +44,8 @@ import { env } from '@/lib/env';
 import { istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
 import { parseAmenities } from '@/lib/server/buses';
+import { BookingError, holdSeats } from '@/lib/server/holds';
+import type { SessionUser } from '@/lib/roles';
 import { hashPassword, normalizePhone } from '@/lib/server/users';
 
 const DEMO_PASSWORD = 'BusRadio@Demo1';
@@ -61,13 +82,39 @@ async function resetLayout(db: Db, b: SampleBus, id: number, actor: number): Pro
     const seatIds = (await tx.select({ id: seats.id }).from(seats).where(eq(seats.busId, id))).map((s) => s.id);
     if (seatIds.length) {
       const legs = await tx
-        .select({ id: seatLegs.id, status: trips.status })
+        .select({ id: seatLegs.id, status: trips.status, bookingId: seatLegs.bookingId })
         .from(seatLegs)
         .innerJoin(trips, eq(trips.id, seatLegs.tripId))
         .where(inArray(seatLegs.seatId, seatIds));
       if (legs.some((l) => l.status !== 'scheduled')) return false;
-      const legIds = legs.map((l) => l.id);
-      if (legIds.length) await tx.delete(seatLegs).where(inArray(seatLegs.id, legIds));
+      // every booking with a seat on this bus (held, run out or let go too), all on its scheduled trips
+      const sold = await tx
+        .select({ bookingId: bookingItems.bookingId, status: trips.status })
+        .from(bookingItems)
+        .innerJoin(bookings, eq(bookings.id, bookingItems.bookingId))
+        .innerJoin(trips, eq(trips.id, bookings.tripId))
+        .where(inArray(bookingItems.seatId, seatIds));
+      if (sold.some((s) => s.status !== 'scheduled')) return false;
+      const bookingIds = [...new Set([...sold.map((s) => s.bookingId), ...legs.flatMap((l) => (l.bookingId ? [l.bookingId] : []))])];
+      const legIds = [
+        ...new Set([
+          ...legs.map((l) => l.id),
+          ...(bookingIds.length ? (await tx.select({ id: seatLegs.id }).from(seatLegs).where(inArray(seatLegs.bookingId, bookingIds))).map((l) => l.id) : []),
+        ]),
+      ];
+      // the legs and their steps first, then the bookings and what hangs off them
+      if (legIds.length) {
+        await tx.delete(seatLegSteps).where(inArray(seatLegSteps.legId, legIds));
+        await tx.delete(seatLegs).where(inArray(seatLegs.id, legIds));
+      }
+      if (bookingIds.length) {
+        await tx.delete(seatRequests).where(inArray(seatRequests.bookingId, bookingIds));
+        await tx.delete(bookingItems).where(inArray(bookingItems.bookingId, bookingIds));
+        await tx.delete(outbox).where(inArray(outbox.bookingId, bookingIds));
+        await tx.delete(bookingEvents).where(inArray(bookingEvents.bookingId, bookingIds));
+        await tx.delete(bookingPassengers).where(inArray(bookingPassengers.bookingId, bookingIds));
+        await tx.delete(bookings).where(inArray(bookings.id, bookingIds));
+      }
       await tx.delete(seats).where(eq(seats.busId, id));
     }
     const layout = layoutOf(b);
@@ -171,6 +218,17 @@ const CUSTOMERS = [
   { name: 'Arun Prakash', phone: '9876543210', email: 'arun@example.com' },
   { name: 'Lakshmi Narayanan', phone: '9876543211', email: 'lakshmi@example.com' },
   { name: 'Fathima Begum', phone: '9876543212', email: 'fathima@example.com' },
+];
+
+/** Who travels on the sample bookings. */
+const SAMPLE_PASSENGERS = [
+  { name: 'Karthik Raman', age: 34, gender: 'male' },
+  { name: 'Meena Sundar', age: 29, gender: 'female' },
+  { name: 'Selvi Murugan', age: 52, gender: 'female' },
+  { name: 'Ravi Chandran', age: 41, gender: 'male' },
+  { name: 'Divya Krishnan', age: 23, gender: 'female' },
+  { name: 'Suresh Babu', age: 37, gender: 'male' },
+  { name: 'Anitha Pandian', age: 45, gender: 'female' },
 ];
 
 function addDays(key: string, n: number): string {
@@ -377,7 +435,10 @@ async function main() {
     if (crewed) made.push(`crew on ${crewed} schedules`);
     if (crewedTrips) made.push(`crew on ${crewedTrips} trips`);
 
-    // about a third of the seats already sold on the next trips, so seat counts look lived-in
+    // about a third of the seats already sold on the next trips, so seat counts look lived-in. Real bookings,
+    // as the admin's "Payment received" at the desk: their legs go through placeLeg with their stop steps,
+    // and the desk shows each with a code and a passenger. Seats with the same part share a booking (3 at most).
+    const seller: SessionUser = { id: actor, role: 'admin', name: 'Admin', busId: null };
     const soon = await db
       .select({ id: trips.id, busId: trips.busId, routeId: trips.routeId })
       .from(trips)
@@ -389,20 +450,57 @@ async function main() {
       ? new Set((await db.select({ trip: seatLegs.tripId }).from(seatLegs).where(inArray(seatLegs.tripId, soonIds))).map((l) => l.trip))
       : new Set<number>();
     let sold = 0;
+    let bookingsMade = 0;
+    const skipped: string[] = [];
     for (const t of soon) {
       if (withLegs.has(t.id)) continue;
-      const busSeats = await db.select({ id: seats.id }).from(seats).where(eq(seats.busId, t.busId)).orderBy(asc(seats.id));
+      const busSeats = await db.select({ label: seats.label, isQuota: seats.isQuota }).from(seats).where(eq(seats.busId, t.busId)).orderBy(asc(seats.id));
       const [{ count: stopCount }] = await countStops(db, t.routeId);
       const last = stopCount - 1;
-      // every third seat, starting at a different one on each trip
-      const pick = busSeats.filter((_, i) => (i + t.id) % 3 === 0).slice(0, Math.ceil(busSeats.length * 0.35));
+      // every third seat, starting at a different one on each trip (never a quota seat: the conductor sells those)
+      const pick = busSeats.filter((s, i) => (i + t.id) % 3 === 0 && !s.isQuota).slice(0, Math.ceil(busSeats.length * 0.35));
       if (!pick.length || last < 1) continue;
-      await db.insert(seatLegs).values(
-        pick.map((s, i) => ({ tripId: t.id, seatId: s.id, fromSeq: i % 4 === 3 ? 1 : 0, toSeq: i % 5 === 4 ? Math.max(1, last - 1) : last, kind: 'booked' as const, createdBy: actor })),
-      );
-      sold += pick.length;
+      const parts = new Map<string, { fromSeq: number; toSeq: number; labels: string[] }>();
+      pick.forEach((s, i) => {
+        let fromSeq = i % 4 === 3 ? 1 : 0;
+        let toSeq = i % 5 === 4 ? Math.max(1, last - 1) : last;
+        if (fromSeq >= toSeq) [fromSeq, toSeq] = [0, last];
+        const key = `${fromSeq}-${toSeq}`;
+        const part = parts.get(key) ?? { fromSeq, toSeq, labels: [] };
+        part.labels.push(s.label);
+        parts.set(key, part);
+      });
+      for (const part of parts.values()) {
+        for (let at = 0; at < part.labels.length; at += 3) {
+          const labels = part.labels.slice(at, at + 3);
+          const who = CUSTOMERS[bookingsMade % CUSTOMERS.length];
+          try {
+            await holdSeats(
+              {
+                tripId: t.id,
+                fromSeq: part.fromSeq,
+                toSeq: part.toSeq,
+                passengers: labels.map((_, k) => SAMPLE_PASSENGERS[(bookingsMade + k) % SAMPLE_PASSENGERS.length]),
+                seats: labels.map((label, k) => ({ label, passenger: k })),
+                phone: who.phone,
+                email: who.email,
+                paid: {},
+              },
+              seller,
+              new Date(),
+              db,
+            );
+            bookingsMade++;
+            sold += labels.length;
+          } catch (error) {
+            if (!(error instanceof BookingError)) throw error;
+            skipped.push(`trip ${t.id} ${labels.join(', ')}: ${error.message}`);
+          }
+        }
+      }
     }
-    if (sold) made.push(`${sold} seats sold on the next trips`);
+    if (sold) made.push(`${sold} seats sold on the next trips, in ${bookingsMade} bookings`);
+    for (const s of skipped.slice(0, 5)) made.push(`not sold: ${s}`);
 
     console.log(made.length ? `Added:\n  ${made.join('\n  ')}` : 'Nothing to add: the sample data is already there.');
     console.log(`\nDemo staff and customers sign in with their phone or email and the password ${DEMO_PASSWORD}`);

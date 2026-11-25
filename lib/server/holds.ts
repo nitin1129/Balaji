@@ -1,0 +1,985 @@
+import { randomBytes } from 'node:crypto';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { db as appDb, type DbOrTx } from '@/lib/db/client';
+import {
+  bookingEvents,
+  bookingItems,
+  bookingPassengers,
+  bookings,
+  enquiries,
+  fares,
+  seatLegSteps,
+  seatLegs,
+  seatRequests,
+  seats,
+  stops,
+  surcharges,
+  trips,
+  users,
+} from '@/lib/db/schema';
+import {
+  STAFF_MAX_SEATS,
+  cleanUtr,
+  escalatesAt,
+  holdEndsAt,
+  legSteps,
+  newBookingCode,
+  remainderOf,
+  sellWindow,
+  type BookingChannel,
+  type BookingStatus,
+} from '@/lib/domain/booking';
+import { checkPassenger, type Passenger } from '@/lib/domain/enquiry';
+import { seatClassOf, type FareRow, type SeatClass, type Surcharge } from '@/lib/domain/fares';
+import { boardingDateKey, partFare } from '@/lib/domain/pricing';
+import { seatState, type Leg } from '@/lib/domain/segments';
+import type { SessionUser } from '@/lib/roles';
+import { logActivity } from '@/lib/server/activity';
+import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
+import { lockBus, lockRoute } from '@/lib/server/schedules';
+import { getSettings } from '@/lib/server/settings';
+import { BAD_EMAIL, BAD_PHONE, duplicateKey, isEmail, normalizeEmail, normalizePhone } from '@/lib/server/users';
+
+/* Holding and selling seats: no double booking, ever, enforced by the database itself.
+
+   Every write that places or removes seat legs runs in a seatTransaction (READ COMMITTED: each read
+   sees what is committed now, and scans take no gap locks) and takes its locks in one order:
+   bus (FOR UPDATE) → route (FOR SHARE) → trip (FOR UPDATE) → enquiry → booking → seat request →
+   seat legs and their steps. The trip lock makes every seller of one trip take turns, so the overlap
+   check in code sees everything and gives a readable message ("S1 was just taken..."). Under it, each
+   live leg writes one seat_leg_steps row per stop step it covers, and UNIQUE(trip_id, seat_id, step)
+   refuses any overlap that got past the code: a duplicate key becomes the same readable message.
+
+   Errors anyone can fix are BookingErrors with a message per field (seats, form, phone, email, utr,
+   passenger.<i>.name|age|gender, agentId, enquiryId); nothing is written then. */
+
+export class BookingError extends Error {
+  constructor(public fields: Record<string, string>) {
+    super(Object.values(fields)[0] ?? 'Not saved');
+    this.name = 'BookingError';
+  }
+}
+
+function fail(field: string, message: string): never {
+  throw new BookingError({ [field]: message });
+}
+
+const MIN = 60_000;
+const isId = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
+const whole = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null);
+
+const NO_TRIP = 'We could not find that trip.';
+const NO_BOOKING = 'We could not find that booking.';
+const NOT_STAFF = 'Only the admin, the ticket team and the trip’s conductor sell seats.';
+const NOT_YOUR_TRIP = 'You are not the conductor of this trip, so you can’t sell its seats.';
+const TAKEN = (label: string) => `${label} was just taken for part of that trip. Pick another seat.`;
+const QUOTA = (label: string) => `Kept for the conductor: ${label} is sold on the road by the trip’s conductor. Pick another seat.`;
+const UTR_USED = (code: string) => `That UPI reference was already used for ${code}.`;
+
+/** Hooks run inside the confirming transaction, after the booking is confirmed: the ticket messages (task 4), commission (step 7). */
+export const onConfirmed: ((bookingId: number, tx: DbOrTx) => Promise<void>)[] = [];
+
+/**
+ * A transaction for seat writes: READ COMMITTED, so reads after the trip lock see everything committed
+ * before it, and range scans take no gap locks (two trips' sellers never block each other). Inside a
+ * caller's transaction it is a savepoint and keeps the caller's isolation.
+ */
+export function seatTransaction<T>(database: DbOrTx, fn: (tx: DbOrTx) => Promise<T>): Promise<T> {
+  return (database as typeof appDb).transaction(fn, { isolationLevel: 'read committed' });
+}
+
+/* ---------- the trip, locked ---------- */
+
+export type TripStopRow = { seq: number; city: string; point: string; minutesFromStart: number };
+
+export type LockedTrip = {
+  id: number;
+  busId: number;
+  busCode: string;
+  busActive: boolean;
+  routeId: number;
+  routeName: string;
+  departAt: Date;
+  status: 'scheduled' | 'cancelled' | 'departed';
+  /** The trip's own conductor (trips.conductor_id), the only conductor who may sell on it. */
+  conductorId: number | null;
+  stops: TripStopRow[];
+};
+
+/**
+ * Lock a trip for a seat write, in the lock order: its bus (FOR UPDATE), its route and stops (FOR
+ * SHARE), then the trip row (FOR UPDATE). Throws a BookingError when there is no such trip. Checks
+ * nothing else: whether it may be sold is the caller's question.
+ */
+export async function lockTripForSeats(tripId: number, tx: DbOrTx): Promise<LockedTrip> {
+  if (!isId(tripId)) fail('form', NO_TRIP);
+  // which bus and route to lock first (a trip never changes either)
+  const [peek] = await tx.select({ busId: trips.busId, routeId: trips.routeId }).from(trips).where(eq(trips.id, tripId)).limit(1);
+  if (!peek) fail('form', NO_TRIP);
+  const bus = await lockBus(peek.busId, tx);
+  const route = await lockRoute(peek.routeId, tx);
+  const [t] = await tx
+    .select({ id: trips.id, busId: trips.busId, routeId: trips.routeId, departAt: trips.departAt, status: trips.status, conductorId: trips.conductorId })
+    .from(trips)
+    .where(eq(trips.id, tripId))
+    .for('update');
+  if (!t || !bus || !route) fail('form', NO_TRIP);
+  const stopRows = await tx
+    .select({ seq: stops.seq, city: stops.city, point: stops.point, minutesFromStart: stops.minutesFromStart })
+    .from(stops)
+    .where(eq(stops.routeId, t.routeId))
+    .orderBy(asc(stops.seq));
+  return {
+    id: t.id,
+    busId: t.busId,
+    busCode: bus!.code,
+    busActive: Boolean(bus!.isActive),
+    routeId: t.routeId,
+    routeName: route!.name,
+    departAt: t.departAt,
+    status: t.status,
+    conductorId: t.conductorId,
+    stops: stopRows,
+  };
+}
+
+const stopAt = (trip: LockedTrip, seq: number) => trip.stops.find((s) => s.seq === seq);
+const cityAt = (trip: LockedTrip, seq: number) => stopAt(trip, seq)?.city ?? `stop ${seq + 1}`;
+const atStop = (trip: LockedTrip, seq: number) => new Date(trip.departAt.getTime() + (stopAt(trip, seq)?.minutesFromStart ?? 0) * MIN);
+const partWords = (trip: LockedTrip, from: number, to: number) => `${cityAt(trip, from)} to ${cityAt(trip, to)}`;
+
+/** Who sells here, or a refusal: admin and team on any trip, a conductor only on the trip he works. */
+function sellerRole(actor: SessionUser, trip: LockedTrip): BookingChannel {
+  if (actor?.role === 'admin' || actor?.role === 'team') return actor.role;
+  if (actor?.role === 'conductor') {
+    if (trip.conductorId !== actor.id) fail('form', NOT_YOUR_TRIP);
+    return 'conductor';
+  }
+  return fail('form', NOT_STAFF);
+}
+
+/** The trip runs and this seller may still sell this part of it now. */
+function checkSellable(trip: LockedTrip, role: BookingChannel, fromSeq: number, toSeq: number, now: Date): void {
+  if (trip.status === 'cancelled') fail('form', 'This trip has been cancelled.');
+  if (!trip.busActive) fail('form', `${trip.busCode} is not in service, so its seats can’t be sold.`);
+  if (trip.status === 'departed' && role !== 'conductor') fail('form', `This bus has already left ${cityAt(trip, fromSeq)}.`);
+  if (!sellWindow(role, atStop(trip, fromSeq), atStop(trip, toSeq), now)) {
+    fail('form', role === 'conductor' ? `This bus has already reached ${cityAt(trip, toSeq)}.` : `This bus has already left ${cityAt(trip, fromSeq)}.`);
+  }
+}
+
+/* ---------- legs and their steps ---------- */
+
+export type LegInput = {
+  tripId: number;
+  seatId: number;
+  /** For the message when the seat turns out to be taken. */
+  seatLabel: string;
+  fromSeq: number;
+  toSeq: number;
+  kind: 'booked' | 'hold' | 'request';
+  expiresAt: Date | null;
+  bookingId: number;
+  passengerId: number;
+  requestId?: number;
+  createdBy: number;
+};
+
+/**
+ * Write one seat leg and its stop steps, under the trip lock. When the unique step key refuses it
+ * (an overlapping leg is already there), the leg is taken back out and a BookingError names the seat.
+ * Returns the leg's id.
+ */
+export async function placeLeg(tx: DbOrTx, leg: LegInput): Promise<number> {
+  const steps = legSteps(leg.fromSeq, leg.toSeq);
+  if (steps.length === 0) fail('seats', `${leg.seatLabel} needs a part of the trip to cover.`);
+  const [res] = await tx.insert(seatLegs).values({
+    tripId: leg.tripId,
+    seatId: leg.seatId,
+    fromSeq: leg.fromSeq,
+    toSeq: leg.toSeq,
+    kind: leg.kind,
+    expiresAt: leg.expiresAt,
+    bookingId: leg.bookingId,
+    passengerId: leg.passengerId,
+    requestId: leg.requestId ?? null,
+    createdBy: leg.createdBy,
+  });
+  const id = Number(res.insertId);
+  try {
+    await tx.insert(seatLegSteps).values(steps.map((step) => ({ legId: id, tripId: leg.tripId, seatId: leg.seatId, step })));
+  } catch (error) {
+    if (duplicateKey(error) === null) throw error;
+    // only that statement failed: take the leg back out, so even a caller that carries on leaves nothing behind
+    await tx.delete(seatLegs).where(eq(seatLegs.id, id));
+    fail('seats', TAKEN(leg.seatLabel));
+  }
+  return id;
+}
+
+/** Remove legs with their steps: all of one booking's, or these. Under the trip lock. */
+export async function removeLegs(tx: DbOrTx, by: { bookingId: number } | { legIds: number[] }): Promise<void> {
+  const ids =
+    'legIds' in by
+      ? by.legIds.filter(isId)
+      : (await tx.select({ id: seatLegs.id }).from(seatLegs).where(eq(seatLegs.bookingId, by.bookingId))).map((l) => l.id);
+  if (ids.length === 0) return;
+  await tx.delete(seatLegSteps).where(inArray(seatLegSteps.legId, ids));
+  await tx.delete(seatLegs).where(inArray(seatLegs.id, ids));
+}
+
+/**
+ * Drop the holds and requests on a trip that have run out (with their steps), under the trip lock,
+ * before anything is checked or placed: a run-out hold no longer keeps a seat. Their bookings keep
+ * their status until sweepExpired marks them. Returns how many legs went.
+ */
+export async function releaseExpired(tripId: number, now: Date, tx: DbOrTx): Promise<number> {
+  const gone = await tx
+    .select({ id: seatLegs.id })
+    .from(seatLegs)
+    .where(and(eq(seatLegs.tripId, tripId), inArray(seatLegs.kind, ['hold', 'request']), isNotNull(seatLegs.expiresAt), lte(seatLegs.expiresAt, now)));
+  await removeLegs(tx, { legIds: gone.map((l) => l.id) });
+  return gone.length;
+}
+
+/** The trip's legs right now, per seat (read after the trip lock and releaseExpired). */
+async function legsBySeat(tripId: number, tx: DbOrTx): Promise<Map<number, Leg[]>> {
+  const rows = await tx
+    .select({ seatId: seatLegs.seatId, fromSeq: seatLegs.fromSeq, toSeq: seatLegs.toSeq, kind: seatLegs.kind, expiresAt: seatLegs.expiresAt })
+    .from(seatLegs)
+    .where(eq(seatLegs.tripId, tripId));
+  const out = new Map<number, Leg[]>();
+  for (const l of rows) out.set(l.seatId, [...(out.get(l.seatId) ?? []), l]);
+  return out;
+}
+
+type SeatRow = { id: number; label: string; kind: 'seater' | 'sleeper'; deck: 'lower' | 'upper'; isQuota: boolean };
+
+async function busSeats(busId: number, tx: DbOrTx): Promise<Map<string, SeatRow>> {
+  const rows = await tx
+    .select({ id: seats.id, label: seats.label, kind: seats.kind, deck: seats.deck, isQuota: seats.isQuota })
+    .from(seats)
+    .where(eq(seats.busId, busId));
+  return new Map(rows.map((s) => [s.label.toUpperCase(), { ...s, isQuota: Boolean(s.isQuota) }]));
+}
+
+/* ---------- prices ---------- */
+
+type Pricer = {
+  /** The fare for a class over the booking's part, surcharge of the boarding date included, or null. */
+  fare: (cls: SeatClass) => { amountPaise: number; percent: number; ruleId: number | null } | null;
+  ruleName: (id: number | null) => string | null;
+};
+
+async function pricer(trip: LockedTrip, fromSeq: number, toSeq: number, tx: DbOrTx): Promise<Pricer> {
+  const boardDate = boardingDateKey(trip.departAt, stopAt(trip, fromSeq)?.minutesFromStart ?? 0);
+  const [fareRows, ruleRows] = await Promise.all([
+    tx.select({ fromSeq: fares.fromSeq, toSeq: fares.toSeq, seatClass: fares.seatClass, amountPaise: fares.amountPaise }).from(fares).where(eq(fares.routeId, trip.routeId)),
+    tx
+      .select({
+        id: surcharges.id,
+        name: surcharges.name,
+        percent: surcharges.percent,
+        dateFrom: surcharges.dateFrom,
+        dateTo: surcharges.dateTo,
+        weekdays: surcharges.weekdays,
+        routeId: surcharges.routeId,
+        busId: surcharges.busId,
+        isActive: surcharges.isActive,
+      })
+      .from(surcharges)
+      .where(and(eq(surcharges.isActive, true), or(isNull(surcharges.dateTo), gte(surcharges.dateTo, boardDate)), or(isNull(surcharges.dateFrom), lte(surcharges.dateFrom, boardDate)))),
+  ]);
+  const rules: Surcharge[] = ruleRows.map((r) => ({ ...r, isActive: Boolean(r.isActive) }));
+  const names = new Map(ruleRows.map((r) => [r.id, r.name]));
+  const cache = new Map<SeatClass, ReturnType<Pricer['fare']>>();
+  return {
+    fare: (cls) => {
+      if (!cache.has(cls)) {
+        cache.set(cls, partFare({ rows: fareRows as FareRow[], stops: trip.stops, from: fromSeq, to: toSeq, cls, rules, departAt: trip.departAt, routeId: trip.routeId, busId: trip.busId }));
+      }
+      return cache.get(cls)!;
+    },
+    ruleName: (id) => (id === null ? null : (names.get(id) ?? null)),
+  };
+}
+
+const CLASS_WORDS: Record<SeatClass, string> = { seater: 'seater', sleeper_lower: 'lower berth', sleeper_upper: 'upper berth' };
+const NO_FARE = (trip: LockedTrip, cls: SeatClass, from: number, to: number) =>
+  `There is no ${CLASS_WORDS[cls]} fare from ${partWords(trip, from, to)}. Add one on the Fares page first.`;
+
+/* ---------- a passenger's seats cover their part ---------- */
+
+type Run = { from: number; to: number };
+
+/** What is wrong with one passenger's seats against the part: a gap, two seats on one stretch, or null. */
+function coverProblem(trip: LockedTrip, name: string, part: Run, runs: Run[]): string | null {
+  let at = part.from;
+  for (const r of [...runs].sort((a, b) => a.from - b.from || a.to - b.to)) {
+    if (r.from > at) return `${name} has no seat from ${partWords(trip, at, r.from)}. Pick a seat for that part too.`;
+    if (r.from < at) return `${name} has two seats from ${partWords(trip, r.from, Math.min(at, r.to))}. Give each seat its own part of the way.`;
+    at = r.to;
+  }
+  if (at < part.to) return `${name} has no seat from ${partWords(trip, at, part.to)}. Pick a seat for that part too.`;
+  return null;
+}
+
+/* ---------- holding seats ---------- */
+
+export type HoldInput = {
+  tripId: number;
+  fromSeq: number;
+  toSeq: number;
+  passengers: { name: string; age: number | string; gender: string }[];
+  /**
+   * `passenger` is an index into `passengers`. A seat without its own fromSeq/toSeq covers the whole
+   * part. One passenger on two seats that together cover the part exactly (split seats): only the
+   * trip's own conductor.
+   */
+  seats: { label: string; passenger: number; fromSeq?: number; toSeq?: number }[];
+  phone: string;
+  email?: string | null;
+  agentId?: number | null;
+  enquiryId?: number | null;
+  /** "Payment received": confirm in the same transaction, with the UPI reference when there is one. */
+  paid?: { utr?: string | null } | null;
+};
+
+export type HoldResult = {
+  bookingId: number;
+  code: string;
+  status: 'held' | 'confirmed';
+  holdExpiresAt: Date | null;
+  /** Partly free seats sent to the conductor: the run each is free for. */
+  requests: { label: string; freeFromCity: string; freeToCity: string }[];
+};
+
+type ReadHold = {
+  tripId: number;
+  fromSeq: number;
+  toSeq: number;
+  people: Passenger[];
+  picks: { label: string; passenger: number; fromSeq: number | null; toSeq: number | null }[];
+  phone: string;
+  email: string | null;
+  agentId: number | null;
+  enquiryId: number | null;
+  paid: boolean;
+  utr: string | null;
+};
+
+/** Everything that can be checked before the database: all at once, so the form shows every problem. */
+function readHold(input: HoldInput): ReadHold {
+  const f = (input !== null && typeof input === 'object' ? input : {}) as Partial<HoldInput>;
+  const errors: Record<string, string> = {};
+
+  const fromSeq = whole(f.fromSeq);
+  const toSeq = whole(f.toSeq);
+  if (fromSeq === null || toSeq === null) errors.form = 'Pick where they board and where they get off.';
+  else if (fromSeq >= toSeq) errors.form = 'The boarding stop has to come before the drop stop.';
+
+  const people: Passenger[] = [];
+  const rawPeople = Array.isArray(f.passengers) ? f.passengers : [];
+  if (rawPeople.length === 0) errors.passengers = 'Add a passenger for each seat.';
+  else if (rawPeople.length > STAFF_MAX_SEATS) errors.passengers = `One booking can have at most ${STAFF_MAX_SEATS} passengers.`;
+  else {
+    rawPeople.forEach((p, i) => {
+      const r = checkPassenger(p);
+      if (r.ok) people.push(r.value);
+      else for (const [k, msg] of Object.entries(r.errors)) errors[`passenger.${i}.${k}`] = msg;
+    });
+  }
+
+  const picks: ReadHold['picks'] = [];
+  const rawSeats = Array.isArray(f.seats) ? f.seats : [];
+  if (rawSeats.length === 0) errors.seats = 'Pick at least one seat on the map.';
+  else if (rawSeats.length > STAFF_MAX_SEATS) errors.seats = `One booking can have at most ${STAFF_MAX_SEATS} seats.`;
+  else {
+    for (const s of rawSeats) {
+      const o = (s !== null && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+      const label = typeof o.label === 'string' ? o.label.trim().toUpperCase().slice(0, 16) : '';
+      const passenger = whole(o.passenger);
+      const hasRun = o.fromSeq !== undefined || o.toSeq !== undefined;
+      const sFrom = hasRun ? whole(o.fromSeq) : null;
+      const sTo = hasRun ? whole(o.toSeq) : null;
+      if (!label) {
+        errors.seats = 'Pick at least one seat on the map.';
+        break;
+      }
+      if (picks.some((p) => p.label === label)) {
+        errors.seats = `${label} is in the list twice.`;
+        break;
+      }
+      if (passenger === null || passenger < 0 || passenger >= rawPeople.length) {
+        errors.seats = `Choose who sits in ${label}.`;
+        break;
+      }
+      if (hasRun && (sFrom === null || sTo === null || sFrom >= sTo)) {
+        errors.seats = `Pick where ${label} starts and ends.`;
+        break;
+      }
+      picks.push({ label, passenger, fromSeq: sFrom, toSeq: sTo });
+    }
+    if (!errors.seats && rawPeople.length <= STAFF_MAX_SEATS) {
+      const seatless = rawPeople.findIndex((_, i) => !picks.some((p) => p.passenger === i));
+      if (seatless >= 0) errors.seats = `Pick a seat for ${people[seatless]?.name ?? `passenger ${seatless + 1}`}.`;
+    }
+  }
+
+  const phone = normalizePhone(typeof f.phone === 'string' ? f.phone.slice(0, 40) : '');
+  if (!phone) errors.phone = BAD_PHONE;
+  const email = typeof f.email === 'string' ? normalizeEmail(f.email.slice(0, 191)) : '';
+  if (email && !isEmail(email)) errors.email = BAD_EMAIL;
+
+  const given = (v: unknown) => v !== null && v !== undefined;
+  const agentId = given(f.agentId) ? whole(f.agentId) : null;
+  if (given(f.agentId) && !isId(agentId)) errors.agentId = 'Pick an agent from the list, or leave it empty.';
+  const enquiryId = given(f.enquiryId) ? whole(f.enquiryId) : null;
+  if (given(f.enquiryId) && !isId(enquiryId)) errors.enquiryId = 'We could not find that enquiry.';
+
+  const paid = f.paid !== null && f.paid !== undefined && typeof f.paid === 'object';
+  let utr: string | null = null;
+  if (paid) {
+    const u = cleanUtr((f.paid as { utr?: unknown }).utr);
+    if (u.ok) utr = u.utr;
+    else errors.utr = u.error;
+  }
+
+  if (Object.keys(errors).length) throw new BookingError(errors);
+  return { tripId: whole(f.tripId) ?? 0, fromSeq: fromSeq!, toSeq: toSeq!, people, picks, phone: phone!, email: email || null, agentId, enquiryId, paid, utr };
+}
+
+/** A UPI reference already on another booking: refused with that booking's code. */
+async function refuseUsedUtr(utr: string | null, ownId: number | null, tx: DbOrTx): Promise<void> {
+  if (!utr) return;
+  const [other] = await tx.select({ id: bookings.id, code: bookings.code }).from(bookings).where(eq(bookings.utr, utr)).limit(1);
+  if (other && other.id !== ownId) fail('utr', UTR_USED(other.code));
+}
+
+/** A duplicate UTR that got past the check (two confirms at once): the same message, read after the rollback. */
+async function utrDuplicate(error: unknown, utr: string | null, database: DbOrTx): Promise<never> {
+  const dup = duplicateKey(error);
+  if (dup !== null && utr && dup.includes('bookings_utr_unique')) {
+    const [other] = await database.select({ code: bookings.code }).from(bookings).where(eq(bookings.utr, utr)).limit(1);
+    fail('utr', UTR_USED(other?.code ?? 'another booking'));
+  }
+  throw error;
+}
+
+/** A new booking row, retrying the rare clash of a random code. Returns its id, code and ticket token. */
+async function insertBooking(values: Omit<typeof bookings.$inferInsert, 'code' | 'ticketToken'>, tx: DbOrTx): Promise<{ id: number; code: string; ticketToken: string }> {
+  for (let attempt = 0; ; attempt++) {
+    const code = newBookingCode();
+    const ticketToken = randomBytes(16).toString('base64url');
+    try {
+      const [res] = await tx.insert(bookings).values({ ...values, code, ticketToken });
+      return { id: Number(res.insertId), code, ticketToken };
+    } catch (error) {
+      const dup = duplicateKey(error);
+      const clash = dup !== null && (dup.includes('bookings_code_unique') || dup.includes('bookings_ticket_token_unique'));
+      if (!clash || attempt >= 4) throw error;
+    }
+  }
+}
+
+async function runConfirmedHooks(bookingId: number, tx: DbOrTx): Promise<void> {
+  for (const hook of onConfirmed) await hook(bookingId, tx);
+}
+
+/**
+ * Hold seats on one trip for one part of its route, for staff: admin and the ticket team until the
+ * bus leaves the boarding stop, the trip's own conductor until it reaches the drop stop. Prices are
+ * worked out here (partFare, the boarding date's surcharge), never taken from the client. A partly
+ * free seat picked by admin or the team becomes a request to the conductor, with a request leg on its
+ * free run; the trip's conductor is asked for a second seat instead. With `paid`, the booking is
+ * confirmed in the same transaction (refused while a request waits). Throws BookingError for anything
+ * staff can fix; nothing is written then.
+ */
+export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date = new Date(), database: DbOrTx = appDb): Promise<HoldResult> {
+  const h = readHold(input);
+  try {
+    return await seatTransaction(database, async (tx) => {
+      const { holdMinutes } = await getSettings(tx);
+      const trip = await lockTripForSeats(h.tripId, tx);
+      if (!stopAt(trip, h.fromSeq) || !stopAt(trip, h.toSeq)) fail('form', 'Those stops are not on this trip’s route.');
+      const role = sellerRole(actor, trip);
+      checkSellable(trip, role, h.fromSeq, h.toSeq, now);
+      const ownConductor = role === 'conductor';
+
+      if (h.agentId !== null) {
+        const [agent] = await tx.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, h.agentId)).limit(1);
+        if (!agent || agent.role !== 'agent' || agent.status !== 'active') fail('agentId', 'Pick an active agent from the list, or leave it empty.');
+      }
+      // the enquiry after the trip, in the lock order
+      let customerId: number | null = null;
+      if (h.enquiryId !== null) {
+        const [e] = await tx.select({ tripId: enquiries.tripId, status: enquiries.status, customerId: enquiries.customerId }).from(enquiries).where(eq(enquiries.id, h.enquiryId)).for('update');
+        if (!e || e.tripId !== trip.id || !OPEN_ENQUIRY.includes(e.status)) fail('enquiryId', 'That enquiry is no longer open for this trip.');
+        customerId = e!.customerId;
+      }
+
+      await releaseExpired(trip.id, now, tx);
+      const [bySeat, legs, price] = await Promise.all([busSeats(trip.busId, tx), legsBySeat(trip.id, tx), pricer(trip, h.fromSeq, h.toSeq, tx)]);
+      const part = { from: h.fromSeq, to: h.toSeq };
+
+      // each pick checked against the seats as they are now
+      type Planned = {
+        label: string;
+        seat: SeatRow;
+        cls: SeatClass;
+        passenger: number;
+        run: Run;
+        extra: boolean;
+        farePaise: number;
+        /** Partly free, picked by admin or the team: the free run the request leg sits on. */
+        request: Run | null;
+      };
+      const planned: Planned[] = [];
+      let applied: { percent: number; ruleId: number | null } | null = null;
+      for (let i = 0; i < h.people.length; i++) {
+        const mine = h.picks.filter((p) => p.passenger === i);
+        if (mine.length > 1 && !ownConductor) fail('seats', 'Only the trip’s conductor can put one passenger on two seats.');
+        const runs = mine.map((p) => ({ from: p.fromSeq ?? part.from, to: p.toSeq ?? part.to }));
+        for (const [k, r] of runs.entries()) {
+          if (r.from < part.from || r.to > part.to) fail('seats', `${mine[k].label} has to be within ${partWords(trip, part.from, part.to)}.`);
+        }
+        const problem = coverProblem(trip, h.people[i].name, part, runs);
+        if (problem) fail('seats', problem);
+
+        mine.forEach((p, k) => {
+          const seat = bySeat.get(p.label);
+          if (!seat) fail('seats', `${p.label} is not a seat on this bus.`);
+          const run = runs[k];
+          if (seat!.isQuota && !ownConductor) fail('seats', QUOTA(seat!.label));
+          const st = seatState(legs.get(seat!.id) ?? [], run, now);
+          let request: Run | null = null;
+          if (st.state === 'booked' || st.state === 'held') fail('seats', TAKEN(seat!.label));
+          if (st.state === 'partly') {
+            const free = { from: st.freeFrom!, to: st.freeTo! };
+            const free2 = partWords(trip, free.from, free.to);
+            if (ownConductor) {
+              const rest = remainderOf(run, free).map((r) => partWords(trip, r.from, r.to)).join(' and ');
+              fail('seats', `${seat!.label} is free from ${free2} only. Add a second seat for ${rest}.`);
+            }
+            if (h.paid) fail('seats', `${seat!.label} is free from ${free2} only, so the conductor decides first. Hold the seats now and take the payment once they agree.`);
+            request = free;
+          }
+          const cls = seatClassOf(seat!);
+          const extra = k > 0;
+          let farePaise = 0;
+          if (!extra) {
+            const f = price.fare(cls);
+            if (!f) fail('seats', NO_FARE(trip, cls, part.from, part.to));
+            farePaise = f!.amountPaise;
+            applied ??= { percent: f!.percent, ruleId: f!.ruleId };
+          }
+          planned.push({ label: seat!.label, seat: seat!, cls, passenger: i, run: request ?? run, extra, farePaise, request });
+        });
+      }
+
+      // the order the seats were picked in
+      planned.sort((a, b) => h.picks.findIndex((p) => p.label === a.label) - h.picks.findIndex((p) => p.label === b.label));
+      const requests = planned.filter((p) => p.request);
+      const totalPaise = planned.reduce((sum, p) => sum + p.farePaise, 0);
+      const status: 'held' | 'confirmed' = h.paid ? 'confirmed' : 'held';
+      const holdExpiresAt = h.paid ? null : holdEndsAt(now, holdMinutes);
+      const a = applied as { percent: number; ruleId: number | null } | null;
+      await refuseUsedUtr(h.utr, null, tx);
+
+      // booking → its passengers and items → seat requests → legs
+      const booking = await insertBooking(
+        {
+          tripId: trip.id,
+          fromSeq: part.from,
+          toSeq: part.to,
+          status,
+          channel: role,
+          bookedBy: actor.id,
+          agentId: h.agentId,
+          customerId,
+          enquiryId: h.enquiryId,
+          contactPhone: h.phone,
+          email: h.email,
+          totalPaise,
+          surchargePercent: a?.percent ?? 0,
+          surchargeRuleId: a?.ruleId ?? null,
+          surchargeName: price.ruleName(a?.ruleId ?? null),
+          holdExpiresAt,
+          confirmedAt: h.paid ? now : null,
+          confirmedBy: h.paid ? actor.id : null,
+          utr: h.utr,
+          createdAt: now,
+        },
+        tx,
+      );
+      const passengerIds: number[] = [];
+      for (const [i, p] of h.people.entries()) {
+        const [res] = await tx.insert(bookingPassengers).values({ bookingId: booking.id, name: p.name, age: p.age, gender: p.gender, sort: i });
+        passengerIds.push(Number(res.insertId));
+      }
+      for (const p of planned) {
+        await tx.insert(bookingItems).values({
+          bookingId: booking.id,
+          passengerId: passengerIds[p.passenger],
+          seatId: p.seat.id,
+          seatLabel: p.label,
+          seatClass: p.cls,
+          fromSeq: p.run.from,
+          toSeq: p.run.to,
+          farePaise: p.farePaise,
+          isQuota: p.seat.isQuota,
+          isExtra: p.extra,
+        });
+      }
+      const requestIds = new Map<string, number>();
+      for (const p of requests) {
+        const [res] = await tx.insert(seatRequests).values({
+          tripId: trip.id,
+          seatId: p.seat.id,
+          bookingId: booking.id,
+          passengerId: passengerIds[p.passenger],
+          askFrom: part.from,
+          askTo: part.to,
+          freeFrom: p.request!.from,
+          freeTo: p.request!.to,
+          status: 'pending',
+          askedBy: actor.id,
+          escalatesAt: escalatesAt(now, atStop(trip, part.from)),
+          createdAt: now,
+        });
+        requestIds.set(p.label, Number(res.insertId));
+      }
+      for (const p of planned) {
+        await placeLeg(tx, {
+          tripId: trip.id,
+          seatId: p.seat.id,
+          seatLabel: p.label,
+          fromSeq: p.run.from,
+          toSeq: p.run.to,
+          kind: p.request ? 'request' : h.paid ? 'booked' : 'hold',
+          expiresAt: h.paid ? null : holdExpiresAt,
+          bookingId: booking.id,
+          passengerId: passengerIds[p.passenger],
+          requestId: requestIds.get(p.label),
+          createdBy: actor.id,
+        });
+      }
+
+      await tx.insert(bookingEvents).values({
+        bookingId: booking.id,
+        kind: status,
+        text: requests.length ? `${requests.map((r) => r.label).join(', ')} sent to the conductor` : null,
+        byUser: actor.id,
+        createdAt: now,
+      });
+      await logActivity(
+        actor.id,
+        h.paid ? 'book_seats' : 'hold_seats',
+        'booking',
+        booking.id,
+        {
+          code: booking.code,
+          tripId: trip.id,
+          busCode: trip.busCode,
+          fromSeq: part.from,
+          toSeq: part.to,
+          seats: planned.map((p) => p.label),
+          seatCount: planned.length,
+          totalPaise,
+          channel: role,
+          requests: requests.map((r) => r.label),
+          ...(h.enquiryId !== null ? { enquiryId: h.enquiryId } : {}),
+        },
+        tx,
+      );
+      if (h.paid) await runConfirmedHooks(booking.id, tx);
+
+      return {
+        bookingId: booking.id,
+        code: booking.code,
+        status,
+        holdExpiresAt,
+        requests: requests.map((r) => ({ label: r.label, freeFromCity: cityAt(trip, r.request!.from), freeToCity: cityAt(trip, r.request!.to) })),
+      };
+    });
+  } catch (error) {
+    if (error instanceof BookingError) throw error;
+    return utrDuplicate(error, h.utr, database);
+  }
+}
+
+/* ---------- one booking, locked ---------- */
+
+/** The booking's trip, read without a lock: which trip to lock first. */
+async function tripOfBooking(bookingId: number, database: DbOrTx): Promise<number> {
+  if (!isId(bookingId)) fail('form', NO_BOOKING);
+  const [b] = await database.select({ tripId: bookings.tripId }).from(bookings).where(eq(bookings.id, bookingId)).limit(1);
+  if (!b) fail('form', NO_BOOKING);
+  return b!.tripId;
+}
+
+/** The booking row, locked after its trip. */
+async function lockBooking(bookingId: number, tripId: number, tx: DbOrTx) {
+  const [b] = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).for('update');
+  if (!b || b.tripId !== tripId) fail('form', NO_BOOKING);
+  return b!;
+}
+
+const STATUS_REFUSAL: Partial<Record<BookingStatus, string>> = {
+  confirmed: 'This booking is already confirmed.',
+  released: 'This hold was let go. Hold the seats again.',
+  cancelled: 'This booking is cancelled.',
+};
+
+/**
+ * "Payment received": confirm a held booking, with the UPI reference when there is one (12 digits,
+ * used once). A hold that ran out is confirmed too when its seats are still free: its legs are placed
+ * again as booked; when someone took one meanwhile, refused naming it. Refused while a seat request
+ * waits for the conductor. `upiId` is the UPI ID paid into, kept from step 7 (taken, not stored yet).
+ */
+export async function confirmBooking(
+  bookingId: number,
+  payment: { utr?: string | null; upiId?: number | null },
+  actor: SessionUser,
+  now: Date = new Date(),
+  database: DbOrTx = appDb,
+): Promise<{ code: string; ticketToken: string }> {
+  const u = cleanUtr(payment?.utr);
+  if (!u.ok) fail('utr', u.error);
+  const utr = u.ok ? u.utr : null;
+  const tripId = await tripOfBooking(bookingId, database);
+  try {
+    return await seatTransaction(database, async (tx) => {
+      const trip = await lockTripForSeats(tripId, tx);
+      const b = await lockBooking(bookingId, trip.id, tx);
+      const refusal = STATUS_REFUSAL[b.status];
+      if (refusal) fail('form', refusal);
+      const role = sellerRole(actor, trip);
+      checkSellable(trip, role, b.fromSeq, b.toSeq, now);
+
+      const reqs = await tx.select({ seatId: seatRequests.seatId, status: seatRequests.status }).from(seatRequests).where(eq(seatRequests.bookingId, b.id));
+      const [items, people] = await Promise.all([
+        tx.select().from(bookingItems).where(eq(bookingItems.bookingId, b.id)).orderBy(asc(bookingItems.id)),
+        tx.select().from(bookingPassengers).where(eq(bookingPassengers.bookingId, b.id)).orderBy(asc(bookingPassengers.sort)),
+      ]);
+      const labelOf = (seatId: number) => items.find((i) => i.seatId === seatId)?.seatLabel ?? 'A seat';
+      const waiting = reqs.find((r) => r.status === 'pending');
+      if (waiting) fail('form', `${labelOf(waiting.seatId)} is waiting for the conductor. Take the payment once they decide.`);
+      const lapsed = reqs.find((r) => r.status === 'lapsed');
+      if (lapsed) fail('form', `The hold ran out before the conductor decided on ${labelOf(lapsed.seatId)}. Hold the seats again.`);
+      if (items.length === 0) fail('form', 'This booking has no seats. Add a seat first.');
+      for (const p of people) {
+        const runs = items.filter((i) => i.passengerId === p.id).map((i) => ({ from: i.fromSeq, to: i.toSeq }));
+        const problem = runs.length ? coverProblem(trip, p.name, { from: b.fromSeq, to: b.toSeq }, runs) : `${p.name} has no seat. Add one first.`;
+        if (problem) fail('seats', problem);
+      }
+      await refuseUsedUtr(utr, b.id, tx);
+
+      // the legs again, as booked: a run-out hold's seats may have gone to someone else meanwhile
+      await releaseExpired(trip.id, now, tx);
+      await removeLegs(tx, { bookingId: b.id });
+      const legs = await legsBySeat(trip.id, tx);
+      for (const item of items) {
+        const st = seatState(legs.get(item.seatId) ?? [], { from: item.fromSeq, to: item.toSeq }, now);
+        if (st.state !== 'free') fail('seats', `${item.seatLabel} was taken by someone else after this hold ran out. Pick another seat and hold it again.`);
+      }
+      for (const item of items) {
+        await placeLeg(tx, {
+          tripId: trip.id,
+          seatId: item.seatId,
+          seatLabel: item.seatLabel,
+          fromSeq: item.fromSeq,
+          toSeq: item.toSeq,
+          kind: 'booked',
+          expiresAt: null,
+          bookingId: b.id,
+          passengerId: item.passengerId,
+          createdBy: actor.id,
+        });
+      }
+
+      await tx.update(bookings).set({ status: 'confirmed', confirmedAt: now, confirmedBy: actor.id, utr, holdExpiresAt: null }).where(eq(bookings.id, b.id));
+      await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'confirmed', text: utr ? `UPI reference ${utr}` : null, byUser: actor.id, createdAt: now });
+      await logActivity(
+        actor.id,
+        'confirm_booking',
+        'booking',
+        b.id,
+        { code: b.code, tripId: trip.id, busCode: trip.busCode, seatCount: items.length, totalPaise: b.totalPaise, withUtr: Boolean(utr), wasExpired: b.status === 'expired' },
+        tx,
+      );
+      await runConfirmedHooks(b.id, tx);
+      return { code: b.code, ticketToken: b.ticketToken };
+    });
+  } catch (error) {
+    if (error instanceof BookingError) throw error;
+    return utrDuplicate(error, utr, database);
+  }
+}
+
+/** Who may change a booking on this trip: admin, the team, and the trip's own conductor. */
+function mayManage(actor: SessionUser, trip: LockedTrip): void {
+  sellerRole(actor, trip);
+}
+
+/** Lapse a booking's pending seat requests. Returns how many. */
+async function lapseRequests(bookingId: number, now: Date, tx: DbOrTx, reason: string): Promise<number> {
+  const pending = await tx
+    .select({ id: seatRequests.id })
+    .from(seatRequests)
+    .where(and(eq(seatRequests.bookingId, bookingId), eq(seatRequests.status, 'pending')));
+  if (pending.length === 0) return 0;
+  await tx
+    .update(seatRequests)
+    .set({ status: 'lapsed', decidedAt: now, reason })
+    .where(inArray(seatRequests.id, pending.map((r) => r.id)));
+  return pending.length;
+}
+
+/** "Let the hold go": a held booking is released, its legs removed and its requests lapsed. */
+export async function releaseHold(bookingId: number, actor: SessionUser, now: Date = new Date(), database: DbOrTx = appDb): Promise<void> {
+  const tripId = await tripOfBooking(bookingId, database);
+  await seatTransaction(database, async (tx) => {
+    const trip = await lockTripForSeats(tripId, tx);
+    const b = await lockBooking(bookingId, trip.id, tx);
+    if (b.status === 'expired') fail('form', 'This hold has already run out.');
+    const refusal = STATUS_REFUSAL[b.status];
+    if (refusal) fail('form', refusal);
+    mayManage(actor, trip);
+    const lapsed = await lapseRequests(b.id, now, tx, 'The hold was let go');
+    await removeLegs(tx, { bookingId: b.id });
+    await tx.update(bookings).set({ status: 'released' }).where(eq(bookings.id, b.id));
+    await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'released', byUser: actor.id, createdAt: now });
+    await logActivity(actor.id, 'release_hold', 'booking', b.id, { code: b.code, tripId: trip.id, busCode: trip.busCode, lapsedRequests: lapsed }, tx);
+  });
+}
+
+/**
+ * Add a seat to a live hold for one of its passengers, for a run of stops within the booking's part
+ * that none of their seats covers yet. Their first seat carries their fare; one added to a passenger
+ * who already has a seat is an extra at ₹0, and one for a passenger with none (their seat was
+ * declined) carries their fare. The seat has to be free for that run; it is held until the booking's
+ * hold runs out.
+ */
+export async function addSeatToHold(
+  bookingId: number,
+  passengerId: number,
+  seat: { label: string; fromSeq: number; toSeq: number },
+  actor: SessionUser,
+  now: Date = new Date(),
+  database: DbOrTx = appDb,
+): Promise<void> {
+  const label = typeof seat?.label === 'string' ? seat.label.trim().toUpperCase().slice(0, 16) : '';
+  const run = { from: whole(seat?.fromSeq), to: whole(seat?.toSeq) };
+  if (!label) fail('seats', 'Pick a seat on the map.');
+  if (run.from === null || run.to === null || run.from >= run.to) fail('seats', `Pick where ${label} starts and ends.`);
+  const tripId = await tripOfBooking(bookingId, database);
+  await seatTransaction(database, async (tx) => {
+    const trip = await lockTripForSeats(tripId, tx);
+    const b = await lockBooking(bookingId, trip.id, tx);
+    if (b.status !== 'held' || !b.holdExpiresAt || b.holdExpiresAt.getTime() <= now.getTime()) {
+      fail('form', STATUS_REFUSAL[b.status] ?? 'This hold has run out. Hold the seats again.');
+    }
+    const role = sellerRole(actor, trip);
+    checkSellable(trip, role, b.fromSeq, b.toSeq, now);
+    const r = run as Run;
+    if (r.from < b.fromSeq || r.to > b.toSeq) fail('seats', `${label} has to be within ${partWords(trip, b.fromSeq, b.toSeq)}.`);
+
+    const [items, [person]] = await Promise.all([
+      tx.select().from(bookingItems).where(eq(bookingItems.bookingId, b.id)),
+      tx.select().from(bookingPassengers).where(and(eq(bookingPassengers.id, passengerId), eq(bookingPassengers.bookingId, b.id))).limit(1),
+    ]);
+    if (!person) fail('form', 'That passenger is not on this booking.');
+    if (items.length >= STAFF_MAX_SEATS) fail('seats', `One booking can have at most ${STAFF_MAX_SEATS} seats.`);
+    const theirs = items.filter((i) => i.passengerId === person!.id);
+    const clash = theirs.find((i) => i.fromSeq < r.to && r.from < i.toSeq);
+    if (clash) fail('seats', `${person!.name} already has ${clash.seatLabel} from ${partWords(trip, Math.max(clash.fromSeq, r.from), Math.min(clash.toSeq, r.to))}.`);
+
+    await releaseExpired(trip.id, now, tx);
+    const [bySeat, legs, price] = await Promise.all([busSeats(trip.busId, tx), legsBySeat(trip.id, tx), pricer(trip, b.fromSeq, b.toSeq, tx)]);
+    const s = bySeat.get(label);
+    if (!s) fail('seats', `${label} is not a seat on this bus.`);
+    if (s!.isQuota && role !== 'conductor') fail('seats', QUOTA(s!.label));
+    const st = seatState(legs.get(s!.id) ?? [], r, now);
+    if (st.state !== 'free') fail('seats', st.state === 'partly' ? `${s!.label} is free for only part of that. Pick a seat free from ${partWords(trip, r.from, r.to)}.` : TAKEN(s!.label));
+
+    const cls = seatClassOf(s!);
+    const extra = theirs.some((i) => !i.isExtra);
+    let farePaise = 0;
+    if (!extra) {
+      const f = price.fare(cls);
+      if (!f) fail('seats', NO_FARE(trip, cls, b.fromSeq, b.toSeq));
+      farePaise = f!.amountPaise;
+    }
+    await tx.insert(bookingItems).values({
+      bookingId: b.id,
+      passengerId: person!.id,
+      seatId: s!.id,
+      seatLabel: s!.label,
+      seatClass: cls,
+      fromSeq: r.from,
+      toSeq: r.to,
+      farePaise,
+      isQuota: s!.isQuota,
+      isExtra: extra,
+    });
+    await placeLeg(tx, {
+      tripId: trip.id,
+      seatId: s!.id,
+      seatLabel: s!.label,
+      fromSeq: r.from,
+      toSeq: r.to,
+      kind: 'hold',
+      expiresAt: b.holdExpiresAt,
+      bookingId: b.id,
+      passengerId: person!.id,
+      createdBy: actor.id,
+    });
+    if (farePaise) await tx.update(bookings).set({ totalPaise: b.totalPaise + farePaise }).where(eq(bookings.id, b.id));
+    await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'seat_added', text: `${s!.label} from ${partWords(trip, r.from, r.to)}`, byUser: actor.id, createdAt: now });
+    await logActivity(actor.id, 'add_seat', 'booking', b.id, { code: b.code, tripId: trip.id, seat: s!.label, fromSeq: r.from, toSeq: r.to, farePaise, extra }, tx);
+  });
+}
+
+/* ---------- making run-out holds permanent ---------- */
+
+/**
+ * Holds past their time become `expired` for good: their legs and steps go, their pending requests
+ * lapse, each gets an `expired` event and a log line (by Bus Radio, no user). Reads already treat a
+ * run-out hold as gone; this tidies up. One short transaction per trip, oldest first, at most `limit`
+ * bookings a run. Runs at the top of the staff desk, list and queue pages and from /api/cron/sweep.
+ * `enquiries` counts enquiries moved back (step 5 task 5); 0 until then.
+ */
+export async function sweepExpired(now: Date, database: DbOrTx = appDb, limit = 100): Promise<{ holds: number; requests: number; enquiries: number }> {
+  const out = { holds: 0, requests: 0, enquiries: 0 };
+  const due = await database
+    .select({ id: bookings.id, tripId: bookings.tripId })
+    .from(bookings)
+    .where(and(eq(bookings.status, 'held'), lte(bookings.holdExpiresAt, now)))
+    .orderBy(asc(bookings.holdExpiresAt), asc(bookings.id))
+    .limit(Math.max(1, Math.min(limit, 1000)));
+  const byTrip = new Map<number, number[]>();
+  for (const d of due) byTrip.set(d.tripId, [...(byTrip.get(d.tripId) ?? []), d.id]);
+
+  for (const [tripId, ids] of byTrip) {
+    await seatTransaction(database, async (tx) => {
+      const trip = await lockTripForSeats(tripId, tx);
+      const rows = await tx
+        .select({ id: bookings.id, code: bookings.code })
+        .from(bookings)
+        .where(and(inArray(bookings.id, ids), eq(bookings.status, 'held'), lte(bookings.holdExpiresAt, now)))
+        .orderBy(asc(bookings.id))
+        .for('update');
+      for (const b of rows) {
+        out.requests += await lapseRequests(b.id, now, tx, 'The hold ran out');
+        await removeLegs(tx, { bookingId: b.id });
+        await tx.update(bookings).set({ status: 'expired' }).where(eq(bookings.id, b.id));
+        await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'expired', byUser: null, createdAt: now });
+        await logActivity(null, 'expire_hold', 'booking', b.id, { code: b.code, tripId: trip.id, busCode: trip.busCode }, tx);
+        out.holds++;
+      }
+      await releaseExpired(trip.id, now, tx);
+    });
+  }
+  return out;
+}
