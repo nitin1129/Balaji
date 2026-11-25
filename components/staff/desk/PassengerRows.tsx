@@ -44,13 +44,16 @@ export default function PassengerRows({
     <ol className="dk-rows">
       {rows.map((r, i) => {
         const seatError = errors[`seat.${r.label}`];
+        const seatErrorId = `dk-seat-${r.label}-error`;
+        // the row's controls point at the seat's refusal too, so it is heard from any of them
+        const withSeat = (describedBy?: string) => [describedBy, seatError ? seatErrorId : ''].filter(Boolean).join(' ') || undefined;
         return (
           <li key={r.label} className="dk-row" data-invalid={seatError ? true : undefined}>
             <div className="dk-row__head">
               <span className="dk-row__seat">{r.label}</span>
               <span className="dk-row__class">{r.classWords}</span>
               <span className="dk-row__fare">{r.farePaise !== null ? formatRupees(r.farePaise) : 'No fare'}</span>
-              <button type="button" className="st-link dk-row__remove" onClick={() => onRemove(r.label)} disabled={disabled}>
+              <button type="button" className="st-link dk-row__remove" onClick={() => onRemove(r.label)} disabled={disabled} aria-describedby={withSeat()}>
                 Remove<span className="sr-only"> {r.label}</span>
               </button>
             </div>
@@ -63,7 +66,13 @@ export default function PassengerRows({
                 </p>
                 {canAskConductor ? (
                   <label className="dk-check">
-                    <input type="checkbox" checked={r.sendToConductor} disabled={disabled} onChange={(e) => onSend(r.label, e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={r.sendToConductor}
+                      disabled={disabled}
+                      aria-describedby={withSeat()}
+                      onChange={(e) => onSend(r.label, e.target.checked)}
+                    />
                     <span>Send to the conductor</span>
                   </label>
                 ) : null}
@@ -71,7 +80,7 @@ export default function PassengerRows({
             ) : null}
 
             {seatError ? (
-              <p className="st-field__error dk-row__error" id={`dk-seat-${r.label}-error`}>
+              <p className="st-field__error dk-row__error" id={seatErrorId} tabIndex={-1} role="alert">
                 {seatError}
               </p>
             ) : null}
@@ -81,6 +90,7 @@ export default function PassengerRows({
                 {(control) => (
                   <input
                     {...control}
+                    aria-describedby={withSeat(control['aria-describedby'])}
                     className="st-input"
                     autoComplete="off"
                     maxLength={80}
@@ -94,6 +104,7 @@ export default function PassengerRows({
                 {(control) => (
                   <input
                     {...control}
+                    aria-describedby={withSeat(control['aria-describedby'])}
                     className="st-input dk-age"
                     inputMode="numeric"
                     pattern="[0-9]*"

@@ -41,7 +41,7 @@ export default function HoldTimer({ expiresAt, onExpire }: { expiresAt: Date | s
     }
     if (over && !done.current) {
       done.current = true;
-      setSaid('The hold has run out. The seats are free again.');
+      setSaid('The hold has run out. Payment can still be taken while the seats are free.');
       onExpire?.();
     }
   }, [warn, over, onExpire]);

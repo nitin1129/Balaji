@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { SessionUser } from '@/lib/roles';
 import { getBooking } from '@/lib/server/bookings';
-import { sweepFirst } from '../desk/DeskPage';
+import { sweepFirst } from '@/lib/server/sweep';
 import BookingDetail from './BookingDetail';
 
 /* One booking's page for any area: run-out holds are made permanent first, so its status is true.

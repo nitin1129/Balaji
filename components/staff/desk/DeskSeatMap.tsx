@@ -40,6 +40,7 @@ export default function DeskSeatMap({
   inspect,
   bookingHref,
   quotaOwner,
+  canSellQuota,
   onPick,
   onInspect,
 }: {
@@ -51,6 +52,8 @@ export default function DeskSeatMap({
   bookingHref: (id: number) => string;
   /** The conductor's name, for "Kept for Ravi" on a quota seat staff can't sell. */
   quotaOwner: string | null;
+  /** The viewer is the trip's own conductor: a quota seat is his to sell, so no "kept for" note. */
+  canSellQuota: boolean;
   onPick: (seat: DeskSeat) => void;
   onInspect: (inspect: Inspect) => void;
 }) {
@@ -123,7 +126,7 @@ export default function DeskSeatMap({
                 ))}
               </ul>
             ) : null}
-            {seat.quota && !seat.sellable && seat.state !== 'booked' && seat.state !== 'held' ? (
+            {seat.quota && !canSellQuota && !seat.sellable && seat.state !== 'booked' && seat.state !== 'held' ? (
               <p className="dk-inspect__note">Kept for the conductor{quotaOwner ? ` (${quotaOwner})` : ''}. Only the trip’s conductor sells it, on the road.</p>
             ) : null}
             {seat.state === 'partly' ? (

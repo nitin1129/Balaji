@@ -24,6 +24,8 @@ export type HoldActionResult =
       /** ISO time the hold runs out, or null once confirmed. */
       holdExpiresAt: string | null;
       ticketToken: string;
+      /** The booking's total as the server worked it out. */
+      totalPaise: number;
       requests: { label: string; freeFromCity: string; freeToCity: string }[];
     }
   | { ok: false; errors: BookingErrors };
@@ -89,7 +91,7 @@ export async function holdSeatsAction(input: unknown): Promise<HoldActionResult>
   const me = await requireRole('admin', 'team', 'conductor');
   try {
     const result = await holdSeats(readHoldInput(input), me);
-    const [row] = await db.select({ ticketToken: bookings.ticketToken }).from(bookings).where(eq(bookings.id, result.bookingId)).limit(1);
+    const [row] = await db.select({ ticketToken: bookings.ticketToken, totalPaise: bookings.totalPaise }).from(bookings).where(eq(bookings.id, result.bookingId)).limit(1);
     refreshStaff();
     return {
       ok: true,
@@ -98,6 +100,7 @@ export async function holdSeatsAction(input: unknown): Promise<HoldActionResult>
       status: result.status,
       holdExpiresAt: result.holdExpiresAt ? result.holdExpiresAt.toISOString() : null,
       ticketToken: row?.ticketToken ?? '',
+      totalPaise: row?.totalPaise ?? 0,
       requests: result.requests,
     };
   } catch (error) {

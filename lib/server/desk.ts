@@ -60,8 +60,8 @@ export type TripDesk = {
    * quota aside; quota = quota seats not yet taken; requests = seat requests waiting on the conductor.
    */
   counts: { booked: number; held: number; free: number; quota: number; requests: number };
-  /** Confirmed bookings on the whole trip. */
-  takingsPaise: number;
+  /** Confirmed bookings on the whole trip; null for the ticket team, who do not see takings. */
+  takingsPaise: number | null;
   viewer: { canSellQuota: boolean; windowOpen: boolean; why: string | null };
 };
 
@@ -281,7 +281,8 @@ export async function getTripDesk(
     stops: stopRows.map((s) => ({ ...s, at: new Date(t.departAt.getTime() + s.minutesFromStart * MIN) })),
     seats: seatList,
     counts,
-    takingsPaise: Number(takings[0]?.total ?? 0),
+    // the ticket team does not see takings: the figure never leaves the server for them
+    takingsPaise: role === 'team' ? null : Number(takings[0]?.total ?? 0),
     viewer: { canSellQuota: ownConductor, windowOpen, why },
   };
 }

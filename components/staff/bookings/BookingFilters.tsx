@@ -47,6 +47,8 @@ export default function BookingFilters({
 
   return (
     <form
+      // a new view (a chip, Previous, the back button) starts the fields from the address again
+      key={bookingsHref(base, filter)}
       ref={form}
       className="bf"
       method="get"
@@ -79,7 +81,12 @@ export default function BookingFilters({
         <label className="sr-only" htmlFor="bf-date">
           Travel date
         </label>
-        <input id="bf-date" name="date" type="date" className="st-input bf-date" defaultValue={filter.date} onChange={go} />
+        <input id="bf-date" name="date" type="date" className="st-input bf-date" defaultValue={filter.date}
+          onChange={(e) => {
+            // only a whole date: typing a year digit by digit must not send half a date
+            if (e.target.value === '' || /^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) go();
+          }}
+        />
         <div className="sf-search bf-search">
           <span className="sf-search__icon">
             <SearchIcon />

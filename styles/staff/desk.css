@@ -747,8 +747,15 @@
     display: none;
   }
 
+  /* the sheet's height is measured (--dk-sheet-h on the root), so the page ends above it */
   .dk-page[data-has] {
-    padding-bottom: 140px;
+    padding-bottom: calc(var(--dk-sheet-h, 140px) + var(--st-4));
+  }
+
+  /* a focused seat or field never lands under the sheet */
+  html:has(.dk-panel[data-has]) {
+    scroll-padding-block-start: calc(var(--st-top-h) + var(--st-2));
+    scroll-padding-block-end: calc(var(--dk-sheet-h, 160px) + var(--st-3));
   }
 
   .dk-panel {
@@ -759,7 +766,8 @@
   }
 
   .dk-panel__form {
-    max-height: 88dvh;
+    /* leaves room above it for the seat map: a focused seat always shows */
+    max-height: 70dvh;
     border-width: 1px 0 0;
     border-radius: var(--st-r-lg) var(--st-r-lg) 0 0;
     box-shadow: 0 -8px 32px -8px oklch(0.3 0.03 40 / 0.25);

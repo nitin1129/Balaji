@@ -1,8 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { SessionUser } from '@/lib/roles';
 import { activeAgents, getTripDesk } from '@/lib/server/desk';
-import { sweepExpired } from '@/lib/server/holds';
-import { logError } from '@/lib/server/log';
+import { sweepFirst } from '@/lib/server/sweep';
 import TripDesk, { type DeskPrefill } from './TripDesk';
 
 /* A trip's desk page, the same for every area: run-out holds are made permanent first, then the
@@ -11,16 +10,6 @@ import TripDesk, { type DeskPrefill } from './TripDesk';
 
 const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '');
 const seqOf = (v: string, fallback: number) => (/^\d{1,3}$/.test(v) ? Number(v) : fallback);
-
-/** Make run-out holds permanent before a staff page reads seats or bookings. Never stops the page. */
-export async function sweepFirst(): Promise<void> {
-  try {
-    await sweepExpired(new Date());
-  } catch (error) {
-    // the page still shows: reads treat a run-out hold as gone anyway
-    logError('Sweeping run-out holds failed', error);
-  }
-}
 
 export default async function DeskPage({
   me,

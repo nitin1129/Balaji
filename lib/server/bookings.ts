@@ -73,8 +73,10 @@ function searchOf(raw: string): SQL | null {
   if (!q) return null;
   const parts: SQL[] = [like(bookings.code, containing(q.toUpperCase()))];
   let digits = q.replace(/\D/g, '');
-  // "+91 98400 12": the country code is not part of the stored number
+  // "+91 98400 12", "919840012345", "09840012345": the country code and trunk 0 are not part of the stored number
   if (q.startsWith('+91')) digits = digits.slice(2);
+  else if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(2);
+  else if (digits.length > 10 && digits.startsWith('0')) digits = digits.slice(1);
   if (digits.length >= 3) parts.push(like(bookings.contactPhone, containing(digits)));
   if (/\p{L}/u.test(q)) {
     parts.push(

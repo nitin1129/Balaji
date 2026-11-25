@@ -10,6 +10,7 @@ import Button from '../Button';
 import { Field, Switch } from '../Field';
 import { toast } from '../Toast';
 import AgentPicker, { type AgentOption } from './AgentPicker';
+import { routeErrors } from './errors';
 import HoldTimer from './HoldTimer';
 import PassengerRows, { type PassengerDraft, type PickedRow } from './PassengerRows';
 
@@ -43,19 +44,6 @@ async function call<T>(run: () => Promise<T>): Promise<T | { ok: false; errors: 
   } catch {
     return { ok: false, errors: { form: OFFLINE } };
   }
-}
-
-/** Where a seat refusal goes: on the row of the seat it names, or for the whole list. */
-function placeErrors(errors: BookingErrors, labels: string[]): BookingErrors {
-  const out: BookingErrors = { ...errors };
-  if (errors.seats) {
-    const named = labels.find((l) => new RegExp(`(^|[^A-Z0-9])${l.replace(/[^A-Z0-9]/gi, '')}([^A-Z0-9]|$)`, 'i').test(errors.seats));
-    if (named) {
-      out[`seat.${named}`] = errors.seats;
-      delete out.seats;
-    }
-  }
-  return out;
 }
 
 export default function BookPanel({
@@ -110,6 +98,7 @@ export default function BookPanel({
   const bodyRef = useRef<HTMLDivElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const mq = window.matchMedia(PHONE_QUERY);
@@ -144,6 +133,32 @@ export default function BookPanel({
     };
   }, [phoneView]);
 
+  // the seats picked changed: passenger errors (kept by row position) no longer point at the right row;
+  // a seat's refusal stays on its row, or, when that seat was taken off the list, moves to the panel's alert
+  const labelKey = rows.map((r) => r.label).join(',');
+  useEffect(() => {
+    const labels = labelKey ? labelKey.split(',') : [];
+    setErrors((e) => {
+      const next: BookingErrors = {};
+      let changed = false;
+      let moved = false;
+      for (const [k, v] of Object.entries(e)) {
+        if (k.startsWith('passenger.')) changed = true;
+        else if (k.startsWith('seat.') && !labels.includes(k.slice(5))) {
+          next.seats = v;
+          changed = moved = true;
+        } else next[k] = v;
+      }
+      // a fresh pick after a seat was taken off: that old refusal has been read
+      if (!moved && labels.length > 0 && next.seats) {
+        delete next.seats;
+        changed = true;
+      }
+      return changed ? next : e;
+    });
+  }, [labelKey]);
+
+
   const asking = rows.some((r) => r.partly && r.sendToConductor);
   // a partly free seat sent to the conductor can't be paid for yet
   useEffect(() => {
@@ -153,6 +168,29 @@ export default function BookPanel({
   const total = rows.reduce((n, r) => n + (r.farePaise ?? 0), 0);
   const phase: 'form' | 'held' | 'done' = done ? 'done' : held ? 'held' : 'form';
   const hasWork = phase !== 'form' || rows.length > 0;
+  const general = errors.form ?? errors.seats ?? errors.passengers ?? errors.enquiryId;
+  // the sheet stays up while it has something to say (a seat taken off the list after a refusal)
+  const showPanel = hasWork || Boolean(general);
+
+  // phones: the sheet's height on the page, so the page can scroll anything (a focused seat, the last
+  // row) clear of it
+  useEffect(() => {
+    const root = document.documentElement;
+    const el = asideRef.current;
+    if (!phoneView || !el || typeof ResizeObserver === 'undefined') {
+      root.style.removeProperty('--dk-sheet-h');
+      return;
+    }
+    const measure = () => root.style.setProperty('--dk-sheet-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    // now, and whenever it changes size (opened, closed, a row added, an error shown)
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty('--dk-sheet-h');
+    };
+  }, [phoneView, open, showPanel]);
   useEffect(() => {
     onPhase?.(phase);
   }, [phase, onPhase]);
@@ -161,8 +199,8 @@ export default function BookPanel({
   function fail(next: BookingErrors) {
     setErrors(next);
     setOpen(true);
-    // the first problem gets focus: a field, a seat row, or the panel's alert
-    requestAnimationFrame(() => {
+    // the first problem gets focus once it is on screen: a field, a seat row, or the panel's alert
+    window.setTimeout(() => {
       const key = Object.keys(next)[0];
       const p = /^passenger\.(\d+)\.(name|age|gender)$/.exec(key ?? '');
       const target =
@@ -172,7 +210,7 @@ export default function BookPanel({
         alertRef.current;
       target?.focus?.();
       target?.scrollIntoView?.({ block: 'center' });
-    });
+    }, 0);
   }
 
   function check(): BookingErrors {
@@ -223,15 +261,15 @@ export default function BookPanel({
     );
     setBusy(false);
     if (!result.ok) {
-      const placed = placeErrors(result.errors, labels);
-      fail(placed);
+      const routed = routeErrors(result.errors, 'form', labels);
+      fail(routed.errors);
       // a seat someone else just took: the map shows it now
-      if (Object.keys(placed).some((k) => k.startsWith('seat.')) || placed.seats) onRefresh();
+      if (routed.refresh) onRefresh();
       return;
     }
     const seatsDone = rows.map((r) => r.label);
     if (result.status === 'confirmed') {
-      setDone({ bookingId: result.bookingId, code: result.code, ticketToken: result.ticketToken, seats: seatsDone, totalPaise: total });
+      setDone({ bookingId: result.bookingId, code: result.code, ticketToken: result.ticketToken, seats: seatsDone, totalPaise: result.totalPaise });
       toast(`Ticket issued: ${result.code}`);
     } else {
       // the stop names the desk showed (a city with two stops says which)
@@ -239,7 +277,7 @@ export default function BookPanel({
         const p = rows.find((r) => r.label === q.label)?.partly;
         return p ? { ...q, freeFromCity: p.fromCity, freeToCity: p.toCity } : q;
       });
-      setHeld({ bookingId: result.bookingId, code: result.code, holdExpiresAt: result.holdExpiresAt ?? new Date().toISOString(), totalPaise: total, seats: seatsDone, requests: asked });
+      setHeld({ bookingId: result.bookingId, code: result.code, holdExpiresAt: result.holdExpiresAt ?? new Date().toISOString(), totalPaise: result.totalPaise, seats: seatsDone, requests: asked });
       toast(`${seatsDone.join(', ')} on hold as ${result.code}`);
     }
     setUtr('');
@@ -255,7 +293,13 @@ export default function BookPanel({
     setErrors({});
     const result = await call(() => confirmBookingAction(held.bookingId, { utr: utr.trim() || null }));
     setBusy(false);
-    if (!result.ok) return fail(placeErrors(result.errors, held.seats));
+    if (!result.ok) {
+      // no seat rows while held: a seat refusal stays for the panel's alert, and the map is read again
+      const routed = routeErrors(result.errors, 'held', held.seats);
+      fail(routed.errors);
+      if (routed.refresh) onRefresh();
+      return;
+    }
     setDone({ bookingId: held.bookingId, code: result.code, ticketToken: result.ticketToken, seats: held.seats, totalPaise: held.totalPaise });
     setHeld(null);
     setUtr('');
@@ -292,15 +336,14 @@ export default function BookPanel({
   const shownTotal = phase === 'form' ? total : (held?.totalPaise ?? done?.totalPaise ?? 0);
   const summary = `${seatCount} ${seatCount === 1 ? 'seat' : 'seats'}`;
   const bodyId = `${uid}-body`;
-  const general = errors.form ?? errors.seats ?? errors.passengers ?? errors.enquiryId;
 
   return (
-    <aside className="dk-panel" data-has={hasWork || undefined} data-open={sheetOpen || undefined} aria-label="Booking">
+    <aside ref={asideRef} className="dk-panel" data-has={showPanel || undefined} data-open={sheetOpen || undefined} aria-label="Booking">
       <form className="dk-panel__form" onSubmit={submit} noValidate ref={formRef}>
         <div className="dk-panel__head">
           <h2 className="dk-panel__title">{phase === 'held' ? `${held!.code} on hold` : phase === 'done' ? 'Ticket issued' : 'New booking'}</h2>
           <p className="dk-panel__part">{partWords}</p>
-          {phoneView && hasWork ? (
+          {phoneView && showPanel ? (
             <button type="button" className="dk-panel__toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((o) => !o)}>
               <span>{open ? 'Hide details' : phase === 'form' ? 'Passenger details' : 'Details'}</span>
               <ChevronRightIcon />

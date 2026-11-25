@@ -70,6 +70,14 @@ describe('getTripDesk', () => {
     // S1 for the whole way and L3 Chennai to Villupuram, both paid; the holds count for nothing
     const villupuram = Math.round((80_000 * 150) / 480 / 1000) * 1000;
     expect(desk!.takingsPaise).toBe(50_000 + villupuram);
+    // the trip's own conductor sees them too
+    expect((await getTripDesk(w.tripId, 0, 3, w.ravi, later(1), db))!.takingsPaise).toBe(50_000 + villupuram);
+  });
+
+  it('never sends the takings to the ticket team', async () => {
+    const { w } = await busyTrip();
+    const desk = await getTripDesk(w.tripId, 0, 3, w.team, later(1), db);
+    expect(desk!.takingsPaise).toBeNull();
   });
 
   it('shows a run-out hold as free, without its occupant', async () => {

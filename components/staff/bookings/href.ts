@@ -25,3 +25,14 @@ export function bookingsHref(base: string, f: Partial<BookingFilterValues>, page
   return s ? `${base}?${s}` : base;
 }
 
+
+/**
+ * The page asked for in the address, as a whole number from 1 to the last page there is (a page past
+ * the end shows the last one; nothing to show is page 1). `size` is the list's page size.
+ */
+export function pageOf(raw: string, total: number, size = 50): number {
+  const n = Math.trunc(Number(raw));
+  const last = Math.max(1, Math.ceil(Math.max(0, total) / size));
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(n, last);
+}

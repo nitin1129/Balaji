@@ -94,6 +94,9 @@ describe('listBookings', () => {
     expect(codes(await listBookings({ q: '7K4Q' }, w.admin, NOW, db))).toEqual(['BR-7K4Q2M']);
     expect(codes(await listBookings({ q: '98400' }, w.admin, NOW, db))).toEqual(['BR-7K4Q2M']);
     expect(codes(await listBookings({ q: '+91 98400 12' }, w.admin, NOW, db))).toEqual(['BR-7K4Q2M']);
+    // the whole number with its country code or trunk 0, as people read it out
+    expect(codes(await listBookings({ q: '919840012345' }, w.admin, NOW, db))).toEqual(['BR-7K4Q2M']);
+    expect(codes(await listBookings({ q: '09840012345' }, w.admin, NOW, db))).toEqual(['BR-7K4Q2M']);
     expect(codes(await listBookings({ q: 'priya' }, w.admin, NOW, db))).toEqual(['BR-7K4Q2M']);
     // the second passenger's name finds it too
     expect(codes(await listBookings({ q: 'ravi s' }, w.admin, NOW, db))).toEqual(['BR-7K4Q2M']);

@@ -40,6 +40,8 @@ export default function BookingDetail({ booking: b, area }: { booking: Detail; a
   const [, startRefresh] = useTransition();
   const [utr, setUtr] = useState('');
   const [errors, setErrors] = useState<BookingErrors>({});
+  // the Add a seat form keeps its own problems, apart from the payment's
+  const [addErrors, setAddErrors] = useState<BookingErrors>({});
   const [busy, setBusy] = useState<'pay' | 'let' | 'add' | null>(null);
   const [adding, setAdding] = useState(false);
   const [add, setAdd] = useState({ passengerId: b.passengers[0]?.id ?? 0, label: '', fromSeq: b.board.seq, toSeq: b.drop.seq });
@@ -77,12 +79,12 @@ export default function BookingDetail({ booking: b, area }: { booking: Detail; a
 
   async function addSeat(event: React.FormEvent) {
     event.preventDefault();
-    if (!add.label.trim()) return setErrors({ seats: 'Type the seat, like S12 or L3.' });
+    if (!add.label.trim()) return setAddErrors({ seats: 'Type the seat, like S12 or L3.' });
     setBusy('add');
-    setErrors({});
+    setAddErrors({});
     const r = await call(() => addSeatAction(b.id, add.passengerId, { label: add.label.trim().toUpperCase(), fromSeq: add.fromSeq, toSeq: add.toSeq }));
     setBusy(null);
-    if (!r.ok) return setErrors(r.errors);
+    if (!r.ok) return setAddErrors(r.errors);
     toast(`${add.label.trim().toUpperCase()} added to ${b.code}`);
     setAdding(false);
     setAdd({ ...add, label: '' });
@@ -202,7 +204,7 @@ export default function BookingDetail({ booking: b, area }: { booking: Detail; a
             {adding && live ? (
               <form className="bd-add" onSubmit={addSeat}>
                 <div className="bd-add__grid">
-                  <Field id="bd-add-who" label="For" error={errors.passenger}>
+                  <Field id="bd-add-who" label="For" error={addErrors.passenger}>
                     {(c) => (
                       <select {...c} className="st-select" value={add.passengerId} onChange={(e) => setAdd({ ...add, passengerId: Number(e.target.value) })}>
                         {b.passengers.map((p) => (
@@ -213,7 +215,7 @@ export default function BookingDetail({ booking: b, area }: { booking: Detail; a
                       </select>
                     )}
                   </Field>
-                  <Field id="bd-add-seat" label="Seat" error={errors.seats}>
+                  <Field id="bd-add-seat" label="Seat" error={addErrors.seats}>
                     {(c) => (
                       <input
                         {...c}
@@ -249,6 +251,12 @@ export default function BookingDetail({ booking: b, area }: { booking: Detail; a
                     )}
                   </Field>
                 </div>
+                {addErrors.form ? (
+                  <p className="st-field__error" role="alert">
+                    <AlertIcon />
+                    {addErrors.form}
+                  </p>
+                ) : null}
                 <div className="bd-add__actions">
                   <Button variant="ghost" onClick={() => setAdding(false)}>
                     Cancel

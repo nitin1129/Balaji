@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { AlertIcon, PhoneIcon } from '@/components/icons';
 import { STAFF_MAX_SEATS } from '@/lib/domain/booking';
 import { formatIstDate, formatIstTime, formatPhone } from '@/lib/format';
@@ -54,6 +54,11 @@ export default function TripDesk({
   desk: Desk;
   area: 'admin' | 'team' | 'conductor';
   agents: AgentOption[];
+  /**
+   * Seats and passengers to start with (an enquiry being turned into a booking). Pages, Task 5's
+   * enquiry desk included, render the desk through DeskPage, which takes `prefill` and passes it here
+   * after the sweep and the role-scoped read; nothing should render TripDesk directly.
+   */
   prefill?: DeskPrefill;
 }) {
   const router = useRouter();
@@ -73,24 +78,32 @@ export default function TripDesk({
       .map((s, i) => rowFor(s, blank(prefill?.passengers?.[i]), name)),
   );
 
+  // the rows as they are now, for the effect below (which must not run again on every keystroke)
+  const rowsRef = useRef(rows);
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+
   // the desk was read again (another part, or after a sale): keep picks that can still be sold, with their new fare
   useEffect(() => {
-    setRows((current) => {
-      const gone: string[] = [];
-      const next = current.flatMap((r) => {
-        const s = bySeat.get(r.label);
-        if (!s || !s.sellable) {
-          gone.push(r.label);
-          return [];
-        }
-        const fresh = rowFor(s, r.passenger, name, r.sendToConductor);
-        // a seat that changed from partly to fully free (or the run moved) asks again
-        if (!fresh.partly || !r.partly || fresh.partly.fromSeq !== r.partly.fromSeq || fresh.partly.toSeq !== r.partly.toSeq) fresh.sendToConductor = false;
-        return [fresh];
-      });
-      if (gone.length) toast(`${gone.join(', ')} can no longer be sold for this part, so ${gone.length === 1 ? 'it was' : 'they were'} taken off.`, 'info');
-      return gone.length || next.some((n, i) => n.farePaise !== current[i]?.farePaise || n.partly !== current[i]?.partly) ? next : current;
+    const current = rowsRef.current;
+    const gone: string[] = [];
+    const sameRun = (a: PickedRow['partly'], b: PickedRow['partly']) => (a === null ? b === null : b !== null && a.fromSeq === b.fromSeq && a.toSeq === b.toSeq);
+    const next = current.flatMap((r) => {
+      const s = bySeat.get(r.label);
+      if (!s || !s.sellable) {
+        gone.push(r.label);
+        return [];
+      }
+      const fresh = rowFor(s, r.passenger, name, r.sendToConductor);
+      // a seat that is no longer partly free, or whose free run moved, asks again
+      if (!fresh.partly || !sameRun(fresh.partly, r.partly)) fresh.sendToConductor = false;
+      return [fresh];
     });
+    const changed = gone.length > 0 || next.some((n, i) => n.farePaise !== current[i]?.farePaise || !sameRun(n.partly, current[i]?.partly ?? null) || n.sendToConductor !== current[i]?.sendToConductor);
+    if (!changed) return;
+    setRows(next);
+    if (gone.length) toast(`${gone.join(', ')} can no longer be sold for this part, so ${gone.length === 1 ? 'it was' : 'they were'} taken off.`, 'info');
   }, [bySeat, name]);
 
   const base = area === 'admin' ? '/admin' : area === 'team' ? '/team' : '/conductor';
@@ -232,7 +245,7 @@ export default function TripDesk({
             </label>
           </div>
 
-          <DeskCounts counts={desk.counts} takingsPaise={desk.takingsPaise} showTakings={area !== 'team'} />
+          <DeskCounts counts={desk.counts} takingsPaise={desk.takingsPaise} />
 
           {!viewer.windowOpen && viewer.why ? (
             <p className="dk-closed" role="status">
@@ -251,6 +264,7 @@ export default function TripDesk({
             inspect={inspect}
             bookingHref={bookingHref}
             quotaOwner={trip.conductor?.name ?? null}
+            canSellQuota={viewer.canSellQuota}
             onPick={pick}
             onInspect={setInspect}
           />

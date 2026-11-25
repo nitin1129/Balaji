@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { TicketIcon } from '@/components/icons';
 import { BOOKING_STATUSES, type BookingChannel, type BookingStatus } from '@/lib/domain/booking';
 import { isDateKey } from '@/lib/domain/documents';
@@ -9,10 +10,10 @@ import { busChoices } from '@/lib/server/staff';
 import Button from '../Button';
 import EmptyState from '../EmptyState';
 import PageHeader from '../PageHeader';
-import { sweepFirst } from '../desk/DeskPage';
+import { sweepFirst } from '@/lib/server/sweep';
 import BookingFilters from './BookingFilters';
 import BookingList from './BookingList';
-import { bookingsHref, type BookingFilterValues } from './href';
+import { bookingsHref, pageOf, type BookingFilterValues } from './href';
 
 /* The Bookings list page for admin and the ticket team: run-out holds are made permanent, then the
    filters in the address are read, and 50 bookings a page are shown with Previous and Next. */
@@ -35,7 +36,8 @@ export default async function BookingsPage({ me, base, search }: { me: SessionUs
     route: idOf(one(search.route)),
     bus: idOf(one(search.bus)),
   };
-  const page = Math.max(1, Number(one(search.page)) || 1);
+  // a whole page number; one past the end is sent to the last page once the total is known
+  const page = pageOf(one(search.page), Number.MAX_SAFE_INTEGER, BOOKINGS_PAGE);
   const [{ rows, total }, routes, buses] = await Promise.all([
     listBookings(
       {
@@ -53,6 +55,7 @@ export default async function BookingsPage({ me, base, search }: { me: SessionUs
     busChoices(),
   ]);
   const pages = Math.max(1, Math.ceil(total / BOOKINGS_PAGE));
+  if (page > pages) redirect(bookingsHref(base, filter, pageOf(String(page), total, BOOKINGS_PAGE)));
   const filtered = Object.values(filter).some(Boolean);
   const first = (page - 1) * BOOKINGS_PAGE + 1;
 
