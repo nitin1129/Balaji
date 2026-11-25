@@ -194,7 +194,7 @@ export default function Deck({
                   selected={isSelected}
                   flagged={isFlagged}
                   cell={`${deck}:${seat.row}:${seat.col}`}
-                  blocked={seat.blocked ?? (mode === 'view' && (state === 'booked' || state === 'held' || state === 'partly' || state === 'quota'))}
+                  blocked={seat.blocked ?? (mode === 'view' && (state === 'booked' || state === 'held' || state === 'partly'))}
                   tabIndex={key === current ? 0 : -1}
                   onClick={onSeatClick ? () => onSeatClick(seat.label, seat) : undefined}
                   onBlockedClick={onBlockedClick ? () => onBlockedClick(seat.label, seat) : undefined}

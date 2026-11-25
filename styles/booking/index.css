@@ -1,6 +1,8 @@
 /* The booking section (/book, /search, /trip, /account, and the base under /login and /signup).
-   Imported only by the (booking) layout. Every class starts with `bk`, so nothing here reaches the
-   radio, the staff screens or the sign-in pages' own `auth-` classes. */
+   Imported only by the (booking) layout. Every class starts with `bk`, except the seat map's `sm-`
+   classes (seatmap.css): those are the shared seat-map component's own names, the same ones the staff
+   layout styles in styles/staff/seatmap.css. Each layout imports only its own copy, so neither reaches
+   the other, the radio or the sign-in pages' `auth-` classes. */
 @import './tokens.css';
 @import './base.css';
 @import './header.css';

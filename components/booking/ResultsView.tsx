@@ -188,12 +188,16 @@ export default function ResultsView({
         className="bk-sheet"
         aria-labelledby="bk-sheet-title"
         onPointerDown={(e) => {
+          // only a press that starts on the dimmed backdrop (the dialog box itself, outside its panel)
           pressedBackdrop.current = e.target === e.currentTarget;
         }}
-        onClick={(e) => {
-          // a tap on the dimmed backdrop (the dialog box itself, outside its panel) closes it; a drag
-          // that starts on the slider and ends off the panel does not
+        onPointerUp={(e) => {
+          // ...and ends there closes it. A press from the backdrop into the panel, or a slider drag from the
+          // panel out onto the backdrop, does not (a click would land on the dialog in both cases)
           if (pressedBackdrop.current && e.target === e.currentTarget) closeSheet();
+          pressedBackdrop.current = false;
+        }}
+        onPointerCancel={() => {
           pressedBackdrop.current = false;
         }}
         onClose={() => opener.current?.focus()}

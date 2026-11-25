@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { buses, busPhotos, fares, routes, seatLegs, seats, stops, surcharges, trips } from '@/lib/db/schema';
 import { seatClassOf, type FareRow, type SeatClass, type Surcharge } from '@/lib/domain/fares';
@@ -115,16 +115,22 @@ export async function getTripSeatMap(
       busType: buses.busType,
       seatPattern: buses.seatPattern,
       routeName: routes.name,
+      // the boarding stop's minutes, so the surcharge rules can be bounded by the boarding date below
+      boardMinutes: stops.minutesFromStart,
     })
     .from(trips)
     .innerJoin(buses, eq(buses.id, trips.busId))
     .innerJoin(routes, eq(routes.id, trips.routeId))
+    .leftJoin(stops, and(eq(stops.routeId, trips.routeId), eq(stops.seq, fromSeq)))
     .where(eq(trips.id, tripId))
     .limit(1);
   if (!t) throw new TripMapError('We could not find this bus. It may have been taken off the list.');
   if (t.status === 'cancelled') throw new TripMapError('This trip has been cancelled.');
   if (t.status === 'departed') throw new TripMapError('This bus has already left.');
   if (!t.isActive) throw new TripMapError('This bus is not running. Please pick another bus.');
+  if (t.boardMinutes === null) throw new TripMapError("Those stops are not on this bus's route.");
+  // the India date the passenger boards: the surcharge goes by it (as in search)
+  const boardDate = boardingDateKey(t.departAt, t.boardMinutes);
 
   // 2. everything else, at once
   const [stopRows, seatRows, legRows, fareRows, ruleRows, photoRows] = await Promise.all([
@@ -159,7 +165,14 @@ export async function getTripSeatMap(
         isActive: surcharges.isActive,
       })
       .from(surcharges)
-      .where(eq(surcharges.isActive, true)),
+      // only rules that can cover the boarding date (the same bound the search uses)
+      .where(
+        and(
+          eq(surcharges.isActive, true),
+          or(isNull(surcharges.dateTo), gte(surcharges.dateTo, boardDate)),
+          or(isNull(surcharges.dateFrom), lte(surcharges.dateFrom, boardDate)),
+        ),
+      ),
     database
       .select({ path: busPhotos.path })
       .from(busPhotos)
@@ -173,11 +186,7 @@ export async function getTripSeatMap(
   const boardAt = new Date(t.departAt.getTime() + from.minutesFromStart * MIN);
   if (boardAt.getTime() <= now.getTime()) throw new TripMapError(`This bus has already left ${from.city}.`);
 
-  // only rules that can cover the boarding date matter (the same bound the search uses)
-  const boardDate = boardingDateKey(t.departAt, from.minutesFromStart);
-  const rules: Surcharge[] = ruleRows
-    .filter((r) => (r.dateTo === null || r.dateTo >= boardDate) && (r.dateFrom === null || r.dateFrom <= boardDate))
-    .map((r) => ({ ...r, isActive: Boolean(r.isActive) }));
+  const rules: Surcharge[] = ruleRows.map((r) => ({ ...r, isActive: Boolean(r.isActive) }));
   const ruleName = new Map(ruleRows.map((r) => [r.id, r.name]));
 
   const legsOf = new Map<number, Leg[]>();

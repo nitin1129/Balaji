@@ -365,14 +365,6 @@ button.sm-seat:focus-visible {
   }
 }
 
-.sm-seat.is-selected,
-.sm-key[data-state='selected'] {
-  --sm-fill: var(--bk-red);
-  --sm-line: var(--bk-red);
-  --sm-ink: var(--sm-on-red);
-  --sm-accent: oklch(0.985 0.01 85 / 0.6);
-}
-
 .sm-seat[data-state='booked'],
 .sm-key[data-state='booked'] {
   --sm-fill: var(--sm-taken);
@@ -406,7 +398,34 @@ button.sm-seat:focus-visible {
 
 .sm-seat[data-state='quota'],
 .sm-key[data-state='quota'] {
+  /* Reserved: kept for the conductor's roadside passengers, never sold here. Hatched, so it reads apart
+     from booked (a cross) and on hold (dashes) without colour */
+  --sm-fill: repeating-linear-gradient(135deg, var(--sm-taken) 0 2px, var(--bk-card) 2px 6px);
   --sm-line: var(--bk-ink-3);
+  --sm-ink: var(--bk-ink-2);
+  --sm-accent: var(--bk-line-strong);
+}
+
+/* the staff map's "Q" means nothing to a customer: the hatch and the words say Reserved */
+.sm-q {
+  display: none;
+}
+
+/* a picked seat, after every state so it always wins (a picked part-way seat is still picked) */
+.sm-seat.is-selected,
+.sm-key[data-state='selected'] {
+  --sm-fill: var(--bk-red);
+  --sm-line: var(--bk-red);
+  --sm-ink: var(--sm-on-red);
+  --sm-accent: oklch(0.985 0.01 85 / 0.6);
+}
+
+/* picked, but free only part of the way: red, with a lighter band at the foot (below the label and
+   the price, which stay on the red) so the part-way cue stays */
+.sm-seat.is-selected[data-state='partly'],
+.sm-key[data-state='selected-partly'] {
+  --sm-fill: linear-gradient(to top, oklch(0.8 0.08 27) 28%, var(--bk-red) 28%);
+  --sm-line: var(--bk-red);
 }
 
 /* ---------- edit mode: where a seat could go ---------- */
@@ -626,18 +645,6 @@ button.sm-spot:focus-visible {
   color: var(--bk-ink-3);
   font-size: 12px;
   line-height: 1;
-}
-
-.sm-key[data-state='quota']::after {
-  content: 'Q';
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding-top: 2px;
-  color: var(--bk-ink-2);
-  font-size: 9px;
-  font-weight: 700;
 }
 
 .sm-empty {

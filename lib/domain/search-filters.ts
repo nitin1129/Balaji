@@ -171,6 +171,16 @@ export function capFromSlider(value: number, range: PriceSlider): number | null 
   return value >= range.max ? null : value;
 }
 
+/**
+ * Where the thumb sits for a cap: on the slider's own step at or above it (a shared ?max= need not be on
+ * a step, and the thumb must never show less than the cap), within the slider's ends. No cap: the far right.
+ */
+export function sliderValueOf(cap: number | null, range: PriceSlider): number {
+  if (cap === null) return range.top;
+  const up = range.min + Math.ceil((cap - range.min) / PRICE_STEP) * PRICE_STEP;
+  return Math.min(Math.max(up, range.min), range.top);
+}
+
 /* ---------- in the address, so a filtered list can be shared ---------- */
 
 const only = <T extends string>(values: string[], allowed: readonly T[]) => [...new Set(values.filter((v): v is T => (allowed as readonly string[]).includes(v)))];

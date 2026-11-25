@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { BANDS, PRICE_STEP, capFromSlider, type Band, type FacetCounts, type Filters as F, type PriceSlider } from '@/lib/domain/search-filters';
+import { BANDS, PRICE_STEP, capFromSlider, sliderValueOf, type Band, type FacetCounts, type Filters as F, type PriceSlider } from '@/lib/domain/search-filters';
 import { formatRupees } from '@/lib/format';
 
 const POINTS_SHOWN = 5;
@@ -140,7 +140,9 @@ export default function Filters({ idPrefix, filters: f, counts: c, priceRange, o
               min={priceRange.min}
               max={priceRange.top}
               step={PRICE_STEP}
-              value={f.maxFare === null ? priceRange.top : Math.min(Math.max(f.maxFare, priceRange.min), priceRange.top)}
+              // a shared cap off the ₹10 steps (?max=84500) keeps its exact words above; the thumb goes to
+              // the step at or above it, never below
+              value={sliderValueOf(f.maxFare, priceRange)}
               aria-valuetext={capText}
               onChange={(e) => set({ maxFare: capFromSlider(Number(e.target.value), priceRange) })}
             />

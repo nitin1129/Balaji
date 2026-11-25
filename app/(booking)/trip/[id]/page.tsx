@@ -12,7 +12,8 @@ import { isStep, tripHref, type PickerSeat, type PointOption, type TripPart } fr
 import { SEAT_CLASSES, type SeatClass } from '@/lib/domain/fares';
 import { boardingDateKey } from '@/lib/domain/pricing';
 import { formatDuration, tidyCity } from '@/lib/domain/routes';
-import { canPick, midSentence, parseSeatsParam, partlyNote } from '@/lib/domain/seat-pick';
+import { canPick, midSentence, partlyNote, readSeatsParam, seatsNotice } from '@/lib/domain/seat-pick';
+import { parseStopSeq, parseTripId } from '@/lib/domain/trip-params';
 import { formatIstDate, formatIstTime, formatPhone, formatRupees, istDateKey } from '@/lib/format';
 import { currentUser } from '@/lib/server/guard';
 import { getTripSeatMap, TripMapError, type TripSeat, type TripSeatMap } from '@/lib/server/seatmap';
@@ -21,8 +22,6 @@ import { getCustomerProfile } from '@/lib/server/users';
 type Params = Record<string, string | string[] | undefined>;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
-/** A small whole number from the address, or NaN ("3" yes; "3.5", "-1", "1e3", "" no). */
-const whole = (v: string) => (/^\d{1,4}$/.test(v) ? Number(v) : Number.NaN);
 
 /** One load per request, shared by the title and the page. */
 const load = cache(async (id: number, from: number, to: number): Promise<TripSeatMap | { problem: string }> => {
@@ -35,13 +34,14 @@ const load = cache(async (id: number, from: number, to: number): Promise<TripSea
 });
 
 function readParams(id: string, sp: Params) {
-  return { id: whole(id), from: whole(one(sp.from)), to: whole(one(sp.to)) };
+  return { id: parseTripId(id), from: parseStopSeq(one(sp.from)), to: parseStopSeq(one(sp.to)) };
 }
 
 export async function generateMetadata({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Params> }): Promise<Metadata> {
   const q = readParams((await params).id, await searchParams);
   const map = await load(q.id, q.from, q.to);
-  if ('problem' in map) return { title: 'This bus · Bus Radio' };
+  // a page that only says why there is nothing to show is not one for search engines
+  if ('problem' in map) return { title: 'This bus · Bus Radio', robots: { index: false } };
   const from = map.stops.find((s) => s.seq === map.trip.fromSeq)!;
   const to = map.stops.find((s) => s.seq === map.trip.toSeq)!;
   return {
@@ -69,15 +69,14 @@ function toPickerSeat(s: TripSeat, part: { fromSeq: number; toSeq: number }, nam
             : 'booked';
   const words = [`Seat ${s.label}`, KIND_WORDS[s.seatClass], s.isDouble ? 'double berth' : '', canPick({ label: s.label, state: s.state }) ? (price ?? 'fare on request') : '', status];
   return {
-    id: s.id,
     label: s.label,
     kind: s.kind,
     deck: s.deck,
     row: s.row,
     col: s.col,
     isDouble: s.isDouble,
-    // quota seats look booked to a customer: they are never for sale here
-    state: s.state === 'quota' ? 'booked' : s.state,
+    // quota seats are drawn as Reserved: never for sale here, and the key says so
+    state: s.state,
     pick: s.state,
     classLabel: CLASS_LABEL[s.seatClass],
     farePaise: s.farePaise,
@@ -153,10 +152,9 @@ export default async function TripPage({ params, searchParams }: { params: Promi
     return seat ? [{ label: CLASS_LABEL[cls], price: formatRupees(seat.farePaise!) }] : [];
   });
 
-  const askedSeats = one(sp.seats);
-  const initialPicked = parseSeatsParam(askedSeats, seats.map((s) => ({ label: s.label, state: s.pick })));
-  const asked = new Set(askedSeats.split(',').map((l) => l.trim().toUpperCase()).filter(Boolean));
-  const dropped = seats.filter((s) => asked.has(s.label.toUpperCase()) && !canPick({ label: s.label, state: s.pick })).map((s) => s.label);
+  // the seats in the address: kept, or named in a note (taken since, or past the sixth)
+  const fromAddress = readSeatsParam(one(sp.seats), seats.map((s) => ({ label: s.label, state: s.pick })));
+  const initialPicked = fromAddress.picked;
   const step = isStep(one(sp.step)) ? (one(sp.step) as 'seats' | 'points' | 'details') : 'seats';
 
   const part: TripPart = {
@@ -213,7 +211,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
           drop={drop}
           initialPicked={initialPicked}
           initialStep={step}
-          dropped={dropped}
+          startNotice={seatsNotice(fromAddress)}
           details={<EnquiryForm who={who} />}
         />
 

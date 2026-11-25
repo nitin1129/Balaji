@@ -37,7 +37,8 @@ export default function SeatPicker({
     seat: seats.some((s) => s.kind === 'seater'),
     berth: seats.some((s) => s.kind === 'sleeper'),
     double: seats.some((s) => s.isDouble),
-    booked: seats.some((s) => s.pick === 'booked' || s.pick === 'quota'),
+    booked: seats.some((s) => s.pick === 'booked'),
+    quota: seats.some((s) => s.pick === 'quota'),
     held: seats.some((s) => s.pick === 'held'),
     partly: seats.some((s) => s.pick === 'partly'),
   };
@@ -96,6 +97,12 @@ export default function SeatPicker({
             Free part of the way, conductor decides
           </li>
         ) : null}
+        {has.partly ? (
+          <li>
+            <span className="sm-key sm-key--seat" data-state="selected-partly" aria-hidden="true" />
+            Your pick, part of the way
+          </li>
+        ) : null}
         {has.held ? (
           <li>
             <span className="sm-key sm-key--seat" data-state="held" aria-hidden="true" />
@@ -108,17 +115,18 @@ export default function SeatPicker({
             Booked
           </li>
         ) : null}
+        {has.quota ? (
+          <li>
+            <span className="sm-key sm-key--seat" data-state="quota" aria-hidden="true" />
+            Reserved, not sold online
+          </li>
+        ) : null}
+        {/* the seat shape is already the "Free" entry; a bus with berths too gets the berth shape */}
         {has.seat && has.berth ? (
-          <>
-            <li>
-              <span className="sm-key sm-key--seat" aria-hidden="true" />
-              Seat
-            </li>
-            <li>
-              <span className="sm-key sm-key--berth" aria-hidden="true" />
-              Sleeper berth
-            </li>
-          </>
+          <li>
+            <span className="sm-key sm-key--berth" aria-hidden="true" />
+            Sleeper berth
+          </li>
         ) : null}
         {has.double ? (
           <li>

@@ -40,7 +40,8 @@ export default function TripHeader({ h }: { h: TripHeading }) {
           </time>
           <span className="bk-th__point">{h.fromPoint}</span>
         </p>
-        <p className="bk-th__span" aria-label={`Takes ${h.duration}`}>
+        <p className="bk-th__span">
+          <span className="sr-only">Takes </span>
           <span className="bk-th__dur">{h.duration}</span>
         </p>
         <p className="bk-th__end bk-th__end--to">

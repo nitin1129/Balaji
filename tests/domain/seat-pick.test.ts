@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { boardingDateKey, partFare } from '@/lib/domain/pricing';
 import { formatRupees } from '@/lib/format';
-import { canPick, inr, keepPickable, MAX_SEATS, midSentence, parseSeatsParam, partlyNote, seatsParam, togglePick, type PickSeat } from '@/lib/domain/seat-pick';
+import { parseTripId, parseStopSeq } from '@/lib/domain/trip-params';
+import { canPick, inr, readSeatsParam, seatsNotice, keepPickable, MAX_SEATS, midSentence, parseSeatsParam, partlyNote, seatsParam, togglePick, type PickSeat } from '@/lib/domain/seat-pick';
 
 const seat = (label: string, state: PickSeat['state'], extra: Partial<PickSeat> = {}): PickSeat => ({ label, state, ...extra });
 
@@ -43,6 +44,22 @@ describe('picking seats', () => {
     expect(seatsParam(['L1', 'U1'])).toBe('L1,U1');
   });
 
+  it('names the seats it could not keep from the address: taken ones, and any past the sixth', () => {
+    const map = [seat('L1', 'free'), seat('L2', 'booked'), ...Array.from({ length: 8 }, (_, i) => seat(`S${i + 1}`, 'free'))];
+    expect(readSeatsParam('L2,L1,S1,S2,S3,S4,S5,S6,S7,ZZ', map)).toEqual({
+      picked: ['L1', 'S1', 'S2', 'S3', 'S4', 'S5'],
+      taken: ['L2'],
+      extra: ['S6', 'S7'],
+    });
+    expect(readSeatsParam('L1', map)).toEqual({ picked: ['L1'], taken: [], extra: [] });
+    expect(seatsNotice({ taken: ['L2'], extra: [] })).toBe('L2 is not free for this part of the trip any more, so we took it off.');
+    expect(seatsNotice({ taken: [], extra: ['S6', 'S7'] })).toBe('We kept the first 6 seats. S6 and S7 were left off.');
+    expect(seatsNotice({ taken: ['L2', 'L3'], extra: ['S7'] })).toBe(
+      'L2 and L3 are not free for this part of the trip any more, so we took them off. We kept the first 6 seats. S7 was left off.',
+    );
+    expect(seatsNotice({ taken: [], extra: [] })).toBeNull();
+  });
+
   it('keeps the picked seats still pickable after the part changes, and names the ones dropped', () => {
     const map = [seat('L1', 'free'), seat('L2', 'booked'), seat('U1', 'partly')];
     expect(keepPickable(['L1', 'L2', 'U1', 'GONE'], map)).toEqual({ kept: ['L1', 'U1'], dropped: ['L2', 'GONE'] });
@@ -57,6 +74,21 @@ describe('picking seats', () => {
     expect(partlyNote({ freeFrom: 0, freeTo: 1 }, part, nameOf)).toBe('Free until Perungalathur');
     expect(partlyNote({ freeFrom: 2, freeTo: 3 }, part, nameOf)).toBe('Free Trichy to Dindigul');
     expect(midSentence('Free from Trichy')).toBe('free from Trichy');
+  });
+});
+
+describe('the trip address', () => {
+  it('reads any trip id a database can hold, and only whole numbers', () => {
+    expect(parseTripId('5')).toBe(5);
+    expect(parseTripId('10000')).toBe(10_000);
+    expect(parseTripId('4294967295')).toBe(4_294_967_295);
+    for (const bad of ['', 'abc', '-1', '3.5', '1e3', '0x10', '12345678901', ' 7']) expect(parseTripId(bad)).toBeNaN();
+  });
+
+  it('reads stop positions as small whole numbers', () => {
+    expect(parseStopSeq('0')).toBe(0);
+    expect(parseStopSeq('39')).toBe(39);
+    for (const bad of ['', 'x', '-1', '1.5', '12345']) expect(parseStopSeq(bad)).toBeNaN();
   });
 });
 

@@ -3,19 +3,13 @@
 import { useRouter } from 'next/navigation';
 import { createContext, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import type { DeckSizes } from '@/lib/domain/layout';
-import { inr, keepPickable, MAX_SEATS, midSentence, togglePick } from '@/lib/domain/seat-pick';
+import { inr, keepPickable, MAX_SEATS, midSentence, seatsNotice, togglePick } from '@/lib/domain/seat-pick';
 import BoardingDropPicker from './BoardingDropPicker';
 import PriceSummary, { totalOf, type SummaryAction } from './PriceSummary';
 import SeatPicker, { type ClassFare, type SeatNotice } from './SeatPicker';
 import { STEPS, tripHref, type PickerSeat, type PointOption, type Step, type TripPart } from './trip-types';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const listed = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
-
-function droppedNotice(labels: string[]): SeatNotice {
-  const one = labels.length === 1;
-  return { tone: 'warn', text: `${listed(labels)} ${one ? 'is' : 'are'} not free for this part of the trip any more, so we took ${one ? 'it' : 'them'} off.` };
-}
 
 /** The live choice, for step 3's form (rendered on the server, so it cannot get it as props). */
 export type TripChoice = { part: { tripId: number; from: number; to: number }; seats: PickerSeat[]; totalPaise: number; step: Step };
@@ -60,7 +54,7 @@ export default function TripFlow({
   drop,
   initialPicked,
   initialStep,
-  dropped = [],
+  startNotice = null,
   details,
 }: {
   part: TripPart;
@@ -71,15 +65,39 @@ export default function TripFlow({
   drop: PointOption[];
   initialPicked: string[];
   initialStep: Step;
-  /** Seats the address asked for that are not free for this part (taken since, or a new stop): said once. */
-  dropped?: string[];
+  /** About seats the address asked for that were not kept (taken since, or past the sixth): said once, after load. */
+  startNotice?: string | null;
   /** Step 3's content (the enquiry form comes in here). */
   details: React.ReactNode;
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<string[]>(initialPicked);
   const [step, setStep] = useState<Step>(initialPicked.length ? initialStep : 'seats');
-  const [notice, setNotice] = useState<SeatNotice>(() => (dropped.length ? droppedNotice(dropped) : null));
+  const [notice, setNoticeNow] = useState<SeatNotice>(null);
+  const again = useRef<number | null>(null);
+  /** Shows a note in the live region. The same words twice are cleared first, so they are read out again. */
+  function setNotice(next: SeatNotice) {
+    if (again.current !== null) window.clearTimeout(again.current);
+    again.current = null;
+    if (next && notice && next.text === notice.text) {
+      setNoticeNow(null);
+      again.current = window.setTimeout(() => {
+        again.current = null;
+        setNoticeNow(next);
+      }, 120);
+      return;
+    }
+    setNoticeNow(next);
+  }
+
+  // a note about the address's seats goes into the live region after it is on the page, so it is heard
+  useEffect(() => {
+    if (startNotice) setNoticeNow({ tone: 'warn', text: startNotice });
+    return () => {
+      if (again.current !== null) window.clearTimeout(again.current);
+    };
+    // once, on arrival
+  }, []);
   const [pending, startTransition] = useTransition();
   const panelTitle = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
@@ -97,7 +115,7 @@ export default function TripFlow({
     const { kept, dropped } = keepPickable(picked, seats.map((s) => ({ label: s.label, state: s.pick })));
     if (dropped.length) {
       setPicked(kept);
-      setNotice(droppedNotice(dropped));
+      setNotice({ tone: 'warn', text: seatsNotice({ taken: dropped, extra: [] })! });
       if (kept.length === 0) setStep('seats');
     }
     // only when the map itself changes, not on every pick

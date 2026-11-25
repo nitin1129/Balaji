@@ -103,3 +103,9 @@ journeys checked against each bus and its crew, one lock order, switch-off count
   `aria-current="location"`.
 - Dev data: test rows (bus_105, bus_110, Durai Raj, Kannan T) in the dev database; one past trip of bus_105
   still shares a conductor with bus_102.
+
+## Step 4 (search, the trip page and enquiries; 2026-11-24)
+
+- The public seat map shows held seats as "On hold" without the countdown the spec mentions (section 3): on
+  purpose for now. A customer's page does not need to know when another person's hold runs out, and showing it
+  would invite refresh-racing. Revisit if the owner wants it; `seat_legs.expires_at` already has the time.

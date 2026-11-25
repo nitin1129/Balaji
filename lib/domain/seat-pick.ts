@@ -39,6 +39,39 @@ export function parseSeatsParam(value: string | null | undefined, map: PickSeat[
     .slice(0, MAX_SEATS);
 }
 
+/**
+ * The seats in the address, read for the page: the ones kept (as parseSeatsParam), the known ones that
+ * are not pickable for this part (`taken`), and pickable ones past the sixth (`extra`), so both can be named.
+ */
+export function readSeatsParam(value: string | null | undefined, map: PickSeat[]): { picked: string[]; taken: string[]; extra: string[] } {
+  const asked = new Set(
+    String(value ?? '')
+      .split(',')
+      .map((l) => l.trim().toUpperCase())
+      .filter(Boolean),
+  );
+  const mentioned = map.filter((s) => asked.has(s.label.toUpperCase()));
+  const pickable = mentioned.filter(canPick).map((s) => s.label);
+  return {
+    picked: pickable.slice(0, MAX_SEATS),
+    taken: mentioned.filter((s) => !canPick(s)).map((s) => s.label),
+    extra: pickable.slice(MAX_SEATS),
+  };
+}
+
+const listed = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+
+/** What to say about seats from the address that were not kept; null when there is nothing to say. */
+export function seatsNotice({ taken, extra }: { taken: string[]; extra: string[] }): string | null {
+  const parts: string[] = [];
+  if (taken.length) {
+    const one = taken.length === 1;
+    parts.push(`${listed(taken)} ${one ? 'is' : 'are'} not free for this part of the trip any more, so we took ${one ? 'it' : 'them'} off.`);
+  }
+  if (extra.length) parts.push(`We kept the first ${MAX_SEATS} seats. ${listed(extra)} ${extra.length === 1 ? 'was' : 'were'} left off.`);
+  return parts.length ? parts.join(' ') : null;
+}
+
 export const seatsParam = (picked: string[]) => picked.join(',');
 
 /** After the boarding or drop point changes: the picked seats that can still be picked, and the ones that cannot. */

@@ -3,6 +3,7 @@ import {
   EMPTY_FILTERS,
   activeCount,
   capFromSlider,
+  sliderValueOf,
   carryParams,
   priceSlider,
   applyFilters,
@@ -124,6 +125,15 @@ describe('the price slider', () => {
     expect(capFromSlider(95_500, range!)).toBeNull();
     expect(capFromSlider(95_000, range!)).toBe(95_000);
     expect(capFromSlider(75_000, range!)).toBe(75_000);
+  });
+
+  it('puts the thumb on the step at or above a shared cap that is not on a step, never below it', () => {
+    const range = priceSlider([75_000, 95_500])!;
+    expect(sliderValueOf(null, range)).toBe(96_000);
+    expect(sliderValueOf(84_500, range)).toBe(85_000);
+    expect(sliderValueOf(85_000, range)).toBe(85_000);
+    expect(sliderValueOf(10_000, range)).toBe(75_000);
+    expect(sliderValueOf(200_000, range)).toBe(96_000);
   });
 
   it('is left out when there are fewer than two prices to choose between', () => {
