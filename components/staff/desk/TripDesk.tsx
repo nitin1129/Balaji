@@ -2,13 +2,14 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { AlertIcon, PhoneIcon } from '@/components/icons';
+import { AlertIcon, PhoneIcon, StaffIcon } from '@/components/icons';
 import { remainderOf } from '@/lib/domain/booking';
 import { seatState } from '@/lib/domain/segments';
 import { formatIstDate, formatIstTime, formatPhone } from '@/lib/format';
 import type { DeskSeat, TripDesk as Desk } from '@/lib/server/desk';
 import type { RequestCard } from '@/lib/server/requests';
 import Badge from '../Badge';
+import Button from '../Button';
 import PageHeader from '../PageHeader';
 import { toast } from '../Toast';
 import type { AgentOption } from './AgentPicker';
@@ -200,6 +201,11 @@ export default function TripDesk({
           <>
             {trip.routeName}, {formatIstDate(trip.departAt)} {statusBadge}
           </>
+        }
+        actions={
+          <Button href={`/${area}/trips/${trip.id}/passengers`} icon={StaffIcon}>
+            Passenger list
+          </Button>
         }
       />
 

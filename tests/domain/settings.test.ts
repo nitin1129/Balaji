@@ -98,7 +98,7 @@ describe('business details', () => {
     expect(ok('supportEmail', '')).toBeNull();
     expect(no('supportEmail', 'help.busradio.in')).toBeTruthy();
     // nothing that would add to or break the mailto: link
-    for (const bad of ['help@busradio.in?cc=x@y.in', 'a&b@busradio.in', 'a,b@busradio.in', 'a;b@busradio.in', 'a%b@busradio.in', 'a<b@busradio.in', 'a>b@busradio.in', 'a"b@busradio.in', "a'b@busradio.in"]) {
+    for (const bad of ['help@busradio.in?cc=x@y.in', 'help#x@busradio.in', 'help@busradio.in#top', 'a&b@busradio.in', 'a,b@busradio.in', 'a;b@busradio.in', 'a%b@busradio.in', 'a<b@busradio.in', 'a>b@busradio.in', 'a"b@busradio.in', "a'b@busradio.in"]) {
       expect(no('supportEmail', bad)).toBeTruthy();
     }
   });

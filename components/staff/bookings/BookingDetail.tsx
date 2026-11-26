@@ -64,7 +64,8 @@ export default function BookingDetail({ booking: b, area }: { booking: Detail; a
     if (!r.ok) return setErrors(r.errors);
     toast(`Ticket issued: ${r.code}`);
     setUtr('');
-    refresh();
+    // the ticket, fresh: it prints out of the slot once
+    window.location.assign(`/t/${r.ticketToken}?new=1`);
   }
 
   async function letGo() {

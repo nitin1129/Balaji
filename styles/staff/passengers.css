@@ -1,0 +1,258 @@
+/* A trip's passenger list (/conductor|team|admin/trips/<id>/passengers): one panel per boarding stop,
+   a row per passenger, a call button on each. Phone first: the conductor reads it on the bus door. */
+
+.pl-page {
+  display: grid;
+  gap: var(--st-4);
+}
+
+.pl-sum {
+  margin: 0;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-md);
+}
+
+.pl-saved {
+  display: flex;
+  align-items: center;
+  gap: var(--st-2);
+  margin: 0;
+  color: var(--st-success);
+  font-size: var(--st-text-sm);
+  font-weight: 500;
+}
+
+.pl-saved .st-icon,
+.pl-saved svg {
+  width: 16px;
+  height: 16px;
+}
+
+.pl-saved--no,
+.pl-saved--wait {
+  color: var(--st-ink-3);
+}
+
+.pl-off {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-3);
+  padding: var(--st-3) var(--st-4);
+  border: 1px solid var(--st-warning-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-warning-bg);
+  color: var(--st-ink);
+}
+
+.pl-off svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--st-warning);
+}
+
+.pl-off p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+/* one boarding stop */
+.pl-stop {
+  overflow: hidden;
+}
+
+.pl-stop__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--st-3);
+  padding: var(--st-3) var(--st-4);
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+}
+
+.pl-stop__time {
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pl-stop__where {
+  display: grid;
+  min-width: 0;
+}
+
+.pl-stop__city {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pl-stop__point {
+  overflow: hidden;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-stop__count {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  white-space: nowrap;
+}
+
+.pl-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pl-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--st-3);
+  padding: var(--st-3) var(--st-4);
+}
+
+.pl-row + .pl-row {
+  border-top: 1px solid var(--st-line);
+}
+
+.pl-seats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-1);
+  min-width: 48px;
+}
+
+.pl-seat {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  height: 40px;
+  padding: 0 var(--st-2);
+  border: 1px solid var(--st-cream-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-cream);
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-who {
+  display: grid;
+  min-width: 0;
+}
+
+.pl-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pl-meta {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.pl-meta abbr {
+  text-decoration: none;
+}
+
+.pl-code {
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-call {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--st-2);
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 var(--st-3);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  transition:
+    background-color var(--st-fast) var(--st-ease),
+    border-color var(--st-fast) var(--st-ease),
+    scale var(--st-fast) var(--st-ease);
+}
+
+.pl-call svg {
+  width: 18px;
+  height: 18px;
+  color: var(--st-success);
+}
+
+.pl-call:hover {
+  border-color: var(--st-success-line);
+  background: var(--st-success-bg);
+}
+
+.pl-call:active {
+  scale: 0.96;
+}
+
+.pl-call:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+/* phones: the number hides, the badge goes under the name's line */
+@media (max-width: 639.98px) {
+  .pl-call {
+    padding: 0;
+    width: 44px;
+    min-height: 44px;
+  }
+
+  .pl-call__num {
+    display: none;
+  }
+
+  .pl-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'seats who call'
+      'seats badge call';
+    row-gap: var(--st-1);
+  }
+
+  .pl-seats {
+    grid-area: seats;
+  }
+
+  .pl-who {
+    grid-area: who;
+  }
+
+  .pl-row > .st-badge {
+    grid-area: badge;
+    justify-self: start;
+  }
+
+  .pl-call {
+    grid-area: call;
+  }
+}
+
+@media print {
+  .pl-call {
+    border: 0;
+  }
+
+  .pl-off,
+  .pl-saved {
+    display: none;
+  }
+}

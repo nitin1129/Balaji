@@ -6,6 +6,7 @@ import { CloseIcon, SignOutIcon } from '@/components/icons';
 import { initials } from '@/lib/format';
 import { roleTitle, type SessionUser } from '@/lib/roles';
 import { signOutAction } from '@/lib/server/auth-actions';
+import { clearOfflineCopies } from './conductor/OfflineReady';
 import { NAV, currentNav, type StaffSection } from './nav';
 
 const HOME_LABEL: Record<StaffSection, string> = {
@@ -30,6 +31,12 @@ type Props = {
  * tagged and not links), and who is signed in, with a Sign out icon button beside their name. In
  * drawer mode it is a modal dialog.
  */
+/** Sign out; from the conductor area, first throw away the passenger lists kept for offline. */
+async function signOutHere(section: StaffSection): Promise<void> {
+  if (section === 'conductor') await clearOfflineCopies();
+  await signOutAction();
+}
+
 const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section, pathname, drawer, open, onClose }, ref) {
   const current = currentNav(section, pathname);
   const homeHref = NAV[section][0]?.items[0]?.href ?? '/';
@@ -104,7 +111,7 @@ const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section,
           <span className="st-user__name">{user.name}</span>
           <span className="st-user__role">{roleTitle(user.role)}</span>
         </span>
-        <form action={signOutAction} className="st-user__out">
+        <form action={() => signOutHere(section)} className="st-user__out">
           {/* the name is the button's label; the tooltip shows it to sighted users, so it is hidden from screen readers */}
           <button className="st-iconbtn st-iconbtn--night st-signout" type="submit" aria-label="Sign out">
             <SignOutIcon />

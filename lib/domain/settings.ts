@@ -109,8 +109,8 @@ export const SETTING_GROUPS = {
 export type SettingGroup = keyof typeof SETTING_GROUPS;
 
 const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
-/** Characters that would add to or break a mailto: link (or the page around it). */
-const EMAIL_UNSAFE = /[?&,;%<>"']/;
+/** Characters that would add to or break a mailto: link (or the page around it); a # would cut the address short. */
+const EMAIL_UNSAFE = /[?&#,;%<>"']/;
 const HAS_TAG = /[<>]/;
 
 type Clean<T> = { ok: true; value: T } | { ok: false; error: string };
