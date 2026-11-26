@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Button from '@/components/staff/Button';
 import EmptyState from '@/components/staff/EmptyState';
 import PageHeader from '@/components/staff/PageHeader';
 import DashCard from '@/components/staff/dash/DashCard';
@@ -27,11 +26,6 @@ export default async function AgentHome() {
       <PageHeader
         title={`Hello, ${me.name.split(' ')[0]}`}
         description={`${city ? `Enquiries for ${city}` : 'Enquiries for your city'}. Claim one before the time runs out, then arrange the seats with the bus’s conductor.`}
-        actions={
-          <Button href="/agent/trips" icon={TripIcon}>
-            All trips
-          </Button>
-        }
       />
 
       <div className="dsh-grid">
@@ -77,7 +71,7 @@ export default async function AgentHome() {
                 Tomorrow’s buses and their conductors are under Trips.
               </EmptyState>
             ) : (
-              <TripRows trips={myTrips} city={city} />
+              <TripRows trips={myTrips} city={null} />
             )}
           </DashCard>
         </div>

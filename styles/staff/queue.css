@@ -280,6 +280,13 @@
   overflow-wrap: anywhere;
 }
 
+/* the call button is placed by name in the passenger list's grid (passengers.css); here it is
+   just the next line, with the number kept whole */
+.qu-contact .pl-call {
+  grid-area: auto;
+  white-space: nowrap;
+}
+
 .qu-tl {
   display: grid;
   gap: var(--st-3);

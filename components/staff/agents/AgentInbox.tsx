@@ -61,7 +61,7 @@ export function OpenEnquiries({ items, now }: { items: QueueItem[]; now: Date })
             <Countdown until={q.teamAt.toISOString()} from={now.toISOString()} />
           </div>
           <div className="qu-go">
-            <ClaimButton id={q.id} label={`${q.fromCity} to ${q.toCity}`} verb="Claim" />
+            <ClaimButton id={q.id} label={`${q.fromCity} to ${q.toCity}`} verb="Claim" primary />
           </div>
         </li>
       ))}

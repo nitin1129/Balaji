@@ -64,15 +64,19 @@ export default function CommissionView({ summary, rateWords, own = true }: { sum
                 <tbody>
                   {summary.entries.map((e, i) => (
                     <tr key={`${e.bookingCode}-${e.kind}-${i}`}>
-                      <td>{formatIstDate(new Date(e.at))}</td>
-                      <td className="py-mono">
+                      <td className="py-ledger__date" data-label="Date">
+                        {formatIstDate(new Date(e.at))}
+                      </td>
+                      <td className="py-mono py-ledger__code" data-label="Booking">
                         {e.bookingCode}
                         {e.kind === 'reversed' ? <span className="py-muted"> cancelled</span> : null}
                       </td>
-                      <td className="py-num" style={{ textAlign: 'end' }} data-neg={e.amountPaise < 0 || undefined}>
+                      <td className="py-num py-ledger__amt" style={{ textAlign: 'end' }} data-label="Amount" data-neg={e.amountPaise < 0 || undefined}>
                         {formatPaise(e.amountPaise)}
                       </td>
-                      <td>{e.paid ? <Badge tone="success">Paid</Badge> : <Badge tone="info">Waiting</Badge>}</td>
+                      <td className="py-ledger__state" data-label="Status">
+                        {e.paid ? <Badge tone="success">Paid</Badge> : <Badge tone="info">Waiting</Badge>}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

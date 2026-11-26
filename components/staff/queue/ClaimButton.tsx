@@ -24,7 +24,7 @@ export default function ClaimButton({ id, label, primary = false, verb = 'Pick u
       r = { ok: false, error: 'Not saved. Check the connection and try again.' };
     }
     setBusy(false);
-    if (r.ok) toast('Picked up. It is yours now.');
+    if (r.ok) toast(`${verb === 'Claim' ? 'Claimed' : 'Picked up'}. It is yours now.`);
     else toast(r.error, 'error');
     startRefresh(() => router.refresh());
   }

@@ -141,21 +141,42 @@
   gap: var(--st-2);
 }
 
+/* narrow (phones, and the home's side column at any width): time on the left of both lines, the
+   route on top, then seats free with the conductor's number at the trailing edge for the thumb */
 @media (max-width: 720px) {
   .ag-trip {
-    grid-template-columns: auto minmax(0, 1fr);
-    padding: var(--st-3) var(--st-4);
+    grid-template-columns: 5rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      'time what what'
+      'time seats tel';
+    align-items: start;
+    gap: var(--st-2) var(--st-3);
+    padding: var(--st-4);
+  }
+
+  .ag-trip__time {
+    grid-area: time;
+  }
+
+  .ag-trip__what {
+    grid-area: what;
   }
 
   .ag-seats {
+    grid-area: seats;
+    align-self: center;
     justify-items: start;
-    grid-column: 2;
   }
 
   .ag-trip .ag-tel,
   .ag-trip .ag-trip__none {
-    grid-column: 1 / -1;
-    justify-self: start;
+    grid-area: tel;
+    align-self: center;
+    justify-self: end;
+  }
+
+  .ag-trip .ag-tel {
+    min-height: 44px;
   }
 }
 
@@ -211,6 +232,10 @@
   margin: 0;
 }
 
+.dsh-card__body > .ag-figures {
+  padding: var(--st-4) var(--st-5);
+}
+
 .ag-figures div {
   display: grid;
   gap: 2px;
@@ -228,19 +253,34 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* the side column is narrow: trip rows stack there at any width */
+/* the side column is narrow: trip rows take the phone layout there at any width */
 .dsh-grid__side .ag-trip {
-  grid-template-columns: auto minmax(0, 1fr);
-  padding: var(--st-3) 0;
+  grid-template-columns: 5rem minmax(0, 1fr) auto;
+  grid-template-areas:
+    'time what what'
+    'time seats tel';
+  align-items: start;
+  gap: var(--st-2) var(--st-3);
+  padding: var(--st-4) var(--st-5);
+}
+
+.dsh-grid__side .ag-trip__time {
+  grid-area: time;
+}
+
+.dsh-grid__side .ag-trip__what {
+  grid-area: what;
 }
 
 .dsh-grid__side .ag-seats {
+  grid-area: seats;
+  align-self: center;
   justify-items: start;
-  grid-column: 2;
 }
 
 .dsh-grid__side .ag-trip .ag-tel,
 .dsh-grid__side .ag-trip .ag-trip__none {
-  grid-column: 2;
-  justify-self: start;
+  grid-area: tel;
+  align-self: center;
+  justify-self: end;
 }
