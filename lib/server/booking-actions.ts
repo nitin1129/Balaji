@@ -11,6 +11,8 @@ import { logError } from '@/lib/server/log';
 import '@/lib/server/outbox';
 // and the enquiry's side: a booking made from an enquiry tickets it
 import '@/lib/server/enquiry-desk';
+// and step 7: proofs close, commission is earned, the referring agent is told
+import '@/lib/server/payment-hooks';
 
 /* The trip desk and a booking's page call these straight from the client. Each checks the person is
    admin, ticket team or a conductor before anything else (holds.ts then checks the conductor works

@@ -1,0 +1,119 @@
+/* The pay card inside a chat thread (customer and staff sides alike). Its own `pc-` classes and its
+   own colours, so it reads the same under the booking styles and the staff styles. */
+
+.pc {
+  --pc-ink: oklch(0.24 0.03 35);
+  --pc-ink-2: oklch(0.45 0.035 45);
+  --pc-paper: oklch(0.985 0.014 90);
+  --pc-line: oklch(0.86 0.045 82);
+  --pc-red: oklch(0.52 0.19 27);
+  --pc-red-deep: oklch(0.42 0.16 26);
+  display: grid;
+  gap: 10px;
+  width: min(100%, 300px);
+  padding: 14px;
+  border: 1px solid var(--pc-line);
+  border-radius: 14px;
+  background: var(--pc-paper);
+  color: var(--pc-ink);
+}
+
+.pc__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pc__label {
+  margin: 0;
+  color: var(--pc-ink-2);
+  font-size: 0.8125rem;
+}
+
+.pc__amount {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--pc-red);
+  color: oklch(0.985 0.01 85);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.pc__btn:hover {
+  background: var(--pc-red-deep);
+}
+
+.pc__btn:focus-visible,
+.pc__copy:focus-visible,
+.pc a:focus-visible {
+  outline: 2px solid var(--pc-red);
+  outline-offset: 2px;
+}
+
+.pc__qr {
+  display: block;
+  width: 168px;
+  aspect-ratio: 1;
+  justify-self: center;
+}
+
+.pc__qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pc__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.pc__vpa {
+  min-width: 0;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.pc__copy {
+  flex: none;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--pc-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pc-ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pc__note {
+  margin: 0;
+  color: var(--pc-ink-2);
+  font-size: 0.8125rem;
+}
+
+.pc[data-state='paid'] .pc__amount,
+.pc[data-state='expired'] .pc__amount,
+.pc[data-state='replaced'] .pc__amount {
+  color: var(--pc-ink-2);
+}

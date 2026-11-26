@@ -42,6 +42,7 @@ import { lockBus, lockRoute } from '@/lib/server/schedules';
 import { logError } from '@/lib/server/log';
 import { formatIstTime } from '@/lib/format';
 import { getSettings } from '@/lib/server/settings';
+import { expirePayRequests, settlePayRequest } from '@/lib/server/pay';
 import { BAD_EMAIL, BAD_PHONE, duplicateKey, isEmail, normalizeEmail, normalizePhone } from '@/lib/server/users';
 
 /* Holding and selling seats: no double booking, ever, enforced by the database itself.
@@ -991,7 +992,10 @@ export async function confirmBooking(
         });
       }
 
-      await tx.update(bookings).set({ status: 'confirmed', confirmedAt: now, confirmedBy: actor.id, utr, holdExpiresAt: null }).where(eq(bookings.id, b.id));
+      // step 7: the latest pay request is paid, and the UPI ID it named is where the money went
+      const settledUpi = await settlePayRequest(b.id, tx);
+      const paidUpiId = payment?.upiId ?? settledUpi;
+      await tx.update(bookings).set({ status: 'confirmed', confirmedAt: now, confirmedBy: actor.id, utr, holdExpiresAt: null, paidUpiId }).where(eq(bookings.id, b.id));
       await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'confirmed', text: utr ? `UPI reference ${utr}` : null, byUser: actor.id, createdAt: now });
       await logActivity(
         actor.id,
@@ -1204,6 +1208,11 @@ export async function sweepExpired(
     } catch (error) {
       logError(`sweepExpired: trip ${tripId} left for the next run`, error);
     }
+  }
+  try {
+    await expirePayRequests(now, database);
+  } catch (error) {
+    logError('sweepExpired: pay requests left for the next run', error);
   }
   out.enquiries += await closePastEnquiries(now, database, limit, tripId);
   return out;

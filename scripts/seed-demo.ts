@@ -36,6 +36,7 @@ import {
   trips,
   users,
 } from '@/lib/db/schema';
+import { upiIds } from '@/lib/db/schema';
 import { generateLayout } from '@/lib/domain/generateLayout';
 import type { BusType, SeatPattern } from '@/lib/domain/layout';
 import { reverseStops } from '@/lib/domain/plan';
@@ -500,6 +501,14 @@ async function main() {
       }
     }
     if (sold) made.push(`${sold} seats sold on the next trips, in ${bookingsMade} bookings`);
+
+    // two sample UPI IDs to try the Pay button with (dev only: the owner adds the real ones on /admin/upi)
+    for (const [i, vpa] of ['busradio.demo1@upi', 'busradio.demo2@upi'].entries()) {
+      const [have] = await db.select({ id: upiIds.id }).from(upiIds).where(eq(upiIds.vpa, vpa)).limit(1);
+      if (have) continue;
+      await db.insert(upiIds).values({ vpa, payee: 'Bus Radio Travels', label: 'Demo', sort: i + 1, createdBy: actor });
+      made.push(`UPI ID ${vpa} (demo)`);
+    }
     for (const s of skipped.slice(0, 5)) made.push(`not sold: ${s}`);
 
     console.log(made.length ? `Added:\n  ${made.join('\n  ')}` : 'Nothing to add: the sample data is already there.');

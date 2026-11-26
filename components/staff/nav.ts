@@ -39,6 +39,8 @@ export type NavKey =
   | 'crew'
   | 'agents'
   | 'upi'
+  | 'payments'
+  | 'commission'
   | 'reports'
   | 'activity'
   | 'cancellations'
@@ -94,7 +96,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
     {
       label: 'Money',
       items: [
-        { key: 'upi', label: 'UPI & payments', icon: WalletIcon, tag: 'Later' },
+        { key: 'upi', label: 'UPI & payments', icon: WalletIcon, href: '/admin/upi', also: ['/admin/payments'] },
         { key: 'reports', label: 'Reports', icon: ReportIcon, href: '/admin/reports' },
         { key: 'activity', label: 'Activity', icon: ActivityIcon, href: '/admin/activity' },
       ],
@@ -110,6 +112,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'cancellations', label: 'Cancellations', icon: CloseIcon, href: '/team/cancellations' },
         { key: 'queue', label: 'Enquiries', icon: InboxIcon, href: '/team/queue' },
         { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/team/requests' },
+        { key: 'payments', label: 'Payments to check', icon: WalletIcon, href: '/team/payments' },
       ],
     },
   ],
@@ -119,6 +122,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       items: [
         { key: 'my-trips', label: 'My trips', icon: BusIcon, href: '/conductor' },
         { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/conductor/requests' },
+        { key: 'payments', label: 'Payments to check', icon: WalletIcon, href: '/conductor/payments' },
       ],
     },
   ],
@@ -128,6 +132,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       items: [
         { key: 'home', label: 'Home', icon: HomeIcon, href: '/agent' },
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/agent/trips' },
+        { key: 'commission', label: 'Commission', icon: WalletIcon, href: '/agent/commission' },
       ],
     },
   ],

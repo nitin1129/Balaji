@@ -12,6 +12,8 @@ const WORDS: Record<string, string> = {
   seat_added: 'Seat added',
   request_approved: 'Seat request approved',
   request_declined: 'Seat request declined',
+  payment_proof: 'Payment screenshot received',
+  payment_rejected: 'Payment screenshot sent back',
 };
 
 export type TimelineEvent = { kind: string; text: string | null; at: Date | string; by: string | null };

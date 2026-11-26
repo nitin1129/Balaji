@@ -1,0 +1,641 @@
+/* Step 7 staff screens: UPI IDs, the Pay panel, Payments to check, commission. Every class starts with
+   `py-`. Restrained like the rest of staff: the amount and the UPI ID are what the eye lands on; red
+   only for the one action that moves money. Phone first (360 px up), 40 px touch targets. */
+
+.py-page {
+  display: grid;
+  gap: var(--st-6);
+}
+
+.py-tabs {
+  display: flex;
+  gap: var(--st-1);
+  overflow-x: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--st-line);
+}
+
+.py-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--st-3);
+  border-bottom: 2px solid transparent;
+  color: var(--st-ink-2);
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.py-tabs a[aria-current='page'] {
+  border-bottom-color: var(--st-red);
+  color: var(--st-ink);
+}
+
+.py-tabs a:hover {
+  color: var(--st-ink);
+}
+
+.py-mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+}
+
+.py-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.py-muted {
+  margin: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* ---------- UPI IDs ---------- */
+
+.py-rotation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--st-3) var(--st-6);
+  padding: var(--st-4) var(--st-5);
+}
+
+.py-upis {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.py-upi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--st-3) var(--st-4);
+  align-items: center;
+  padding: var(--st-4) var(--st-5);
+  border-top: 1px solid var(--st-line);
+}
+
+.py-upi:first-child {
+  border-top: 0;
+}
+
+.py-upi[data-off] .py-upi__vpa,
+.py-upi[data-off] .py-upi__payee {
+  color: var(--st-ink-3);
+}
+
+.py-upi__who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.py-upi__vpa {
+  margin: 0;
+  color: var(--st-ink);
+  font-size: var(--st-text-lg);
+  font-weight: 600;
+}
+
+.py-upi__payee {
+  margin: 0;
+  color: var(--st-ink-2);
+}
+
+.py-upi__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+  margin-top: var(--st-1);
+}
+
+.py-upi__stats {
+  margin: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.py-upi__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--st-2);
+}
+
+.py-upi__order {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.py-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+}
+
+.py-lock svg {
+  width: 14px;
+  height: 14px;
+}
+
+.py-upiform {
+  display: grid;
+  gap: var(--st-4);
+  padding: var(--st-5);
+  border-top: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+}
+
+.py-upiform__grid {
+  display: grid;
+  gap: var(--st-4);
+}
+
+.py-upiform__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--st-2);
+}
+
+.py-editors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.py-editors li {
+  padding: var(--st-2) var(--st-5);
+  border-top: 1px solid var(--st-line);
+}
+
+.py-editors li:first-child {
+  border-top: 0;
+}
+
+@media (min-width: 720px) {
+  .py-upiform__grid {
+    grid-template-columns: 1.3fr 1fr 0.8fr;
+  }
+}
+
+@media (max-width: 559px) {
+  .py-upi {
+    grid-template-columns: 1fr;
+  }
+
+  .py-upi__acts {
+    justify-content: flex-start;
+  }
+}
+
+/* ---------- the Pay panel ---------- */
+
+.py-pay {
+  display: grid;
+  gap: var(--st-3);
+}
+
+.py-card {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-4);
+  border: 1px solid var(--st-cream-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-ticket);
+}
+
+.py-card__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--st-3);
+}
+
+.py-card__amount {
+  margin: 0;
+  color: var(--st-ink);
+  font-family: var(--st-display);
+  font-size: var(--st-text-fig);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.py-card__time {
+  margin: 0;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.py-card__time[data-low] {
+  color: var(--st-danger);
+  font-weight: 600;
+}
+
+.py-card__body {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: var(--st-4);
+  align-items: center;
+}
+
+.py-qr {
+  display: block;
+  width: 132px;
+  aspect-ratio: 1;
+  border-radius: var(--st-r-md);
+  background: oklch(0.99 0.004 85);
+}
+
+.py-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.py-card__facts {
+  display: grid;
+  gap: var(--st-2);
+  margin: 0;
+}
+
+.py-card__facts dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+}
+
+.py-card__facts dd {
+  margin: 0;
+  color: var(--st-ink);
+  font-weight: 550;
+}
+
+.py-copyrow {
+  display: flex;
+  align-items: center;
+  gap: var(--st-1);
+  min-width: 0;
+}
+
+.py-copyrow > span {
+  min-width: 0;
+}
+
+.py-card__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.py-file {
+  position: relative;
+  display: inline-flex;
+}
+
+.py-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.py-file:focus-within .st-btn {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 379px) {
+  .py-card__body {
+    grid-template-columns: 1fr;
+  }
+
+  .py-qr {
+    width: 168px;
+  }
+}
+
+/* ---------- Payments to check ---------- */
+
+.py-queue {
+  display: grid;
+  gap: var(--st-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.py-proof {
+  display: grid;
+  gap: var(--st-4);
+  padding: var(--st-4);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+}
+
+.py-proof[data-flag] {
+  border-color: var(--st-warning-line);
+}
+
+.py-proof__layout {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--st-4);
+  align-items: start;
+}
+
+.py-shot {
+  display: block;
+  width: 112px;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface-3);
+}
+
+.py-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.py-proof__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--st-1) var(--st-3);
+}
+
+.py-proof__code {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+}
+
+.py-proof__code a {
+  color: inherit;
+}
+
+.py-proof__expect {
+  display: grid;
+  gap: var(--st-2);
+  margin: var(--st-3) 0 0;
+}
+
+.py-proof__expect div {
+  display: grid;
+  gap: 1px;
+}
+
+.py-proof__expect dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+}
+
+.py-proof__expect dd {
+  margin: 0;
+  color: var(--st-ink);
+  font-weight: 550;
+}
+
+.py-proof__amount {
+  font-family: var(--st-display);
+  font-size: var(--st-text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.py-flags {
+  display: grid;
+  gap: var(--st-2);
+}
+
+.py-checkform {
+  display: grid;
+  gap: var(--st-3);
+  padding-top: var(--st-4);
+  border-top: 1px solid var(--st-line);
+}
+
+.py-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-3);
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.py-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 10px 0 0;
+  accent-color: var(--st-red);
+}
+
+.py-check span {
+  padding-top: 9px;
+}
+
+.py-checkform__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.py-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.py-chip {
+  min-height: 40px;
+  padding: 0 var(--st-3);
+  border: 1px solid var(--st-line-strong);
+  border-radius: 999px;
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+  font: inherit;
+  font-size: var(--st-text-sm);
+  cursor: pointer;
+}
+
+.py-chip[aria-pressed='true'] {
+  border-color: var(--st-ink);
+  background: var(--st-ink);
+  color: var(--st-surface);
+}
+
+.py-chip:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+@media (min-width: 720px) {
+  .py-proof__layout {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+
+  .py-shot {
+    width: 160px;
+  }
+
+  .py-proof__expect {
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  }
+}
+
+/* ---------- commission ---------- */
+
+.py-figs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--st-3);
+  margin: 0;
+}
+
+.py-fig {
+  display: grid;
+  gap: 2px;
+  padding: var(--st-4);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+}
+
+.py-fig[data-main] {
+  border-color: var(--st-cream-line);
+  background: var(--st-ticket);
+}
+
+.py-fig dt {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+.py-fig dd {
+  margin: 0;
+  color: var(--st-ink);
+  font-family: var(--st-display);
+  font-size: var(--st-text-fig);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.py-bars {
+  display: grid;
+  gap: var(--st-2);
+  margin: 0;
+  padding: var(--st-4) var(--st-5);
+  list-style: none;
+}
+
+.py-bar {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  gap: var(--st-3);
+  align-items: center;
+  min-height: 28px;
+  font-size: var(--st-text-sm);
+}
+
+.py-bar__track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--st-surface-3);
+  overflow: hidden;
+}
+
+.py-bar__fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 999px;
+  background: var(--st-gold);
+}
+
+.py-bar__val {
+  color: var(--st-ink);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.py-ledger td[data-neg] {
+  color: var(--st-danger);
+}
+
+.py-payout {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-4) var(--st-5);
+  border-top: 1px solid var(--st-line);
+  background: var(--st-surface-2);
+}
+
+.py-payout__grid {
+  display: grid;
+  gap: var(--st-3);
+}
+
+@media (min-width: 720px) {
+  .py-payout__grid {
+    grid-template-columns: 1fr 2fr;
+  }
+}
+
+.py-agents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.py-agent {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-4) var(--st-5);
+  border-top: 1px solid var(--st-line);
+}
+
+.py-agent:first-child {
+  border-top: 0;
+}
+
+.py-agent__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-2) var(--st-4);
+}
+
+.py-agent__name {
+  margin: 0;
+  font-weight: 600;
+}
+
+.py-agent__due {
+  margin: 0;
+  font-family: var(--st-display);
+  font-size: var(--st-text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

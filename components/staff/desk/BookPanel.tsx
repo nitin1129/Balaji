@@ -13,6 +13,7 @@ import { toast } from '../Toast';
 import AgentPicker, { type AgentOption } from './AgentPicker';
 import { routeErrors } from './errors';
 import HoldTimer from './HoldTimer';
+import PayButton from '../pay/PayButton';
 import PassengerRows, { type PassengerDraft, type PickedRow } from './PassengerRows';
 
 /* The desk's booking panel. Picked seats become passenger rows; then the contact phone (needed),
@@ -536,6 +537,7 @@ export default function BookPanel({
                   )}
                 </Field>
               ) : null}
+              {held.requests.length === 0 ? <PayButton bookingId={held.bookingId} code={held.code} /> : null}
               <div className="dk-held__more">
                 <Button variant="ghost" size="sm" onClick={letGo} disabled={busy}>
                   Let the hold go

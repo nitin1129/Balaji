@@ -6,6 +6,7 @@ import { AgentAccessPanel, ApprovePanel, CommissionRatePanel } from '@/component
 import { CalendarIcon, PhoneIcon, PinIcon, TicketIcon, WalletIcon } from '@/components/icons';
 import { bpsWords } from '@/lib/domain/queue';
 import { formatIstDate, formatIstDateTime, formatPhone, initials } from '@/lib/format';
+import CommissionCard from '@/components/staff/agents/CommissionCard';
 import { getAgent } from '@/lib/server/agents';
 import { requireRole } from '@/lib/server/guard';
 import { activityFor } from '@/lib/server/overview';
@@ -90,6 +91,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
               <AgentAccessPanel agent={{ id: agent.id, name: agent.name, status: agent.status }} />
             )}
             <CommissionRatePanel agent={{ id: agent.id, commissionBps: agent.commissionBps }} defaultBps={settings.agentCommissionBps} />
+            <CommissionCard agentId={agent.id} name={agent.name} />
           </>
         }
         side={<Timeline entries={activity} now={now} />}

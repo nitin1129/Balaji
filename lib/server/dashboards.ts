@@ -199,8 +199,9 @@ export type AgentRank = { agentId: number; name: string; bookings: number; takin
 export type ChatsWaiting = { count: number; items: { id: number; customer: string; lastAt: Date; preview: string }[] };
 
 // TODO(step6-8): UPI payments marked paid by customers and not yet checked by staff (payments table).
-export async function loadPaymentsToCheck(_now: Date, _database: DbOrTx = appDb): Promise<PaymentsToCheck | null> {
-  return null;
+export async function loadPaymentsToCheck(_now: Date, database: DbOrTx = appDb): Promise<PaymentsToCheck | null> {
+  const { waitingSummary } = await import('@/lib/server/payments');
+  return waitingSummary(database);
 }
 
 /** Cancellations approved and refunds paid over the last 7 days (lib/server/cancellations.ts). */

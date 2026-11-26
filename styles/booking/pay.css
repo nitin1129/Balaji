@@ -1,0 +1,214 @@
+/* The pay page (/p/<code>): the radio's night around one cream pay slip. The amount is the loudest
+   thing on the page, set in the radio's heavy face; the red button under it is the only action that
+   matters, with the QR and the UPI ID as quieter ways to the same payment. Phone first. */
+
+.bk-paypage__main {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  padding: 8px var(--bk-gut) max(40px, env(safe-area-inset-bottom));
+}
+
+.bk-pay {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 440px;
+  padding: 24px 20px 20px;
+  border-radius: 18px;
+  background: var(--bk-board);
+  color: var(--bk-ink);
+  box-shadow: var(--bk-lift);
+  text-align: center;
+}
+
+.bk-pay__to,
+.bk-pay__for {
+  margin: 0;
+  color: var(--bk-ink-2);
+  font-size: 1rem;
+}
+
+.bk-pay__amount {
+  margin: 0;
+  font-size: clamp(3rem, 16vw, 4.25rem);
+  font-weight: 800;
+  font-stretch: 85%;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-pay__code,
+.bk-pay__mono {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-weight: 600;
+  color: var(--bk-ink);
+}
+
+.bk-pay__go {
+  width: 100%;
+  min-height: 56px;
+  margin-top: 6px;
+  font-size: 1.125rem;
+}
+
+.bk-pay__go:focus-visible,
+.bk-pay__copy:focus-visible,
+.bk-pay__file:focus-within .bk-pay__filebtn {
+  outline: 3px solid var(--bk-red);
+  outline-offset: 3px;
+}
+
+.bk-pay__time {
+  margin: 0;
+  color: var(--bk-ink-2);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-pay__time[data-low] {
+  color: var(--bk-err);
+  font-weight: 600;
+}
+
+.bk-pay__alt {
+  display: grid;
+  gap: 16px;
+  margin-top: 4px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--bk-line-strong);
+}
+
+.bk-pay__qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.bk-pay__qr span {
+  display: block;
+  width: min(208px, 60vw);
+  aspect-ratio: 1;
+  padding: 6px;
+  border-radius: 12px;
+  background: oklch(0.995 0.004 85);
+}
+
+.bk-pay__qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bk-pay__qr figcaption,
+.bk-pay__label {
+  color: var(--bk-ink-2);
+  font-size: 0.875rem;
+}
+
+.bk-pay__vpa {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.bk-pay__vparow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.bk-pay__mono {
+  overflow-wrap: anywhere;
+}
+
+.bk-pay__copy {
+  min-width: 64px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--bk-line-strong);
+  border-radius: 10px;
+  background: var(--bk-card);
+  color: var(--bk-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bk-pay__proof {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--bk-line-strong);
+}
+
+.bk-pay__h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.bk-pay__lead {
+  margin: 0;
+  color: var(--bk-ink-2);
+  line-height: 1.45;
+}
+
+.bk-pay__file {
+  position: relative;
+  display: grid;
+}
+
+.bk-pay__file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bk-pay__filebtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1.5px solid var(--bk-ink);
+  border-radius: 10px;
+  color: var(--bk-ink);
+  font-weight: 650;
+}
+
+.bk-pay__ok {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: oklch(0.94 0.05 150);
+  color: oklch(0.32 0.08 150);
+  font-weight: 600;
+}
+
+.bk-pay__err {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--bk-err-line);
+  border-radius: 10px;
+  background: var(--bk-err-bg);
+  color: var(--bk-err);
+}
+
+.bk-pay--done {
+  padding-block: 32px;
+}
+
+.bk-pay__title {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 800;
+  font-stretch: 85%;
+}

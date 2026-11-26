@@ -3,6 +3,7 @@ import PageHeader from '@/components/staff/PageHeader';
 import CancellationCard from '@/components/staff/settings/CancellationCard';
 import AgentsCard from '@/components/staff/settings/AgentsCard';
 import RoutingCard from '@/components/staff/settings/RoutingCard';
+import PaymentsCard from '@/components/staff/settings/PaymentsCard';
 import SettingsCards from '@/components/staff/settings/SettingsCards';
 import { istDateKey } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
@@ -15,6 +16,7 @@ const SECTIONS = [
   { id: 'set-booking', label: 'Booking rules' },
   { id: 'set-enquiries', label: 'Customer enquiries' },
   { id: 'set-site', label: 'Booking site' },
+  { id: 'set-payments', label: 'UPI payments' },
   { id: 'set-routing', label: 'Enquiries to agents' },
   { id: 'set-agents', label: 'Agent commission' },
   { id: 'set-cancellation', label: 'Cancellation refunds' },
@@ -23,7 +25,6 @@ const SECTIONS = [
 
 /* What later steps add here, each in one sentence: no controls until they work. */
 const LATER = [
-  { title: 'UPI and payments', when: 'Comes with payments', text: 'Your UPI IDs, taking turns between them, and who may change them.' },
   { title: 'Messages', when: 'Comes with tickets by SMS and email', text: 'The SMS and email that carry tickets, with the Fast2SMS key and the sender’s address.' },
 ];
 
@@ -46,6 +47,7 @@ export default async function SettingsPage() {
         </nav>
         <div className="set-main">
           <SettingsCards settings={settings} today={istDateKey(new Date())} />
+          <PaymentsCard settings={settings} />
           <RoutingCard settings={settings} />
           <AgentsCard settings={settings} />
           <CancellationCard settings={settings} />

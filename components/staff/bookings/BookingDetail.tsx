@@ -14,6 +14,7 @@ import { Field } from '../Field';
 import PageHeader from '../PageHeader';
 import { toast } from '../Toast';
 import HoldTimer from '../desk/HoldTimer';
+import PayButton from '../pay/PayButton';
 import { CHANNEL, StatusBadge } from './BookingList';
 import BookingTimeline from './BookingTimeline';
 
@@ -325,6 +326,7 @@ export default function BookingDetail({ booking: b, area, cancel }: { booking: D
               </dl>
 
               {b.status === 'held' && b.holdExpiresAt ? <HoldTimer expiresAt={b.holdExpiresAt} onExpire={refresh} /> : null}
+              {live && !waiting ? <PayButton bookingId={b.id} code={b.code} /> : null}
               {b.status === 'expired' ? <p className="bd-muted">The hold ran out. It can still be paid for while its seats are free.</p> : null}
 
               {payable && !waiting ? (
