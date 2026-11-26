@@ -92,7 +92,8 @@ export function AgentRankCard({ data }: { data: AgentRank[] | null }) {
   );
 }
 
-export function ChatsCard({ data, now }: { data: ChatsWaiting | null; now: Date }) {
+/** `base` ("/team"): the card links to that area's Chats list, and each row to its enquiry. */
+export function ChatsCard({ data, now, base }: { data: ChatsWaiting | null; now: Date; base?: string }) {
   if (!data) {
     return (
       <PendingCard id="dsh-chats" title="Chats waiting">
@@ -101,21 +102,32 @@ export function ChatsCard({ data, now }: { data: ChatsWaiting | null; now: Date 
     );
   }
   return (
-    <DashCard id="dsh-chats" title="Chats waiting" meta={`${data.count} waiting`}>
+    <DashCard id="dsh-chats" title="Chats waiting" meta={`${data.count} waiting`} link={base ? { href: `${base}/chats`, label: 'All chats' } : null}>
       {data.items.length === 0 ? (
         <p className="dsh-pending">Every chat has a reply.</p>
       ) : (
         <ul className="dsh-rows">
-          {data.items.map((c) => (
-            <li key={c.id} className="dsh-row">
+          {data.items.map((c) => {
+            const what = (
               <span className="dsh-row__what">
                 <span className="dsh-row__title">{c.customer}</span>
                 <span className="dsh-row__sub">
                   {c.preview} ({formatTimeAgo(c.lastAt, now)})
                 </span>
               </span>
-            </li>
-          ))}
+            );
+            return (
+              <li key={c.id}>
+                {base ? (
+                  <a className="dsh-row" href={`${base}/queue/${c.id}#chat`}>
+                    {what}
+                  </a>
+                ) : (
+                  <div className="dsh-row">{what}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </DashCard>

@@ -153,7 +153,7 @@ export default async function TeamHome() {
 
           <DashCard
             id="dsh-req"
-            title="Seat requests for you"
+            title="Conductor requests"
             meta={d.requests.total ? `${d.requests.total} waiting` : null}
             link={d.requests.total ? { href: '/team/requests', label: 'Answer requests' } : null}
           >
@@ -166,7 +166,7 @@ export default async function TeamHome() {
             )}
           </DashCard>
 
-          <ChatsCard data={d.chats} now={now} />
+          <ChatsCard data={d.chats} now={now} base="/team" />
         </div>
       </div>
     </div>

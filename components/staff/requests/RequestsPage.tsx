@@ -12,16 +12,28 @@ import RequestsBoard from './RequestsBoard';
    requests lapse), then the requests waiting for this person are listed. The conductor answers his
    own trips' at once; admin and the team see the ones he has not answered in time. */
 
-export default async function RequestsPage({ me, base }: { me: SessionUser; base: '/admin' | '/team' | '/conductor' }) {
+export default async function RequestsPage({
+  me,
+  base,
+  title = 'Seat requests',
+  hint,
+}: {
+  me: SessionUser;
+  base: '/admin' | '/team' | '/conductor';
+  /** The page's name in this area (the team calls them Conductor requests). */
+  title?: string;
+  /** Said first, before who decides and when. */
+  hint?: string;
+}) {
   await sweepFirst();
   const [cards, rules] = await Promise.all([requestsWaiting(me), getSettings()]);
   const conductor = me.role === 'conductor';
   const description = conductor
     ? 'Seats the team asked for that are free for only part of the way. Approve with a second seat for the rest, or decline.'
-    : `Requests the conductor has not answered in time. ${escalationSentence(rules)} Whoever answers first decides.`;
+    : `${hint ?? 'Requests the conductor has not answered in time.'} ${escalationSentence(rules)} Whoever answers first decides.`;
   return (
     <div className="sf-page rq-page">
-      <PageHeader title="Seat requests" description={description} />
+      <PageHeader title={title} description={description} />
       <RequestsBoard
         cards={cards}
         view={conductor ? 'conductor' : 'team'}

@@ -108,13 +108,16 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
     {
       label: 'Operations',
       items: [
+        // the team works mostly on enquiries, so they come straight after Home
         { key: 'home', label: 'Home', icon: HomeIcon, href: '/team' },
+        { key: 'queue', label: 'Enquiries', icon: InboxIcon, href: '/team/queue' },
+        { key: 'payments', label: 'Payments to check', icon: WalletIcon, href: '/team/payments' },
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/team/trips' },
         { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/team/bookings' },
         { key: 'cancellations', label: 'Cancellations', icon: CloseIcon, href: '/team/cancellations' },
-        { key: 'queue', label: 'Enquiries', icon: InboxIcon, href: '/team/queue' },
-        { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/team/requests' },
-        { key: 'payments', label: 'Payments to check', icon: WalletIcon, href: '/team/payments' },
+        { key: 'chats', label: 'Chats', icon: ChatIcon, href: '/team/chats' },
+        // part-way seat requests the trip's conductor did not answer in time
+        { key: 'requests', label: 'Conductor requests', icon: SeatIcon, href: '/team/requests' },
       ],
     },
   ],

@@ -214,6 +214,9 @@ export async function enquiryForDesk(id: number, actor: SessionUser, database: D
 }
 
 export type EnquiryDetail = QueueItem & {
+  /** The customer's part of the route, as stop numbers (the desk's ?from=&to=). */
+  fromSeq: number;
+  toSeq: number;
   fromPoint: string;
   toPoint: string;
   dropAt: Date;
@@ -279,6 +282,8 @@ export async function getEnquiryForDesk(id: number, viewer: SessionUser, now: Da
     tripId: r.e.tripId,
     boardAt,
     dropAt: new Date(r.departAt.getTime() + r.toMinutes * MIN),
+    fromSeq: r.e.fromSeq,
+    toSeq: r.e.toSeq,
     fromCity: r.fromCity,
     fromPoint: r.fromPoint,
     toCity: r.toCity,

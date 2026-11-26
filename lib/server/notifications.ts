@@ -169,8 +169,10 @@ export async function navBadges(viewer: SessionUser, now: Date = new Date(), dat
         proofsWaitingCount(viewer, database),
       ]);
       add('payments', proofs);
+      // escalated ones only: the conductor answers the rest
       add('requests', requests);
-      add('queue', queue.queue + chats);
+      add('queue', queue.queue);
+      add('chats', chats);
       add('cancellations', cancellations);
       break;
     }

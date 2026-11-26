@@ -1,0 +1,765 @@
+/* The ticket team's enquiry workspace (components/staff/workspace) and the team's Chats list.
+   Wide (1280px and up): three columns, the enquiry, the live seat map and the chat, the chat a
+   full-height panel that stays in view. Narrower: tabs, Enquiry | Seats | Chat, stuck under the top
+   bar. Above both, the five steps as stops on one road, the current one ringed in red. The trip desk
+   inside is the desk's own component: only its layout is adjusted here, from this wrapper. */
+
+/* the page may use the full width of the screen: three columns need it */
+.st-main > .fa-area:has(> .tw-page) {
+  max-width: 1600px;
+}
+
+.tw-page .st-page-head {
+  margin-bottom: var(--st-5);
+}
+
+/* ---------- the steps ---------- */
+
+.tw-steps {
+  margin-bottom: var(--st-5);
+}
+
+.tw-steps__now {
+  margin: 0 0 var(--st-3);
+  font-size: var(--st-text-md);
+  font-weight: 650;
+}
+
+.tw-steps__count {
+  color: var(--st-ink-3);
+  font-weight: 500;
+}
+
+.tw-steps__list {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tw-n, 5), minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* the road between the stops: solid up to the current one */
+.tw-steps__list::before,
+.tw-steps__list::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 15px;
+  inset-inline-start: 16px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.tw-steps__list::before {
+  inset-inline-end: calc(100% / var(--tw-n, 5) - 16px);
+  background: var(--st-line-strong);
+}
+
+.tw-steps__list::after {
+  width: calc((100% - 100% / var(--tw-n, 5)) * var(--tw-at, 0) / (var(--tw-n, 5) - 1));
+  background: var(--st-ink);
+}
+
+.tw-step {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: start;
+  gap: var(--st-2);
+  min-width: 0;
+  padding-inline-end: var(--st-3);
+}
+
+.tw-step__dot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--st-line-strong);
+  border-radius: 50%;
+  background: var(--st-bg);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-step__dot .st-icon,
+.tw-step__dot svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tw-step[data-state='done'] .tw-step__dot {
+  border-color: var(--st-ink);
+  background: var(--st-ink);
+  color: var(--st-bg);
+}
+
+.tw-step[data-state='here'] .tw-step__dot {
+  border-color: var(--st-red);
+  background: var(--st-surface);
+  color: var(--st-red);
+  box-shadow: 0 0 0 4px var(--st-red-soft);
+}
+
+.tw-step__text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tw-step__label {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tw-step[data-state='here'] .tw-step__label {
+  color: var(--st-ink);
+}
+
+.tw-step__sub {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  line-height: 1.35;
+}
+
+/* ---------- the tabs (narrow screens) ---------- */
+
+.tw-tabs {
+  position: sticky;
+  inset-block-start: var(--st-top-h);
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--st-1);
+  margin: 0 calc(-1 * var(--st-gutter)) var(--st-4);
+  padding: var(--st-2) var(--st-gutter);
+  border-bottom: 1px solid var(--st-line);
+  background: var(--st-bg);
+}
+
+.tw-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--st-2);
+  min-height: 44px;
+  padding: 0 var(--st-3);
+  border: 1px solid transparent;
+  border-radius: var(--st-r-md);
+  background: transparent;
+  color: var(--st-ink-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--st-fast) var(--st-ease),
+    color var(--st-fast) var(--st-ease);
+}
+
+.tw-tab svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.tw-tab:hover {
+  background: var(--st-surface-2);
+  color: var(--st-ink);
+}
+
+.tw-tab:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 1px;
+}
+
+.tw-tab[aria-selected='true'] {
+  border-color: var(--st-line);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  box-shadow: var(--st-shadow-1);
+}
+
+.tw-col {
+  min-width: 0;
+}
+
+.tw-col:not([data-on]) {
+  display: none;
+}
+
+.tw-anchor {
+  display: block;
+  scroll-margin-top: calc(var(--st-top-h) + 64px);
+}
+
+/* ---------- the enquiry ---------- */
+
+.tw-stack {
+  display: grid;
+  gap: var(--st-4);
+  align-content: start;
+}
+
+/* what to do now: the cream of a ticket, so it reads first */
+.tw-now {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-4) var(--st-5) var(--st-5);
+  border: 1px solid var(--st-cream-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-cream);
+}
+
+.tw-now__title {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.tw-now__body p {
+  margin: 0;
+  color: var(--st-ink-2);
+  line-height: 1.5;
+}
+
+.tw-now__body strong {
+  color: var(--st-ink);
+  font-weight: 650;
+}
+
+.tw-now__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-3);
+}
+
+/* the pay card and the payment check take the box's whole width */
+.tw-now__act > .py-pay,
+.tw-now__act > .tw-proofs,
+.tw-now__act > :only-child:not(.st-btn) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* the pay card in a narrow column: the QR above the UPI ID and the link, as on a small phone */
+.tw-now .py-card__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tw-now .py-qr {
+  width: 168px;
+}
+
+.tw-now .py-copyrow > span {
+  overflow-wrap: anywhere;
+}
+
+/* the Payments to check card, inside the box: no second card, the screenshot above what to compare */
+.tw-proofs .py-proof {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.tw-proofs .py-proof__layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tw-proofs .py-shot {
+  width: 100%;
+  height: 280px;
+  aspect-ratio: auto;
+  background: var(--st-surface);
+}
+
+.tw-proofs .py-shot img {
+  object-fit: contain;
+}
+
+.tw-proofs .py-proof__expect {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: dense;
+  gap: var(--st-3);
+}
+
+/* amount and note side by side; the UPI ID and the customer each get a whole line */
+.tw-proofs .py-proof__expect div:nth-child(2),
+.tw-proofs .py-proof__expect div:nth-child(4) {
+  grid-column: 1 / -1;
+}
+
+.tw-proofs .py-mono {
+  overflow-wrap: anywhere;
+}
+
+.tw-proofs .py-checkform {
+  border-top-color: var(--st-cream-line);
+}
+
+.tw-card {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-4) var(--st-5);
+}
+
+.tw-card__title {
+  margin: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+}
+
+.tw-card__foot {
+  margin: 0;
+  padding-top: var(--st-3);
+  border-top: 1px solid var(--st-line);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.tw-card__foot--total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--st-3);
+}
+
+.tw-card__foot--total strong {
+  color: var(--st-ink);
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-who__name {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+}
+
+.tw-who__mail {
+  margin: 0;
+  color: var(--st-ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* tap to call: a whole button, the number kept on one line */
+.tw-call {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--st-2);
+  min-height: 44px;
+  padding: 0 var(--st-4);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--st-fast) var(--st-ease);
+}
+
+.tw-call svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--st-success);
+}
+
+.tw-call:hover {
+  background: var(--st-surface-2);
+}
+
+.tw-call:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 2px;
+}
+
+.tw-call__num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* from and to: two stops on one line of road */
+.tw-route {
+  position: relative;
+  display: grid;
+  gap: var(--st-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tw-route::before {
+  content: '';
+  position: absolute;
+  inset-block: 10px 30px;
+  inset-inline-start: 4.25rem;
+  width: 2px;
+  background: var(--st-red);
+}
+
+.tw-route__stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  gap: var(--st-6);
+}
+
+.tw-route__stop::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-start: calc(4.25rem - 5px);
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--st-red);
+  border-radius: 50%;
+  background: var(--st-surface);
+}
+
+.tw-route__time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tw-route__place {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tw-route__city {
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.tw-route__point {
+  color: var(--st-ink);
+}
+
+.tw-route__date {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.tw-pax {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tw-pax__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--st-3);
+  padding-block: var(--st-3);
+}
+
+.tw-pax__row:first-child {
+  padding-top: 0;
+}
+
+.tw-pax__row + .tw-pax__row {
+  border-top: 1px solid var(--st-line);
+}
+
+.tw-pax__who {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tw-pax__name {
+  font-weight: 650;
+}
+
+.tw-pax__meta {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+.tw-pax__note {
+  color: var(--st-warning);
+  font-size: var(--st-text-sm);
+  font-weight: 550;
+}
+
+.tw-pax__fare {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tw-history {
+  gap: 0;
+  padding: 0;
+}
+
+.tw-history__sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-3);
+  min-height: 48px;
+  padding: var(--st-2) var(--st-5);
+  cursor: pointer;
+  list-style: none;
+}
+
+.tw-history__sum::-webkit-details-marker {
+  display: none;
+}
+
+.tw-history__sum::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-inline-start: auto;
+  border-right: 2px solid var(--st-ink-3);
+  border-bottom: 2px solid var(--st-ink-3);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform var(--st-fast) var(--st-ease);
+}
+
+.tw-history[open] .tw-history__sum::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.tw-history__sum:focus-visible {
+  outline: 2px solid var(--st-focus);
+  outline-offset: -2px;
+  border-radius: var(--st-r-lg);
+}
+
+.tw-history__count {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-history .qu-tl {
+  padding-top: 0;
+}
+
+/* ---------- the seats ---------- */
+
+.tw-seats__head {
+  margin-bottom: var(--st-4);
+}
+
+.tw-seats__title {
+  margin: 0;
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+}
+
+.tw-seats__meta {
+  margin: 2px 0 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* the desk inside: its own title and part pickers give way to the workspace's (the part is the customer's) */
+.tw-desk .st-page-head,
+.tw-desk .dk-part {
+  display: none;
+}
+
+/* the ticket comes only from a checked payment (step 4), never from the desk's own switch */
+.tw-desk .dk-pay {
+  display: none;
+}
+
+/* the live map only: nothing is sold from here once the seats are held, or the enquiry is not this person's */
+.tw-desk[data-mode='view'] .dk-panel {
+  display: none;
+}
+
+.tw-desk[data-mode='view'] .dk-page[data-has] {
+  padding-bottom: 0;
+}
+
+.tw-desk .dk-trip {
+  margin-bottom: var(--st-4);
+}
+
+/* ---------- the chat ---------- */
+
+.tw-col--chat .ch__scroll {
+  height: max(320px, calc(100dvh - var(--st-top-h) - 360px));
+}
+
+.tw-nochat {
+  margin: 0;
+  padding: var(--st-5);
+  border: 1px dashed var(--st-line-strong);
+  border-radius: var(--st-r-lg);
+  color: var(--st-ink-2);
+}
+
+/* ---------- wide: three columns ---------- */
+
+@media (min-width: 1280px) {
+  .tw-tabs,
+  .tw-go {
+    display: none;
+  }
+
+  .tw-work {
+    display: grid;
+    grid-template-columns: minmax(280px, 312px) minmax(0, 1fr) minmax(320px, 368px);
+    gap: var(--st-5);
+    align-items: start;
+  }
+
+  .tw-col:not([data-on]) {
+    display: block;
+  }
+
+  /* the chat: full height, always in view */
+  .tw-col--chat {
+    position: sticky;
+    inset-block-start: calc(var(--st-top-h) + var(--st-4));
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--st-top-h) - var(--st-8));
+    min-height: 480px;
+  }
+
+  .tw-col--chat > .ch {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .tw-col--chat .ch__scroll {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  /* the desk is one column here: the booking panel follows the map, its total and button kept in view */
+  .tw-desk .dk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tw-desk .dk-panel {
+    position: sticky;
+    inset-block-start: auto;
+    inset-block-end: var(--st-3);
+    z-index: 5;
+  }
+
+  /* low enough that the map above it stays in view, like the phone's sheet */
+  .tw-desk .dk-panel__form {
+    max-height: max(300px, 44dvh);
+    box-shadow: var(--st-shadow-pop);
+  }
+}
+
+/* phones: the steps as numbered stops, the words for the current one above them */
+@media (max-width: 767.98px) {
+  .tw-step__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .tw-steps__list::before {
+    inset-inline-end: calc(100% / var(--tw-n, 5) - 16px);
+  }
+
+  .tw-tab {
+    padding: 0 var(--st-2);
+  }
+
+  .tw-now,
+  .tw-card {
+    padding-inline: var(--st-4);
+  }
+
+  .tw-history__sum {
+    padding-inline: var(--st-4);
+  }
+}
+
+@media (min-width: 768px) {
+  .tw-steps__now {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-tab,
+  .tw-call,
+  .tw-history__sum::after {
+    transition: none;
+  }
+}
+
+/* ---------- the team's Chats list ---------- */
+
+/* the list's colours live on the chat panel (.ch); outside it they come from the staff tokens */
+.tw-chats {
+  --ch-bg: var(--st-surface);
+  --ch-soft: var(--st-surface-2);
+  --ch-line: var(--st-line);
+  --ch-ink: var(--st-ink);
+  --ch-ink-3: var(--st-ink-3);
+  --ch-red: var(--st-red);
+  --ch-on-red: var(--st-on-red);
+  --ch-focus: var(--st-focus);
+  --ch-r: var(--st-r-lg);
+}
+
+.tw-chats .ch-thread {
+  min-height: 72px;
+  padding: var(--st-3) var(--st-5);
+}
+
+.tw-thread__preview {
+  color: var(--st-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tw-thread__tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--st-1);
+}
+
+@media (max-width: 559.98px) {
+  .tw-chats .ch-thread {
+    flex-wrap: wrap;
+  }
+
+  .tw-thread__tags {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
