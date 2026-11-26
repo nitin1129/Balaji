@@ -41,7 +41,39 @@ export type Settings = {
   noticeOn: boolean;
   noticeText: string | null;
   tripRules: string[];
+
+  /** Enquiry routing (step 6): the city's agents have an enquiry this long before the team's queue takes it... */
+  enquiryClaimMinutes: number;
+  /** ...or this long when boarding is today or tomorrow (India time). Never longer than the usual. */
+  enquiryClaimMinutesSoon: number;
+
+  /** Agents (step 6): the default commission, in basis points (500 = 5 %), for agents without their own rate. */
+  agentCommissionBps: number;
+
+  /** Payments (step 7): each new pay request uses the next active UPI ID (off: always the first by order). */
+  upiRotation: boolean;
+  /** A payment screenshot stretches the booking's hold to at least this many minutes from the upload, once (0 = never). */
+  proofHoldMinutes: number;
+
+  /** Cancellations (step 8): refund tiers by hours before the passenger's boarding, highest first, the last at 0 h. After boarding: 0 %. */
+  cancellationTiers: RefundTier[];
+
+  /** Messages (step 8): send tickets and notices by email (needs the SMTP keys too) and by SMS (needs the Fast2SMS key). */
+  emailOn: boolean;
+  smsOn: boolean;
 };
+
+/** A refund tier: cancelling at least `minHours` before boarding refunds `percent` of the total. */
+export type RefundTier = { minHours: number; percent: number };
+
+/** Owner to provide the real tiers: 48 h or more 90 %, 24 to 48 h 50 %, under 24 h 10 % (after boarding 0 %). */
+export const DEFAULT_REFUND_TIERS: RefundTier[] = [
+  { minHours: 48, percent: 90 },
+  { minHours: 24, percent: 50 },
+  { minHours: 0, percent: 10 },
+];
+
+export const REFUND_TIER_LIMITS = { min: 2, max: 6, maxHours: 720 } as const;
 
 export type SettingKey = keyof Settings;
 
@@ -73,6 +105,14 @@ export const SETTING_DEFAULTS: Settings = {
   noticeOn: false,
   noticeText: null,
   tripRules: DEFAULT_TRIP_RULES,
+  enquiryClaimMinutes: 15,
+  enquiryClaimMinutesSoon: 5,
+  agentCommissionBps: 0,
+  upiRotation: true,
+  proofHoldMinutes: 30,
+  cancellationTiers: DEFAULT_REFUND_TIERS,
+  emailOn: true,
+  smsOn: false,
 };
 
 export const SETTING_KEYS = Object.keys(SETTING_DEFAULTS) as SettingKey[];
@@ -94,6 +134,10 @@ export const NUMBER_LIMITS: Record<NumberKey, { min: number; max: number; unit: 
   enquiryMaxOpenAhead: { min: 1, max: 50, unit: 'enquiries' },
   enquiryMaxPerDay: { min: 1, max: 100, unit: 'enquiries' },
   bookAheadDays: { min: 7, max: 365, unit: 'days' },
+  enquiryClaimMinutes: { min: 1, max: 120, unit: 'minutes' },
+  enquiryClaimMinutesSoon: { min: 1, max: 60, unit: 'minutes' },
+  agentCommissionBps: { min: 0, max: 5000, unit: 'basis points' },
+  proofHoldMinutes: { min: 0, max: 120, unit: 'minutes' },
 };
 
 export const TEXT_LIMITS = { businessName: { min: 2, max: 80 }, officeAddress: 300, noticeText: 200, tripRules: { lines: 8, chars: 160 } } as const;
@@ -104,6 +148,11 @@ export const SETTING_GROUPS = {
   booking: ['holdMinutes', 'staffMaxSeats', 'saleCutoffMinutes', 'requestEscalateMinutes', 'requestEscalateUrgentMinutes', 'requestUrgentHours'],
   enquiries: ['enquiryMaxSeats', 'enquiryMaxOpenPerTrip', 'enquiryMaxOpenAhead', 'enquiryMaxPerDay', 'bookAheadDays'],
   site: ['noticeOn', 'noticeText', 'tripRules'],
+  routing: ['enquiryClaimMinutes', 'enquiryClaimMinutesSoon'],
+  agents: ['agentCommissionBps'],
+  payments: ['upiRotation', 'proofHoldMinutes'],
+  cancellation: ['cancellationTiers'],
+  messages: ['emailOn', 'smsOn'],
 } as const satisfies Record<string, readonly SettingKey[]>;
 
 export type SettingGroup = keyof typeof SETTING_GROUPS;
@@ -128,6 +177,8 @@ function wholeNumber(key: NumberKey, v: unknown): Clean<number> {
   }
   return good(v);
 }
+
+const onOff = (what: string) => (v: unknown) => (typeof v === 'boolean' ? good(v) : bad(`Switch ${what} on or off.`));
 
 const CLEAN: { [K in SettingKey]: (v: unknown) => Clean<Settings[K]> } = {
   holdMinutes: (v) => wholeNumber('holdMinutes', v),
@@ -193,7 +244,47 @@ const CLEAN: { [K in SettingKey]: (v: unknown) => Clean<Settings[K]> } = {
     if (tag >= 0) return bad(`Line ${tag + 1}: plain words only, take out the < and > signs.`);
     return good(kept);
   },
+  enquiryClaimMinutes: (v) => wholeNumber('enquiryClaimMinutes', v),
+  enquiryClaimMinutesSoon: (v) => wholeNumber('enquiryClaimMinutesSoon', v),
+  agentCommissionBps: (v) => {
+    const { min, max } = NUMBER_LIMITS.agentCommissionBps;
+    return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? good(v) : bad(`Pick a rate from ${min / 100} % to ${max / 100} %.`);
+  },
+  upiRotation: onOff('rotation'),
+  proofHoldMinutes: (v) => wholeNumber('proofHoldMinutes', v),
+  cancellationTiers: (v) => checkRefundTiers(v),
+  emailOn: onOff('email'),
+  smsOn: onOff('SMS'),
 };
+
+/**
+ * Refund tiers as the admin typed them: 2 to 6 rows of whole hours (0 to 720) and percents (0 to
+ * 100), hours strictly falling, the last at 0 h. A JSON string of the same is taken too.
+ */
+export function checkRefundTiers(input: unknown): Clean<RefundTier[]> {
+  let v = input;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return bad('Set the refund tiers again.');
+    }
+  }
+  const { min, max, maxHours } = REFUND_TIER_LIMITS;
+  if (!Array.isArray(v) || v.length < min || v.length > max) return bad(`Keep ${min} to ${max} refund tiers.`);
+  const tiers: RefundTier[] = [];
+  for (const [i, row] of v.entries()) {
+    const r = row as { minHours?: unknown; percent?: unknown } | null;
+    const h = r?.minHours;
+    const p = r?.percent;
+    if (typeof h !== 'number' || !Number.isInteger(h) || h < 0 || h > maxHours) return bad(`Tier ${i + 1}: pick whole hours from 0 to ${maxHours}.`);
+    if (typeof p !== 'number' || !Number.isInteger(p) || p < 0 || p > 100) return bad(`Tier ${i + 1}: pick a refund from 0 to 100 %.`);
+    if (i > 0 && h >= tiers[i - 1].minHours) return bad(`Tier ${i + 1}: make its hours fewer than the tier above (${tiers[i - 1].minHours} h).`);
+    tiers.push({ minHours: h, percent: p });
+  }
+  if (tiers[tiers.length - 1].minHours !== 0) return bad('The last tier starts at 0 hours (cancelling just before boarding).');
+  return good(tiers);
+}
 
 /** One setting's value tidied (trimmed, phone normalised, GSTIN upper-cased...), or why it can't be used. */
 export function cleanSetting<K extends SettingKey>(key: K, value: unknown): Clean<Settings[K]> {

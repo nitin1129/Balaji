@@ -2,15 +2,16 @@ import { inArray } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { settings } from '@/lib/db/schema';
 import { cache } from 'react';
-import { SETTING_DEFAULTS, SETTING_KEYS, cleanSetting, settingsFromRows, type PublicSettings, type SettingKey, type Settings } from '@/lib/domain/settings';
+import { DEFAULT_REFUND_TIERS, SETTING_DEFAULTS, SETTING_KEYS, checkRefundTiers, cleanSetting, settingsFromRows, type PublicSettings, type RefundTier, type SettingKey, type Settings } from '@/lib/domain/settings';
 import { logActivity } from '@/lib/server/activity';
 
 /* The admin's settings, one `settings` row per key. The keys, defaults and checks live in
    lib/domain/settings.ts (the settings page checks with the same rules as it is typed); this file
    reads and writes them. A key never saved, or saved in a form its check no longer takes, reads as
-   its default. Steps 6 to 8 add keys (agents, UPI, cancellations, messages). */
+   its default. Steps 6 to 8's keys (routing, agents, payments, cancellation, messages) are in; the
+   cards that edit them come with each area (docs/superpowers/plans/2026-11-26-contracts.md). */
 
-export { SETTING_DEFAULTS, type Settings };
+export { DEFAULT_REFUND_TIERS, SETTING_DEFAULTS, checkRefundTiers, type RefundTier, type Settings };
 
 type Key = SettingKey;
 
@@ -87,6 +88,12 @@ export async function saveSettings(patch: Partial<Settings>, actorId: number, da
       const urgent = (clean.requestEscalateUrgentMinutes ?? before.requestEscalateUrgentMinutes) as number;
       if (('requestEscalateMinutes' in clean || 'requestEscalateUrgentMinutes' in clean) && urgent > usual) {
         throw new SettingsError({ requestEscalateUrgentMinutes: `Make this no longer than the usual ${usual} ${usual === 1 ? 'minute' : 'minutes'}.` });
+      }
+      // the same for enquiries: agents never get longer when boarding is today or tomorrow
+      const claim = (clean.enquiryClaimMinutes ?? before.enquiryClaimMinutes) as number;
+      const claimSoon = (clean.enquiryClaimMinutesSoon ?? before.enquiryClaimMinutesSoon) as number;
+      if (('enquiryClaimMinutes' in clean || 'enquiryClaimMinutesSoon' in clean) && claimSoon > claim) {
+        throw new SettingsError({ enquiryClaimMinutesSoon: `Make this no longer than the usual ${claim} ${claim === 1 ? 'minute' : 'minutes'}.` });
       }
       const changed = keys.filter((k) => !same(before[k], clean[k]));
       if (changed.length === 0) return before;

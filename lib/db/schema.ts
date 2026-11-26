@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   varchar,
 } from 'drizzle-orm/mysql-core';
+import { sql } from 'drizzle-orm';
 import { BOOKING_STATUSES } from '../domain/booking';
 
 /*
@@ -34,6 +35,10 @@ const id = () => bigint('id', { mode: 'number', unsigned: true }).autoincrement(
 /** bigint unsigned column, to match an id */
 const idRef = (name: string) => bigint(name, { mode: 'number', unsigned: true });
 const createdAt = () => timestamp('created_at').notNull().defaultNow();
+/** Tables from step 6 on: DATETIME (UTC, like every other time here), not TIMESTAMP. */
+const createdAtDt = () => datetime('created_at', { mode: 'date' }).notNull().default(sql`CURRENT_TIMESTAMP`);
+/** A nullable UTC DATETIME. */
+const at = (name: string) => datetime(name, { mode: 'date' });
 
 export const buses = mysqlTable(
   'buses',
@@ -71,6 +76,34 @@ export const users = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('users_phone_unique').on(t.phone), uniqueIndex('users_email_unique').on(t.email)],
+);
+
+/**
+ * A travel agent's details (step 6): one row per `agent` user. The city is tidied on save ("  trichy "
+ * is "Trichy"); enquiries go to the active agents whose city is the boarding or the drop city (the
+ * column's collation makes the match case-insensitive). `commission_bps` null = the admin's default
+ * (setting agentCommissionBps). An agent signs in only once approved (users.status 'active').
+ */
+export const agentProfiles = mysqlTable(
+  'agent_profiles',
+  {
+    userId: idRef('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    city: varchar('city', { length: 128 }).notNull(),
+    businessName: varchar('business_name', { length: 191 }),
+    address: varchar('address', { length: 500 }),
+    /** Basis points (500 = 5 %), 0 to 5000; null = the default setting. */
+    commissionBps: int('commission_bps'),
+    /** The admin ticked "I called and checked this number" when approving. */
+    verifiedByCall: boolean('verified_by_call').notNull().default(false),
+    /** The phone was checked by an SMS code at sign-up (step 8, when SMS is on). */
+    otpVerifiedAt: at('otp_verified_at'),
+    approvedBy: idRef('approved_by').references(() => users.id, { onDelete: 'restrict' }),
+    approvedAt: at('approved_at'),
+    createdAt: createdAtDt(),
+  },
+  (t) => [index('agent_profiles_city_idx').on(t.city)],
 );
 
 /**
@@ -335,8 +368,8 @@ export const activityLog = mysqlTable(
     data: json('data'),
     createdAt: createdAt(),
   },
-  // one bus's, person's or route's history on its profile, newest first
-  (t) => [index('activity_log_entity_idx').on(t.entity, t.entityId, t.createdAt)],
+  // one bus's, person's or route's history on its profile, newest first; the activity page's filters
+  (t) => [index('activity_log_entity_idx').on(t.entity, t.entityId, t.createdAt), index('activity_log_user_action_idx').on(t.userId, t.action, t.createdAt)],
 );
 
 /** One passenger on an enquiry, as the customer typed them. */
@@ -390,8 +423,22 @@ export const enquiries = mysqlTable(
     status: mysqlEnum('status', ENQUIRY_STATUSES).notNull().default('sent'),
     claimedBy: idRef('claimed_by').references(() => users.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
+    /* routing (step 6): `agents` = the agents of the boarding or drop city have it until `team_at`,
+       then the ticket team's queue; `team` = straight to the team ("Chat with our team", or no agent
+       for those cities). `team_at` is stored at creation (enquiryClaimMinutes / ...Soon). */
+    route: mysqlEnum('route', ['agents', 'team']).notNull().default('agents'),
+    // the default only covers rows written before routing (createEnquiry sets it from step 6 on)
+    teamAt: datetime('team_at', { mode: 'date' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+    claimedAt: at('claimed_at'),
+    /** The "moved to the team" notice went out (the sweep sends it once). */
+    notifiedTeamAt: at('notified_team_at'),
   },
-  (t) => [index('enquiries_customer_created_idx').on(t.customerId, t.createdAt), index('enquiries_trip_idx').on(t.tripId)],
+  (t) => [
+    index('enquiries_customer_created_idx').on(t.customerId, t.createdAt),
+    index('enquiries_trip_idx').on(t.tripId),
+    index('enquiries_route_status_team_idx').on(t.route, t.status, t.teamAt),
+    index('enquiries_claimed_status_idx').on(t.claimedBy, t.status),
+  ],
 );
 
 /** What happened to an enquiry, oldest first: sent, claimed, seats held, cancelled... with who did it. */
@@ -460,9 +507,14 @@ export const bookings = mysqlTable(
     /** The UPI reference number (12 digits), used once across all bookings. */
     utr: varchar('utr', { length: 32 }),
     createdAt: createdAt(),
+    /** The UPI ID the confirmed payment went to (step 7; null = marked paid by staff without a pay request). */
+    paidUpiId: idRef('paid_upi_id').references((): AnyMySqlColumn => upiIds.id, { onDelete: 'restrict' }),
+    /** The hold was stretched for a payment screenshot (step 7): once per booking. */
+    holdExtendedAt: at('hold_extended_at'),
   },
   (t) => [
     uniqueIndex('bookings_code_unique').on(t.code),
+    index('bookings_paid_upi_confirmed_idx').on(t.paidUpiId, t.confirmedAt),
     uniqueIndex('bookings_ticket_token_unique').on(t.ticketToken),
     uniqueIndex('bookings_utr_unique').on(t.utr),
     index('bookings_trip_idx').on(t.tripId),
@@ -566,6 +618,8 @@ export const seatRequests = mysqlTable(
     /** When admin and the team see it too (stored at creation). */
     escalatesAt: datetime('escalates_at', { mode: 'date' }).notNull(),
     createdAt: createdAt(),
+    /** The escalation notice went out (step 6: the sweep sends it once). */
+    notifiedAt: at('notified_at'),
   },
   (t) => [index('seat_requests_trip_status_idx').on(t.tripId, t.status), index('seat_requests_status_escalates_idx').on(t.status, t.escalatesAt)],
 );
@@ -588,6 +642,307 @@ export const outbox = mysqlTable(
     bookingId: idRef('booking_id').references(() => bookings.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     sentAt: datetime('sent_at', { mode: 'date' }),
+    /** A failed row is tried again from this time (step 8: 1, 5, then 30 minutes; 3 tries). */
+    nextTryAt: at('next_try_at'),
   },
-  (t) => [index('outbox_status_created_idx').on(t.status, t.createdAt), index('outbox_booking_idx').on(t.bookingId)],
+  (t) => [
+    index('outbox_status_created_idx').on(t.status, t.createdAt),
+    index('outbox_booking_idx').on(t.bookingId),
+    index('outbox_status_next_try_idx').on(t.status, t.nextTryAt),
+  ],
+);
+
+/* ---------- chat and notifications (step 6) ---------- */
+
+/**
+ * One thread per enquiry and kind, opened on its first message. `customer`: the customer and whoever
+ * owns the enquiry. `conductor`: the claiming agent and the trip's conductor (admin can read).
+ */
+export const chatThreads = mysqlTable(
+  'chat_threads',
+  {
+    id: id(),
+    enquiryId: idRef('enquiry_id')
+      .notNull()
+      .references(() => enquiries.id, { onDelete: 'restrict' }),
+    kind: mysqlEnum('kind', ['customer', 'conductor']).notNull(),
+    /** Stamped with each message, for lists ordered by the latest. */
+    lastMessageAt: at('last_message_at'),
+    createdAt: createdAtDt(),
+  },
+  (t) => [uniqueIndex('chat_threads_enquiry_kind_unique').on(t.enquiryId, t.kind), index('chat_threads_kind_last_idx').on(t.kind, t.lastMessageAt)],
+);
+
+/**
+ * A message: plain text (max 1000), an image (a payment screenshot under UPLOAD_DIR/private/payments/,
+ * with its SHA-256 to spot the same screenshot twice), a pay card (step 7) or a system line (author
+ * null). One image per message: these columns are the attachment.
+ */
+export const chatMessages = mysqlTable(
+  'chat_messages',
+  {
+    id: id(),
+    threadId: idRef('thread_id')
+      .notNull()
+      .references(() => chatThreads.id, { onDelete: 'restrict' }),
+    authorId: idRef('author_id').references(() => users.id, { onDelete: 'restrict' }),
+    kind: mysqlEnum('kind', ['text', 'image', 'pay', 'system']).notNull(),
+    body: varchar('body', { length: 1000 }),
+    imagePath: varchar('image_path', { length: 255 }),
+    imageMime: varchar('image_mime', { length: 32 }),
+    imageBytes: int('image_bytes'),
+    imageSha256: varchar('image_sha256', { length: 64 }),
+    payRequestId: idRef('pay_request_id').references((): AnyMySqlColumn => payRequests.id, { onDelete: 'restrict' }),
+    createdAt: createdAtDt(),
+  },
+  (t) => [index('chat_messages_thread_id_idx').on(t.threadId, t.id), index('chat_messages_sha256_idx').on(t.imageSha256)],
+);
+
+/** How far each person has read a thread (unread = messages after last_message_id). */
+export const chatReads = mysqlTable(
+  'chat_reads',
+  {
+    threadId: idRef('thread_id')
+      .notNull()
+      .references(() => chatThreads.id, { onDelete: 'restrict' }),
+    userId: idRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    lastMessageId: idRef('last_message_id').notNull().default(0),
+  },
+  (t) => [primaryKey({ name: 'chat_reads_pk', columns: [t.threadId, t.userId] }), index('chat_reads_user_idx').on(t.userId)],
+);
+
+/** In-site notices, one row per recipient (fanned out when written). `kind` is a NoticeKind. */
+export const notifications = mysqlTable(
+  'notifications',
+  {
+    id: id(),
+    userId: idRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    kind: varchar('kind', { length: 32 }).notNull(),
+    text: varchar('text', { length: 200 }).notNull(),
+    href: varchar('href', { length: 255 }).notNull(),
+    readAt: at('read_at'),
+    createdAt: createdAtDt(),
+  },
+  (t) => [index('notifications_user_read_created_idx').on(t.userId, t.readAt, t.createdAt)],
+);
+
+/* ---------- UPI and payments (step 7) ---------- */
+
+/**
+ * Where customers pay. Admin does everything; a staff account with users.can_edit_upi may add IDs and
+ * edit or switch off unlocked ones. Never deleted once used, only switched off. Rotation picks the
+ * active ID used least recently (last_used_at, then id), under FOR UPDATE.
+ */
+export const upiIds = mysqlTable(
+  'upi_ids',
+  {
+    id: id(),
+    vpa: varchar('vpa', { length: 100 }).notNull(), // lower-cased name@handle
+    payee: varchar('payee', { length: 100 }).notNull(),
+    label: varchar('label', { length: 64 }),
+    isActive: boolean('is_active').notNull().default(true),
+    isLocked: boolean('is_locked').notNull().default(false),
+    sort: int('sort').notNull().default(0),
+    lastUsedAt: at('last_used_at'),
+    createdBy: idRef('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: createdAtDt(),
+  },
+  (t) => [uniqueIndex('upi_ids_vpa_unique').on(t.vpa), index('upi_ids_active_used_idx').on(t.isActive, t.lastUsedAt, t.id)],
+);
+
+/**
+ * A Pay press on a held booking: the amount (the booking total), the UPI ID used (copied, so a later
+ * edit never changes a sent link) and the 8-character code of the short link /p/<code>. Expires with
+ * the hold; pressing Pay again marks the older one `replaced`.
+ */
+export const payRequests = mysqlTable(
+  'pay_requests',
+  {
+    id: id(),
+    bookingId: idRef('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'restrict' }),
+    upiId: idRef('upi_id')
+      .notNull()
+      .references(() => upiIds.id, { onDelete: 'restrict' }),
+    vpa: varchar('vpa', { length: 100 }).notNull(),
+    payee: varchar('payee', { length: 100 }).notNull(),
+    amountPaise: int('amount_paise').notNull(),
+    code: varchar('code', { length: 8 }).notNull(),
+    status: mysqlEnum('status', ['open', 'replaced', 'paid', 'expired']).notNull().default('open'),
+    createdBy: idRef('created_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: createdAtDt(),
+    expiresAt: datetime('expires_at', { mode: 'date' }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('pay_requests_code_unique').on(t.code),
+    index('pay_requests_booking_idx').on(t.bookingId),
+    index('pay_requests_status_expires_idx').on(t.status, t.expiresAt),
+  ],
+);
+
+/**
+ * A payment screenshot waiting for staff: made when a screenshot lands in a thread whose enquiry has a
+ * held booking. Confirming needs the 12-digit UTR (used once: bookings.utr is unique, and waiting
+ * proofs are checked too). `duplicate_ok`: the checker ticked that a same-hash screenshot is a
+ * different payment.
+ */
+export const paymentProofs = mysqlTable(
+  'payment_proofs',
+  {
+    id: id(),
+    bookingId: idRef('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'restrict' }),
+    messageId: idRef('message_id').references(() => chatMessages.id, { onDelete: 'restrict' }),
+    path: varchar('path', { length: 255 }).notNull(),
+    sha256: varchar('sha256', { length: 64 }).notNull(),
+    uploadedBy: idRef('uploaded_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    utr: varchar('utr', { length: 32 }),
+    status: mysqlEnum('status', ['waiting', 'confirmed', 'rejected']).notNull().default('waiting'),
+    checkedBy: idRef('checked_by').references(() => users.id, { onDelete: 'restrict' }),
+    checkedAt: at('checked_at'),
+    reason: varchar('reason', { length: 300 }),
+    duplicateOk: boolean('duplicate_ok').notNull().default(false),
+    createdAt: createdAtDt(),
+  },
+  (t) => [
+    index('payment_proofs_status_created_idx').on(t.status, t.createdAt),
+    index('payment_proofs_booking_idx').on(t.bookingId),
+    index('payment_proofs_sha256_idx').on(t.sha256),
+    index('payment_proofs_utr_idx').on(t.utr),
+  ],
+);
+
+/** An admin paying an agent every unpaid commission entry up to now, net (step 7). */
+export const commissionPayouts = mysqlTable(
+  'commission_payouts',
+  {
+    id: id(),
+    agentId: idRef('agent_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    amountPaise: int('amount_paise').notNull(),
+    utr: varchar('utr', { length: 32 }),
+    note: varchar('note', { length: 300 }),
+    paidBy: idRef('paid_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: createdAtDt(),
+  },
+  (t) => [index('commission_payouts_agent_created_idx').on(t.agentId, t.createdAt)],
+);
+
+/**
+ * The agent commission ledger: one `earned` entry per confirmed booking with an agent (rate snapshot
+ * in bps, amount rounded down to the paisa) and one `reversed` entry (negative) if it is cancelled.
+ * `payout_id` null = not paid yet.
+ */
+export const commissionEntries = mysqlTable(
+  'commission_entries',
+  {
+    id: id(),
+    agentId: idRef('agent_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    bookingId: idRef('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'restrict' }),
+    kind: mysqlEnum('kind', ['earned', 'reversed']).notNull(),
+    bps: int('bps').notNull(),
+    /** Signed: earned positive, reversed negative. */
+    amountPaise: int('amount_paise').notNull(),
+    payoutId: idRef('payout_id').references(() => commissionPayouts.id, { onDelete: 'restrict' }),
+    createdBy: idRef('created_by').references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: createdAtDt(),
+  },
+  (t) => [
+    uniqueIndex('commission_entries_booking_kind_unique').on(t.bookingId, t.kind),
+    index('commission_entries_agent_payout_idx').on(t.agentId, t.payoutId),
+    index('commission_entries_agent_created_idx').on(t.agentId, t.createdAt),
+  ],
+);
+
+/* ---------- cancellations, sign-up codes, sign-in limits (step 8) ---------- */
+
+/**
+ * A request to cancel a whole booking. The percent and refund are fixed when it is asked (from the
+ * refund tiers, by hours before the passenger's boarding); `quoted_paise` keeps that figure and
+ * `refund_paise` is what will be paid (staff may change it on approval, with a note).
+ */
+export const cancellations = mysqlTable(
+  'cancellations',
+  {
+    id: id(),
+    bookingId: idRef('booking_id')
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'restrict' }),
+    requestedBy: idRef('requested_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    reason: varchar('reason', { length: 300 }),
+    requestedAt: datetime('requested_at', { mode: 'date' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+    /** Whole hours before boarding when asked (negative after boarding). */
+    hoursBefore: int('hours_before').notNull(),
+    percent: int('percent').notNull(),
+    quotedPaise: int('quoted_paise').notNull(),
+    refundPaise: int('refund_paise').notNull(),
+    status: mysqlEnum('status', ['requested', 'approved', 'declined', 'refunded']).notNull().default('requested'),
+    decidedBy: idRef('decided_by').references(() => users.id, { onDelete: 'restrict' }),
+    decidedAt: at('decided_at'),
+    decisionNote: varchar('decision_note', { length: 300 }),
+    refundUtr: varchar('refund_utr', { length: 32 }),
+    refundNote: varchar('refund_note', { length: 300 }),
+    refundedBy: idRef('refunded_by').references(() => users.id, { onDelete: 'restrict' }),
+    refundedAt: at('refunded_at'),
+  },
+  (t) => [
+    uniqueIndex('cancellations_booking_unique').on(t.bookingId),
+    index('cancellations_status_requested_idx').on(t.status, t.requestedAt),
+    index('cancellations_refunded_idx').on(t.refundedAt),
+    index('cancellations_decided_idx').on(t.decidedAt),
+  ],
+);
+
+/** One-time sign-up codes by SMS (step 8, only when SMS is on): hashed, 5 minutes, 5 tries. */
+export const otpCodes = mysqlTable(
+  'otp_codes',
+  {
+    id: id(),
+    phone: varchar('phone', { length: 32 }).notNull(), // as normalizePhone keeps it
+    purpose: mysqlEnum('purpose', ['agent_signup']).notNull(),
+    codeHash: varchar('code_hash', { length: 255 }).notNull(),
+    expiresAt: datetime('expires_at', { mode: 'date' }).notNull(),
+    tries: int('tries').notNull().default(0),
+    usedAt: at('used_at'),
+    createdAt: createdAtDt(),
+  },
+  (t) => [index('otp_codes_phone_purpose_created_idx').on(t.phone, t.purpose, t.createdAt)],
+);
+
+/**
+ * Sign-in and sign-up tries, for the limits (step 8: 5 failures per identifier and 20 per IP in 15
+ * minutes). Never the password. `identifier` is the phone or email as typed, tidied.
+ */
+export const signinAttempts = mysqlTable(
+  'signin_attempts',
+  {
+    id: id(),
+    kind: mysqlEnum('kind', ['signin', 'signup']).notNull().default('signin'),
+    identifier: varchar('identifier', { length: 191 }),
+    ip: varchar('ip', { length: 45 }),
+    ok: boolean('ok').notNull(),
+    createdAt: createdAtDt(),
+  },
+  (t) => [index('signin_attempts_identifier_created_idx').on(t.identifier, t.createdAt), index('signin_attempts_ip_created_idx').on(t.ip, t.createdAt)],
 );

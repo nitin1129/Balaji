@@ -134,6 +134,14 @@ describe('settings', () => {
       noticeOn: 'yes',
       noticeText: ['a'],
       tripRules: 'one line',
+      enquiryClaimMinutes: 0,
+      enquiryClaimMinutesSoon: 61,
+      agentCommissionBps: 5001,
+      upiRotation: 'on',
+      proofHoldMinutes: -1,
+      cancellationTiers: [{ minHours: 0, percent: 10 }],
+      emailOn: 1,
+      smsOn: null,
     };
     expect(Object.keys(wrong).sort()).toEqual(Object.keys(SETTING_DEFAULTS).sort());
     await db.insert(settings).values(Object.entries(wrong).map(([key, value]) => ({ key, value: { v: value } })));

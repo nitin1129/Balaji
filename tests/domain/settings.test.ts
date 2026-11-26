@@ -46,6 +46,18 @@ describe('setting defaults', () => {
       noticeOn: false,
       noticeText: null,
       tripRules: DEFAULT_TRIP_RULES,
+      enquiryClaimMinutes: 15,
+      enquiryClaimMinutesSoon: 5,
+      agentCommissionBps: 0,
+      upiRotation: true,
+      proofHoldMinutes: 30,
+      cancellationTiers: [
+        { minHours: 48, percent: 90 },
+        { minHours: 24, percent: 50 },
+        { minHours: 0, percent: 10 },
+      ],
+      emailOn: true,
+      smsOn: false,
     });
     for (const key of SETTING_KEYS) expect(ok(key, SETTING_DEFAULTS[key])).toEqual(SETTING_DEFAULTS[key]);
     expect(DEFAULT_TRIP_RULES).toHaveLength(4);
