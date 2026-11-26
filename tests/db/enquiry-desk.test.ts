@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
-import { bookings, enquiries, enquiryEvents, seatLegs, seatRequests, users } from '@/lib/db/schema';
+import { bookings, chatMessages, chatThreads, enquiries, enquiryEvents, seatLegs, seatRequests, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { claimEnquiry, enquiryForDesk, EnquiryDeskError, listQueue } from '@/lib/server/enquiry-desk';
 import { cancelMyEnquiry } from '@/lib/server/enquiries';
@@ -19,10 +19,17 @@ afterAll(async () => {
   await closeTestDb();
 });
 
+/** Meena, the customer behind every enquiry here: one account per phone, made the first time. */
+async function meena(): Promise<number> {
+  const [had] = await db.select({ id: users.id }).from(users).where(eq(users.phone, '9840012345'));
+  if (had) return had.id;
+  const [c] = await db.insert(users).values({ role: 'customer', name: 'Meena R', phone: '9840012345', status: 'active' });
+  return Number(c.insertId);
+}
+
 /** Meena's enquiry for S1 and S2, Chennai to Madurai, on Wednesday's night bus. */
 async function anEnquiry(w: World, labels = ['S1', 'S2'], fromSeq = 0, toSeq = 3) {
-  const [c] = await db.insert(users).values({ role: 'customer', name: 'Meena R', phone: '9840012345', status: 'active' });
-  const customerId = Number(c.insertId);
+  const customerId = await meena();
   const [e] = await db.insert(enquiries).values({
     customerId,
     tripId: w.tripId,
@@ -146,6 +153,42 @@ describe('an enquiry becomes a booking', () => {
     // and it can be held again
     await holdSeats(fromEnquiry(w, e.id), w.team, later(61), db);
     expect((await statusOf(e.id)).s).toBe('seats_held');
+  });
+
+  it('holding and running out post system lines in the customer chat', async () => {
+    const w = await world(db);
+    const e = await anEnquiry(w);
+    await claimEnquiry(e.id, w.team, NOW, db);
+    await holdSeats(fromEnquiry(w, e.id), w.team, NOW, db);
+    await sweepExpired(later(60), db);
+    const lines = await db
+      .select({ kind: chatMessages.kind, body: chatMessages.body, author: chatMessages.authorId })
+      .from(chatMessages)
+      .innerJoin(chatThreads, eq(chatThreads.id, chatMessages.threadId))
+      .where(and(eq(chatThreads.enquiryId, e.id), eq(chatThreads.kind, 'customer')))
+      .orderBy(chatMessages.id);
+    expect(lines.map((l) => l.kind)).toEqual(['system', 'system']);
+    expect(lines[0]!.body).toMatch(/^Seats held until \d{1,2}:\d{2} [AP]M$/);
+    expect(lines[1]!.body).toBe('Hold expired');
+    expect(lines.every((l) => l.author === null)).toBe(true);
+  });
+
+  it('an agent’s enquiry: the trip conductor gets the prefill with the agent and holds for them', async () => {
+    const w = await world(db);
+    const e = await anEnquiry(w);
+    const agent = await addUser(db, 'Selvam', 'agent');
+    await db.update(enquiries).set({ status: 'claimed', claimedBy: agent.id }).where(eq(enquiries.id, e.id));
+    const p = await enquiryForDesk(e.id, w.ravi, db);
+    expect(p).toMatchObject({ enquiryId: e.id, tripId: w.tripId, agentId: agent.id });
+    // another trip's conductor, and the team, get nothing
+    expect(await enquiryForDesk(e.id, w.kumar, db)).toBeNull();
+    expect(await enquiryForDesk(e.id, w.team, db)).toBeNull();
+    // without the agent as "Referred by" the conductor is not the one holding for them
+    await expect(holdSeats(fromEnquiry(w, e.id), w.ravi, NOW, db)).rejects.toThrow(/Someone else/);
+    const h = await holdSeats(fromEnquiry(w, e.id, ['S1', 'S2'], { agentId: agent.id }), w.ravi, NOW, db);
+    expect(await statusOf(e.id)).toEqual({ s: 'seats_held', by: agent.id });
+    const [b] = await db.select({ agentId: bookings.agentId, enquiryId: bookings.enquiryId }).from(bookings).where(eq(bookings.id, h.bookingId));
+    expect(b).toEqual({ agentId: agent.id, enquiryId: e.id });
   });
 
   it('letting the hold go sends it back to picked up too', async () => {

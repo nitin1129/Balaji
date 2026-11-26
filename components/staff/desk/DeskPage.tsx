@@ -30,12 +30,12 @@ export default async function DeskPage({
   if (!id) notFound();
   await sweepFirst(new Date(), id);
   // ?enquiry=12: the desk starts with that enquiry's part, seats, passengers and contact (whoever
-  // picked it up, or an admin; anyone else gets the plain desk)
+  // picked it up, or an admin, or the trip's conductor for an agent's; anyone else gets the plain desk)
   const enquiryId = /^\d{1,15}$/.test(one(searchParams.enquiry)) ? Number(one(searchParams.enquiry)) : 0;
-  const fromEnquiry = enquiryId && area !== 'conductor' ? await enquiryForDesk(enquiryId, me) : null;
+  const fromEnquiry = enquiryId ? await enquiryForDesk(enquiryId, me) : null;
   const asked = fromEnquiry && fromEnquiry.tripId === id ? fromEnquiry : null;
   if (asked) {
-    prefill = { enquiryId: asked.enquiryId, phone: asked.phone, email: asked.email ?? undefined, passengers: asked.passengers, seats: asked.seats };
+    prefill = { enquiryId: asked.enquiryId, phone: asked.phone, email: asked.email ?? undefined, passengers: asked.passengers, seats: asked.seats, agentId: asked.agentId ?? undefined };
   }
   const fromSeq = asked ? asked.fromSeq : seqOf(one(searchParams.from), 0);
   const toSeq = asked ? asked.toSeq : seqOf(one(searchParams.to), 999);

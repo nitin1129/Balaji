@@ -23,7 +23,7 @@ export default async function AgentAsks({ me }: { me: SessionUser }) {
           Agent asks
         </h2>
         <p className="st-panel__meta">
-          {asks.length} {asks.length === 1 ? 'enquiry' : 'enquiries'} waiting for seats. Pick the agent under “Referred by” when you hold.
+          {asks.length} {asks.length === 1 ? 'enquiry' : 'enquiries'} waiting for seats. The agent is filled in under “Referred by”.
         </p>
       </div>
       <ul className="qu-list">
@@ -59,7 +59,7 @@ export default async function AgentAsks({ me }: { me: SessionUser }) {
               ) : null}
             </div>
             <div className="qu-go">
-              <Button size="sm" variant="primary" icon={SeatIcon} href={`/conductor/trips/${q.tripId}?from=${q.fromSeq}&to=${q.toSeq}`}>
+              <Button size="sm" variant="primary" icon={SeatIcon} href={`/conductor/trips/${q.tripId}?enquiry=${q.id}`}>
                 Hold these seats<span className="sr-only">, {q.fromCity} to {q.toCity}</span>
               </Button>
             </div>

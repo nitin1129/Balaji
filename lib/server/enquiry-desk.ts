@@ -180,13 +180,26 @@ export type DeskPrefill = {
 
 /**
  * The desk prefill for an enquiry that is picked up and waiting for seats: only for whoever picked it
- * up, or an admin. Anything else (someone else's, not picked up, seats already held, closed): null.
+ * up, or an admin, or (an agent's, from "Agent asks") the trip's conductor, with the agent as "Referred
+ * by". Anything else (someone else's, not picked up, seats already held, closed): null.
  */
 export async function enquiryForDesk(id: number, actor: SessionUser, database: DbOrTx = appDb): Promise<DeskPrefill | null> {
-  if (!isDesk(actor) || !isId(id)) return null;
-  const [e] = await database.select().from(enquiries).where(eq(enquiries.id, id)).limit(1);
-  if (!e || e.status !== 'claimed') return null;
-  if (e.claimedBy !== actor.id && actor.role !== 'admin') return null;
+  if (!isDesk(actor) && actor?.role !== 'conductor') return null;
+  if (!isId(id)) return null;
+  const [r] = await database
+    .select({ e: enquiries, claimerRole: claimer.role, conductorId: trips.conductorId })
+    .from(enquiries)
+    .innerJoin(trips, eq(trips.id, enquiries.tripId))
+    .leftJoin(claimer, eq(claimer.id, enquiries.claimedBy))
+    .where(eq(enquiries.id, id))
+    .limit(1);
+  if (!r || r.e.status !== 'claimed') return null;
+  const e = r.e;
+  // "Agent asks": an agent picked it up and the trip's conductor holds the seats, the agent referring
+  const forAgent = r.claimerRole === 'agent';
+  if (actor.role === 'conductor') {
+    if (!forAgent || r.conductorId !== actor.id) return null;
+  } else if (e.claimedBy !== actor.id && actor.role !== 'admin') return null;
   return {
     enquiryId: e.id,
     tripId: e.tripId,
@@ -196,7 +209,7 @@ export async function enquiryForDesk(id: number, actor: SessionUser, database: D
     passengers: parseJson<EnquiryPassenger[]>(e.passengers),
     phone: e.contactPhone,
     email: e.email,
-    agentId: null,
+    agentId: forAgent ? e.claimedBy : null,
   };
 }
 

@@ -35,6 +35,8 @@ export type DeskPrefill = {
   passengers?: { name: string; age: number | string; gender: string }[];
   /** Seat labels to pick at once (those still sellable). */
   seats?: string[];
+  /** "Referred by" to start with: the agent whose enquiry this is. */
+  agentId?: number;
 };
 
 type Held = {
@@ -114,7 +116,7 @@ export default function BookPanel({
   const uid = useId();
   const [phone, setPhone] = useState(prefill?.phone ?? '');
   const [email, setEmail] = useState(prefill?.email ?? '');
-  const [agentId, setAgentId] = useState<number | null>(null);
+  const [agentId, setAgentId] = useState<number | null>(prefill?.agentId ?? null);
   const [paid, setPaid] = useState(false);
   const [utr, setUtr] = useState('');
   const [errors, setErrors] = useState<BookingErrors>({});

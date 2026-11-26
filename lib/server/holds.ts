@@ -94,6 +94,16 @@ export const MAX_EXTRA_SEATS = 2;
 /** Hooks run inside the confirming transaction, after the booking is confirmed: the ticket messages (task 4), commission (step 7). */
 export const onConfirmed: ((bookingId: number, tx: DbOrTx) => Promise<void>)[] = [];
 
+/**
+ * A Bus Radio line in the enquiry's customer chat, inside the seat transaction (chat rows come after
+ * the rows they belong to). Imported when used: chat.ts reaches back to this module through
+ * notifications and commission, whose `onConfirmed.push` would otherwise run before this file has.
+ */
+async function systemLine(enquiryId: number, body: string, tx: DbOrTx): Promise<void> {
+  const { postSystem } = await import('@/lib/server/chat');
+  await postSystem(enquiryId, 'customer', body, tx);
+}
+
 /** The transactions (and their savepoints) seatTransaction opened: only these may lock a trip for seats. */
 const SEAT_TXS = new WeakSet<object>();
 /**
@@ -663,8 +673,10 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
         if (!e || e.tripId !== trip.id || !OPEN_ENQUIRY.includes(e.status) || e.customerId !== peekCustomer) fail('enquiryId', 'That enquiry is no longer open for this trip.');
         // seats are held once per enquiry: a hold let go or run out puts it back to "picked up"
         if (e.status !== 'sent' && e.status !== 'claimed') fail('enquiryId', 'Seats are already held for this enquiry. Open its booking instead.');
-        // whoever picked it up holds its seats (admin may step in)
-        if (e.claimedBy !== null && e.claimedBy !== actor.id && actor.role !== 'admin') fail('enquiryId', 'Someone else picked up this enquiry.');
+        // whoever picked it up holds its seats (admin may step in); an agent never holds, so the trip's
+        // conductor holds for the agent's enquiry ("Agent asks")
+        const forAgentByConductor = ownConductor && e.claimedBy !== null && e.claimedBy === h.agentId;
+        if (e.claimedBy !== null && e.claimedBy !== actor.id && actor.role !== 'admin' && !forAgentByConductor) fail('enquiryId', 'Someone else picked up this enquiry.');
         customerId = e.customerId;
         enquiryClaimer = e.claimedBy;
       }
@@ -852,6 +864,8 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
           byUser: actor.id,
           createdAt: now,
         });
+        // and the customer's chat says so (paid at once, the ticket line comes from the payment hook)
+        if (holdExpiresAt) await systemLine(h.enquiryId, `Seats held until ${formatIstTime(holdExpiresAt)}`, tx);
       }
       await logActivity(
         actor.id,
@@ -1197,6 +1211,7 @@ export async function sweepExpired(
           await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'expired', byUser: null, createdAt: now });
           await logActivity(null, 'expire_hold', 'booking', b.id, { code: b.code, tripId: trip.id, busCode: trip.busCode }, tx);
           if (await enquiryBackToClaimed(b.enquiryId, 'hold_expired', 'The hold ran out before payment', null, now, tx)) n.enquiries++;
+          if (isId(b.enquiryId)) await systemLine(b.enquiryId, 'Hold expired', tx);
           n.holds++;
         }
         await releaseExpired(trip.id, now, tx);
