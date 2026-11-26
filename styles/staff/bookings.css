@@ -33,9 +33,38 @@
   max-width: 220px;
 }
 
+.bf-toggle {
+  display: none;
+}
+
 @media (max-width: 639.98px) {
   .bf-search {
     max-width: none;
+  }
+
+  /* phones: the day chips, then search with a Filters button; the date and the lists open under it */
+  .bf .sf-chips {
+    flex: 1 1 100%;
+  }
+
+  .bf .bf-search {
+    flex: 1 1 0;
+  }
+
+  .bf-toggle {
+    display: inline-flex;
+    flex: none;
+    gap: var(--st-2);
+  }
+
+  .bf:not([data-more]) .bf-date,
+  .bf:not([data-more]) .bf-row--picks {
+    display: none;
+  }
+
+  .bf-date.st-input {
+    flex: 1 1 100%;
+    order: 3;
   }
 
   .bf-row--picks .st-select {
@@ -101,6 +130,87 @@
 
 .bl-total {
   font-weight: 600;
+}
+
+/* phones: each booking is a compact block, code and status on top, the trip with its total, the
+   passenger with their seats, then who sold it. Four lines instead of seven label rows. */
+@media (max-width: 639.98px) {
+  .st-table.bk-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'code status'
+      'trip total'
+      'who seats'
+      'chan chan';
+    align-items: start;
+    gap: var(--st-1) var(--st-4);
+    padding: var(--st-4);
+  }
+
+  .st-table.bk-list tr > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    text-align: start;
+  }
+
+  .st-table.bk-list tr > td::before {
+    content: none;
+  }
+
+  .bk-list .bl-c-code {
+    grid-area: code;
+    align-self: center;
+  }
+
+  .bk-list .bl-c-status {
+    grid-area: status;
+    justify-self: end;
+  }
+
+  .bk-list .bl-c-trip {
+    grid-area: trip;
+    margin-top: var(--st-1);
+  }
+
+  .bk-list .bl-c-total {
+    grid-area: total;
+    justify-self: end;
+    margin-top: var(--st-1);
+  }
+
+  .bk-list .bl-c-who {
+    grid-area: who;
+  }
+
+  .st-table.bk-list tr > td.bl-c-seats {
+    grid-area: seats;
+    justify-self: end;
+    color: var(--st-ink-2);
+    font-size: var(--st-text-sm);
+    text-align: end;
+  }
+
+  .st-table.bk-list tr > td.bl-c-seats::before {
+    content: 'Seats ';
+    color: var(--st-ink-3);
+  }
+
+  .st-table.bk-list tr > td.bl-c-chan {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--st-2);
+    grid-area: chan;
+    margin-top: var(--st-1);
+  }
+
+  .st-table.bk-list tr > td.bl-c-chan::before {
+    content: 'Sold by';
+    color: var(--st-ink-3);
+    font-size: var(--st-text-sm);
+  }
 }
 
 .bl-pages {

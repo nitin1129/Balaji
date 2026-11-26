@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { SearchIcon } from '@/components/icons';
 import { BOOKING_STATUSES, type BookingStatus } from '@/lib/domain/booking';
 import { addDays } from '@/lib/domain/documents';
@@ -39,6 +39,10 @@ export default function BookingFilters({
   const form = useRef<HTMLFormElement>(null);
   const tomorrow = addDays(today, 1);
   const go = () => form.current?.requestSubmit();
+  // phones: the date and the four lists fold under a Filters button, with a count of the ones set
+  const [more, setMore] = useState(false);
+  const customDate = filter.date !== '' && filter.date !== today && filter.date !== tomorrow;
+  const active = [filter.status, showChannel ? filter.channel : '', filter.route, filter.bus, customDate ? filter.date : ''].filter((v) => v !== '' && v !== undefined).length;
   const chip = (date: string, label: string) => (
     <a className="sf-chip" href={bookingsHref(base, { ...filter, date })} aria-current={filter.date === date ? 'page' : undefined}>
       {label}
@@ -51,6 +55,7 @@ export default function BookingFilters({
       key={bookingsHref(base, filter)}
       ref={form}
       className="bf"
+      data-more={more || undefined}
       method="get"
       action={base}
       role="search"
@@ -96,8 +101,17 @@ export default function BookingFilters({
           </label>
           <input id="bf-q" name="q" type="search" className="st-input sf-search__input" placeholder="Code, phone or name" defaultValue={filter.q} maxLength={60} autoComplete="off" />
         </div>
+        <button type="button" className="st-btn st-btn--secondary st-btn--md bf-toggle" aria-expanded={more} aria-controls="bf-picks" onClick={() => setMore(!more)}>
+          <span className="st-btn__label">Filters</span>
+          {active > 0 ? (
+            <span className="sf-chip__count">
+              {active}
+              <span className="sr-only"> set</span>
+            </span>
+          ) : null}
+        </button>
       </div>
-      <div className="bf-row bf-row--picks">
+      <div className="bf-row bf-row--picks" id="bf-picks">
         <label className="sr-only" htmlFor="bf-status">
           Status
         </label>

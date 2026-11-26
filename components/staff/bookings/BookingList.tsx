@@ -38,6 +38,7 @@ export default function BookingList({ rows, hrefOf, empty }: { rows: BookingRow[
           header: 'Booking',
           primary: true,
           col: 'tag',
+          className: 'bl-c-code',
           cell: (r) => (
             <Link className="bl-code" href={hrefOf(r.id)}>
               {r.code}
@@ -47,6 +48,7 @@ export default function BookingList({ rows, hrefOf, empty }: { rows: BookingRow[
         {
           key: 'trip',
           header: 'Trip',
+          className: 'bl-c-trip',
           cell: (r) => (
             <span className="bl-trip">
               <span className="bl-trip__when">
@@ -58,10 +60,11 @@ export default function BookingList({ rows, hrefOf, empty }: { rows: BookingRow[
             </span>
           ),
         },
-        { key: 'seats', header: 'Seats', col: 'num', cell: (r) => <span className="bl-seats">{r.seats.join(', ') || 'None'}</span> },
+        { key: 'seats', header: 'Seats', col: 'num', className: 'bl-c-seats', cell: (r) => <span className="bl-seats">{r.seats.join(', ') || 'None'}</span> },
         {
           key: 'who',
           header: 'Passenger',
+          className: 'bl-c-who',
           cell: (r) => (
             <span className="bl-who">
               <span>
@@ -72,9 +75,9 @@ export default function BookingList({ rows, hrefOf, empty }: { rows: BookingRow[
             </span>
           ),
         },
-        { key: 'total', header: 'Total', align: 'end', col: 'num', cell: (r) => <span className="bl-total">{formatRupees(r.totalPaise)}</span> },
-        { key: 'status', header: 'Status', col: 'status', cell: (r) => <StatusBadge status={r.status} /> },
-        { key: 'channel', header: 'Sold by', col: 'tag', cell: (r) => <Badge tone="plain">{CHANNEL[r.channel]}</Badge> },
+        { key: 'total', header: 'Total', align: 'end', col: 'num', className: 'bl-c-total', cell: (r) => <span className="bl-total">{formatRupees(r.totalPaise)}</span> },
+        { key: 'status', header: 'Status', col: 'status', className: 'bl-c-status', cell: (r) => <StatusBadge status={r.status} /> },
+        { key: 'channel', header: 'Sold by', col: 'tag', className: 'bl-c-chan', cell: (r) => <Badge tone="plain">{CHANNEL[r.channel]}</Badge> },
       ]}
     />
   );
