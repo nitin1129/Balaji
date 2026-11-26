@@ -6,6 +6,7 @@ import { inAgentWindow, isUrgent, queueOrder, routeFor, sideOf, teamAt as teamAt
 import { formatIstTime, formatTimeAgo } from '@/lib/format';
 import type { SessionUser } from '@/lib/roles';
 import { logActivity } from '@/lib/server/activity';
+import { noticeClaimed } from '@/lib/server/notifications';
 import { agentCity, agentsForCities } from '@/lib/server/agents';
 import { tripCounts } from '@/lib/server/desk';
 import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
@@ -267,6 +268,7 @@ export async function claimEnquiry(id: number, actor: SessionUser, now: Date = n
       .where(eq(enquiries.id, id));
     await tx.insert(enquiryEvents).values({ enquiryId: id, kind: 'claimed', text: null, byUser: actor.id, createdAt: now });
     await logActivity(actor.id, 'claim_enquiry', 'enquiry', id, { from: e.status, as: actor.role }, tx);
+    await noticeClaimed(id, actor, tx);
   });
 }
 

@@ -1,9 +1,9 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { env } from '@/lib/env';
 
-export type UploadFolder = 'bus-photos' | 'payments';
+export type UploadFolder = 'bus-photos' | 'private/payments';
 
 /** A refusal the person who uploaded can be shown as it is. */
 export class UploadError extends Error {
@@ -32,6 +32,12 @@ export const MIME: Record<Kind, string> = {
  */
 export const PRIVATE_CREW_FOLDER = 'private/crew';
 
+/**
+ * Payment screenshots sent in a chat: under UPLOAD_DIR but never served by /uploads. Only
+ * /files/payments hands them out, to the people allowed to see that chat (lib/server/chat.ts).
+ */
+export const PRIVATE_PAYMENTS_FOLDER = 'private/payments';
+
 const startsWith = (bytes: Uint8Array, signature: number[], offset = 0) =>
   bytes.length >= offset + signature.length && signature.every((b, i) => bytes[offset + i] === b);
 
@@ -56,6 +62,22 @@ export async function saveImage(file: File, folder: UploadFolder): Promise<{ pat
   const kind = await kindOf(file);
   if (!kind || kind === 'pdf') throw new UploadError('Only JPEG, PNG or WebP images');
   return { path: await store(file, folder, kind) };
+}
+
+/**
+ * Keep a payment screenshot (JPEG, PNG or WebP by its first bytes, under 10 MB) in the private
+ * payments folder. Returns its path relative to UPLOAD_DIR, the media type, the size and the
+ * SHA-256 of its bytes (the same screenshot sent twice has the same hash).
+ */
+export async function savePaymentScreenshot(file: File): Promise<{ path: string; mime: string; bytes: number; sha256: string }> {
+  if (!(file instanceof Blob) || file.size === 0) throw new UploadError('Pick a screenshot first');
+  if (file.size >= MAX_BYTES) throw new UploadError('Images must be under 10 MB');
+  const kind = await kindOf(file);
+  if (!kind || kind === 'pdf') throw new UploadError('Only JPEG, PNG or WebP images');
+  const sha256 = createHash('sha256')
+    .update(new Uint8Array(await file.arrayBuffer()))
+    .digest('hex');
+  return { path: await store(file, PRIVATE_PAYMENTS_FOLDER, kind), mime: MIME[kind], bytes: file.size, sha256 };
 }
 
 const kindOf = async (file: File) => detect(new Uint8Array(await file.slice(0, 12).arrayBuffer()));

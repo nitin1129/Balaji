@@ -7,6 +7,8 @@ import { initials } from '@/lib/format';
 import { roleTitle, type SessionUser } from '@/lib/roles';
 import { signOutAction } from '@/lib/server/auth-actions';
 import { clearOfflineCopies } from './conductor/OfflineReady';
+import { useBadges } from './badges';
+import NavBadge from './NavBadge';
 import { NAV, currentNav, type StaffSection } from './nav';
 
 const HOME_LABEL: Record<StaffSection, string> = {
@@ -39,6 +41,7 @@ async function signOutHere(section: StaffSection): Promise<void> {
 
 const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section, pathname, drawer, open, onClose }, ref) {
   const current = currentNav(section, pathname);
+  const badges = useBadges(pathname).nav;
   const homeHref = NAV[section][0]?.items[0]?.href ?? '/';
   const modal = drawer && open;
 
@@ -94,6 +97,7 @@ const Sidebar = forwardRef<HTMLElement, Props>(function Sidebar({ user, section,
                     <Link className={`st-nav__item${isCurrent ? ' is-current' : ''}`} href={item.href} aria-current={isCurrent ? 'page' : undefined}>
                       <IconEl />
                       <span className="st-nav__text">{item.label}</span>
+                      <NavBadge n={badges[item.key]} />
                     </Link>
                   </li>
                 );

@@ -4,6 +4,7 @@ import { bookingItems, bookingPassengers, bookings, buses, commissionEntries, en
 import { addDays } from '@/lib/domain/documents';
 import { istDateKey } from '@/lib/format';
 import type { SessionUser } from '@/lib/roles';
+import { chatsWaiting } from '@/lib/server/chat';
 import { cancellationsWeek } from '@/lib/server/cancellations';
 import { listCrew } from '@/lib/server/crew';
 import { documentsNeedingRenewal, type RenewalEntry } from '@/lib/server/crew-documents';
@@ -240,9 +241,9 @@ export async function loadAgentRanking(now: Date, database: DbOrTx = appDb): Pro
     .sort((a, b) => b.bookings - a.bookings || b.takingsPaise - a.takingsPaise || a.name.localeCompare(b.name));
 }
 
-// TODO(step6-8): customer chats waiting for the ticket team (chat tables).
-export async function loadChatsWaiting(_viewer: SessionUser, _now: Date, _database: DbOrTx = appDb): Promise<ChatsWaiting | null> {
-  return null;
+/** Customers' chats whose latest message is the customer's, on the team side (lib/server/chat.ts). */
+export async function loadChatsWaiting(viewer: SessionUser, now: Date, database: DbOrTx = appDb): Promise<ChatsWaiting | null> {
+  return chatsWaiting(viewer, now, database);
 }
 
 /* ---------- admin ---------- */

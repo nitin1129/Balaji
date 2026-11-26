@@ -4,6 +4,7 @@ import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { agentProfiles, bookings, buses, routes, stops, trips, users } from '@/lib/db/schema';
 import { tidyCity } from '@/lib/domain/queue';
 import { logActivity } from '@/lib/server/activity';
+import { noticeAgentSignup } from '@/lib/server/notifications';
 import { tripCounts } from '@/lib/server/desk';
 import { getSettings } from '@/lib/server/settings';
 import {
@@ -85,6 +86,7 @@ export async function signUpAgent(input: AgentSignupInput, database: DbOrTx = ap
       const id = Number(res.insertId);
       await tx.insert(agentProfiles).values({ userId: id, city, businessName: businessName || null, address: address || null });
       await logActivity(id, 'agent_sign_up', 'user', id, { city }, tx);
+      await noticeAgentSignup(id, tx);
       return id;
     });
   } catch (error) {

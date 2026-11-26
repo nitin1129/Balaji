@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { env } from '@/lib/env';
 import { sweepExpired } from '@/lib/server/holds';
 import { logError } from '@/lib/server/log';
+import { sweepNotices } from '@/lib/server/notifications';
 
 /*
  * GET /api/cron/sweep: lets run-out seat holds go for good (sweepExpired). Called by the hosting
@@ -30,8 +31,10 @@ export async function GET(request: Request): Promise<Response> {
   }
   if (!rightKey(request.headers.get('x-cron-key'), secret)) return NOT_FOUND();
   try {
-    const swept = await sweepExpired(new Date());
-    return Response.json({ ok: true, ...swept }, { headers: { 'cache-control': 'no-store' } });
+    const now = new Date();
+    const swept = await sweepExpired(now);
+    const notices = await sweepNotices(now);
+    return Response.json({ ok: true, ...swept, notices }, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     logError('cron sweep failed', error);
     return Response.json({ ok: false }, { status: 500, headers: { 'cache-control': 'no-store' } });

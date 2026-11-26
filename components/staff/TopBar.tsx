@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { forwardRef } from 'react';
 import { CalendarIcon, MenuIcon, RadioIcon } from '@/components/icons';
+import Bell from './Bell';
 import { currentNav, type StaffSection } from './nav';
 
 type Props = {
@@ -58,6 +59,7 @@ const TopBar = forwardRef<HTMLButtonElement, Props>(function TopBar({ section, p
       )}
 
       <div className="st-top__end">
+        <Bell pathname={pathname} />
         <span className="st-top__date">
           <CalendarIcon />
           <time suppressHydrationWarning>{today}</time>

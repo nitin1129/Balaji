@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import ChatPanel from '@/components/chat/ChatPanel';
 import EnquiryPanel from '@/components/staff/queue/EnquiryPanel';
 import { getEnquiryForDesk } from '@/lib/server/enquiry-desk';
 import { getQueueItem } from '@/lib/server/enquiry-queue';
@@ -17,5 +18,13 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
   // routing first: the team never sees an enquiry an agent has, or one still in the agents' window
   const [e, q] = enquiryId ? await Promise.all([getEnquiryForDesk(enquiryId, me, now), getQueueItem(enquiryId, me, now)]) : [null, null];
   if (!e || !q) notFound();
-  return <EnquiryPanel e={e} q={q} me={me} base="/admin" now={now} />;
+  return (
+    <>
+      <EnquiryPanel e={e} q={q} me={me} base="/admin" now={now} />
+      <div className="ch-pair">
+        <ChatPanel enquiryId={e.id} thread="customer" />
+        <ChatPanel enquiryId={e.id} thread="conductor" />
+      </div>
+    </>
+  );
 }

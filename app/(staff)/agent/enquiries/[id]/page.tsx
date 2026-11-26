@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import ChatPanel from '@/components/chat/ChatPanel';
 import Badge from '@/components/staff/Badge';
 import PageHeader from '@/components/staff/PageHeader';
 import { telOf } from '@/components/staff/agents/AgentInbox';
@@ -205,6 +206,12 @@ export default async function AgentEnquiryPage({ params }: { params: Promise<{ i
         </div>
       </div>
 
+      {mine ? (
+        <div className="ch-pair">
+          <ChatPanel enquiryId={q.id} thread="customer" />
+          <ChatPanel enquiryId={q.id} thread="conductor" />
+        </div>
+      ) : null}
     </div>
   );
 }

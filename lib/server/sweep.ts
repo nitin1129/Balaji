@@ -3,6 +3,7 @@
 import { db as appDb } from '@/lib/db/client';
 import { sweepExpired } from '@/lib/server/holds';
 import { logError } from '@/lib/server/log';
+import { sweepNotices } from '@/lib/server/notifications';
 
 /* Staff pages make run-out holds permanent before they read seats or bookings. A page load does a
    small batch (20, oldest first); the cron route does the rest. Reads already treat a run-out hold as
@@ -15,6 +16,8 @@ export async function sweepFirst(now: Date = new Date(), tripId?: number): Promi
   try {
     if (tripId) await sweepExpired(now, appDb, PAGE_SWEEP_LIMIT, { tripId });
     await sweepExpired(now, appDb, PAGE_SWEEP_LIMIT);
+    // enquiries past the agents' window move to the team, escalated seat requests: notices, once each
+    await sweepNotices(now);
   } catch (error) {
     logError('Sweeping run-out holds failed', error);
   }

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const holds = vi.hoisted(() => ({ sweepExpired: vi.fn() }));
 vi.mock('@/lib/server/holds', () => holds);
+const notices = vi.hoisted(() => ({ sweepNotices: vi.fn() }));
+vi.mock('@/lib/server/notifications', () => notices);
 
 const KEY = 'a-cron-key-long-enough-1234';
 
@@ -9,6 +11,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetModules();
   holds.sweepExpired.mockReset();
+  notices.sweepNotices.mockReset();
 });
 
 async function call(headers: Record<string, string> = {}) {
@@ -35,9 +38,11 @@ describe('GET /api/cron/sweep', () => {
   it('sweeps with the right key and says what it did', async () => {
     vi.stubEnv('CRON_SECRET', KEY);
     holds.sweepExpired.mockResolvedValue({ holds: 2, requests: 1, enquiries: 0 });
+    notices.sweepNotices.mockResolvedValue(1);
     const res = await call({ 'x-cron-key': KEY });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, holds: 2, requests: 1, enquiries: 0 });
+    expect(await res.json()).toEqual({ ok: true, holds: 2, requests: 1, enquiries: 0, notices: 1 });
+    expect(notices.sweepNotices).toHaveBeenCalledTimes(1);
     expect(holds.sweepExpired).toHaveBeenCalledTimes(1);
     expect(holds.sweepExpired.mock.calls[0][0]).toBeInstanceOf(Date);
   });

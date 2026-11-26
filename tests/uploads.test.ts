@@ -44,10 +44,10 @@ describe('saveImage', () => {
 
   it('takes the extension from what the bytes are, not from the file name', async () => {
     const { saveImage } = await import('@/lib/server/uploads');
-    const a = await saveImage(file(JPEG, 'photo.png'), 'payments');
-    const b = await saveImage(file(WEBP, 'photo.jpg'), 'payments');
-    expect(a.path).toMatch(/^payments\/[0-9a-f]{32}\.jpg$/);
-    expect(b.path).toMatch(/^payments\/[0-9a-f]{32}\.webp$/);
+    const a = await saveImage(file(JPEG, 'photo.png'), 'private/payments');
+    const b = await saveImage(file(WEBP, 'photo.jpg'), 'private/payments');
+    expect(a.path).toMatch(/^private\/payments\/[0-9a-f]{32}\.jpg$/);
+    expect(b.path).toMatch(/^private\/payments\/[0-9a-f]{32}\.webp$/);
   });
 
   it('gives two uploads of the same file different names', async () => {
@@ -59,9 +59,9 @@ describe('saveImage', () => {
 
   it('creates the folder when it is missing', async () => {
     const { saveImage } = await import('@/lib/server/uploads');
-    expect(fs.existsSync(path.join(uploadDir, 'payments'))).toBe(false);
-    await saveImage(file(PNG, 'a.png'), 'payments');
-    expect(fs.existsSync(path.join(uploadDir, 'payments'))).toBe(true);
+    expect(fs.existsSync(path.join(uploadDir, 'private', 'payments'))).toBe(false);
+    await saveImage(file(PNG, 'a.png'), 'private/payments');
+    expect(fs.existsSync(path.join(uploadDir, 'private', 'payments'))).toBe(true);
   });
 
   it('refuses a text file named x.jpg', async () => {
@@ -234,5 +234,35 @@ describe('GET /uploads/[...path]', () => {
   it('does not serve a directory', async () => {
     fs.mkdirSync(path.join(uploadDir, 'folder.png'));
     expect((await call(['folder.png'])).status).toBe(404);
+  });
+});
+
+describe('savePaymentScreenshot', () => {
+  it('keeps a screenshot in the private payments folder with its SHA-256', async () => {
+    const { savePaymentScreenshot } = await import('@/lib/server/uploads');
+    const { createHash } = await import('node:crypto');
+    const saved = await savePaymentScreenshot(file(PNG, 'pay.png', 'image/png'));
+    expect(saved.path).toMatch(/^private\/payments\/[0-9a-f]{32}\.png$/);
+    expect(saved.mime).toBe('image/png');
+    expect(saved.bytes).toBe(PNG.length);
+    expect(saved.sha256).toBe(createHash('sha256').update(PNG).digest('hex'));
+    expect(fs.readFileSync(path.join(uploadDir, saved.path)).equals(PNG)).toBe(true);
+  });
+
+  it('gives the same hash to the same bytes sent twice, under two names', async () => {
+    const { savePaymentScreenshot } = await import('@/lib/server/uploads');
+    const a = await savePaymentScreenshot(file(JPEG, 'a.jpg'));
+    const b = await savePaymentScreenshot(file(JPEG, 'b.jpg'));
+    expect(a.sha256).toBe(b.sha256);
+    expect(a.path).not.toBe(b.path);
+  });
+
+  it('refuses HTML named .jpg, a PDF, and 10 MB', async () => {
+    const { savePaymentScreenshot } = await import('@/lib/server/uploads');
+    await expect(savePaymentScreenshot(file('<html><script>alert(1)</script></html>', 'pay.jpg', 'image/jpeg'))).rejects.toThrow('Only JPEG, PNG or WebP images');
+    await expect(savePaymentScreenshot(file(PDF, 'pay.pdf'))).rejects.toThrow('Only JPEG, PNG or WebP images');
+    const big = new File([new Uint8Array(10 * 1024 * 1024)], 'big.png');
+    await expect(savePaymentScreenshot(big)).rejects.toThrow('Images must be under 10 MB');
+    expect(fs.existsSync(path.join(uploadDir, 'private', 'payments'))).toBe(false);
   });
 });

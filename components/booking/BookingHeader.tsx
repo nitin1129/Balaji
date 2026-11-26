@@ -2,6 +2,7 @@ import SignOutButton from '@/components/auth/SignOutButton';
 import Wordmark from '@/components/auth/Wordmark';
 import { BackIcon } from '@/components/auth/icons';
 import { homeFor, roleTitle, type SessionUser } from '@/lib/roles';
+import ChatDot from '@/components/chat/ChatDot';
 import ReturnLink from './ReturnLink';
 
 /**
@@ -40,6 +41,7 @@ export default function BookingHeader({
                 {me.role === 'customer' ? (
                   <a className="bk-hbtn" href="/account" aria-current={here === '/account' ? 'page' : undefined}>
                     My trips
+                    <ChatDot />
                   </a>
                 ) : (
                   <a className="bk-hbtn" href={homeFor(me.role)}>

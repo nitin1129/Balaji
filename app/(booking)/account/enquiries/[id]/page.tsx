@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
 import CancelEnquiry from '@/components/booking/CancelEnquiry';
+import ChatPanel from '@/components/chat/ChatPanel';
 import { CheckIcon, TicketIcon } from '@/components/booking/icons';
 import { canCancel, cancelledByCustomer, enquiryTimeline, GENDERS, heldLine, quoteWords, STATUS_CHIP } from '@/lib/domain/enquiry';
 import { formatIstDate, formatIstDateTime, formatIstTime, formatPhone, formatRupees } from '@/lib/format';
@@ -216,6 +217,10 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
               <p className="bk-cx__done">This bus has left, so this enquiry can no longer change.</p>
             ) : null}
           </div>
+        </div>
+
+        <div className="ch-mount">
+          <ChatPanel enquiryId={e.id} thread="customer" />
         </div>
       </main>
 

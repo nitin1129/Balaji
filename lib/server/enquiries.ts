@@ -20,6 +20,7 @@ import { getSettings } from '@/lib/server/settings';
 import { logActivity } from '@/lib/server/activity';
 import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
 import { routingFor } from '@/lib/server/enquiry-queue';
+import { noticeNewEnquiry } from '@/lib/server/notifications';
 import { enquiryBookings } from '@/lib/server/enquiry-desk';
 import { lapseRequests, lockTripForSeats, removeLegs, seatTransaction } from '@/lib/server/holds';
 import { getTripSeatMap, TripMapError } from '@/lib/server/seatmap';
@@ -218,6 +219,7 @@ export async function createEnquiry(
     });
     const id = Number(res.insertId);
     await tx.insert(enquiryEvents).values({ enquiryId: id, kind: 'sent', byUser: customerId, createdAt: now });
+    await noticeNewEnquiry(id, routing, tx);
     await logActivity(
       customerId,
       'send_enquiry',

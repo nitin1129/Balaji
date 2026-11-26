@@ -1,0 +1,607 @@
+/* The chat panel (components/chat). One stylesheet for both faces: on staff pages it takes the
+   staff tokens, on booking pages the booking ones (each layout defines only its own set, so the
+   first var() that exists wins). Every class starts with `ch-`.
+   The one bold move: your own messages sit on the night colour of the sidebar and the booking
+   header, so "mine" reads at a glance without leaning on the brand red (which means errors here). */
+
+.ch {
+  --ch-bg: var(--st-surface, var(--bk-card, oklch(0.995 0.004 85)));
+  --ch-soft: var(--st-surface-2, var(--bk-paper, oklch(0.965 0.012 80)));
+  --ch-soft-2: var(--st-surface-3, var(--bk-board, oklch(0.95 0.028 88)));
+  --ch-line: var(--st-line, var(--bk-line, oklch(0.86 0.018 70)));
+  --ch-line-strong: var(--st-line-strong, var(--bk-line-strong, oklch(0.74 0.025 60)));
+  --ch-ink: var(--st-ink, var(--bk-ink, oklch(0.24 0.03 35)));
+  --ch-ink-2: var(--st-ink-2, var(--bk-ink-2, oklch(0.45 0.035 45)));
+  --ch-ink-3: var(--st-ink-3, var(--bk-ink-3, oklch(0.53 0.025 50)));
+  --ch-night: var(--st-side, var(--bk-night, oklch(0.2 0.035 28)));
+  --ch-on-night: var(--st-side-ink, oklch(0.95 0.025 88));
+  --ch-on-night-2: var(--st-side-ink-2, oklch(0.8 0.025 80));
+  --ch-red: var(--st-red, var(--bk-red, oklch(0.52 0.19 27)));
+  --ch-red-hover: var(--st-red-hover, var(--bk-red-deep, oklch(0.47 0.18 27)));
+  --ch-on-red: var(--st-on-red, oklch(0.985 0.01 85));
+  --ch-err: var(--st-danger, var(--bk-err, oklch(0.47 0.17 27)));
+  --ch-err-bg: var(--st-danger-bg, var(--bk-err-bg, oklch(0.965 0.025 25)));
+  --ch-err-line: var(--st-danger-line, var(--bk-err-line, oklch(0.86 0.07 25)));
+  --ch-warn: var(--st-warning, oklch(0.5 0.11 70));
+  --ch-warn-bg: var(--st-warning-bg, oklch(0.96 0.045 85));
+  --ch-warn-line: var(--st-warning-line, oklch(0.86 0.08 80));
+  --ch-focus: var(--st-focus, oklch(0.52 0.19 27));
+  --ch-ease: var(--st-ease, var(--bk-ease, cubic-bezier(0.2, 0, 0, 1)));
+  --ch-r: 12px;
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--ch-line);
+  border-radius: var(--ch-r);
+  background: var(--ch-bg);
+  color: var(--ch-ink);
+  font-family: inherit;
+  overflow: hidden;
+}
+
+.ch__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--ch-line);
+}
+
+.ch__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.ch__who {
+  margin: 2px 0 0;
+  color: var(--ch-ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+/* ---------- the messages ---------- */
+
+.ch__scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: clamp(260px, 52vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--ch-soft);
+  scroll-padding-bottom: 12px;
+}
+
+.ch__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: auto 0 0;
+  padding: 16px 12px 12px;
+  list-style: none;
+}
+
+.ch__empty {
+  margin: auto;
+  max-width: 30ch;
+  padding: 24px 16px;
+  color: var(--ch-ink-3);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.ch-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: min(82%, 34rem);
+}
+
+.ch-msg--mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+/* a new speaker gets air above their first message */
+.ch-msg--first {
+  margin-top: 8px;
+}
+
+.ch-msg__name {
+  margin: 0 0 3px 4px;
+  color: var(--ch-ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ch-msg__bubble {
+  padding: 8px 12px 6px;
+  border: 1px solid var(--ch-line);
+  border-radius: 14px 14px 14px 4px;
+  background: var(--ch-bg);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ch-msg--mine .ch-msg__bubble {
+  border-color: transparent;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--ch-night);
+  color: var(--ch-on-night);
+}
+
+.ch-msg__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 4px 0;
+  color: var(--ch-ink-3);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-msg--sending .ch-msg__bubble {
+  opacity: 0.72;
+}
+
+.ch-msg--failed .ch-msg__bubble {
+  border-color: var(--ch-err-line);
+  background: var(--ch-err-bg);
+  color: var(--ch-ink);
+}
+
+.ch-msg__retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ch-err);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ch-msg__retry:hover {
+  background: var(--ch-err-bg);
+}
+
+.ch-msg__retry .st-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.ch-msg__img {
+  display: block;
+  border-radius: 10px;
+  overflow: hidden;
+  line-height: 0;
+  border: 1px solid var(--ch-line);
+  background: var(--ch-soft-2);
+}
+
+.ch-msg__img img {
+  display: block;
+  width: auto;
+  max-width: min(240px, 100%);
+  height: auto;
+  max-height: 260px;
+  object-fit: cover;
+}
+
+.ch-msg__img:focus-visible {
+  outline: 2px solid var(--ch-focus);
+  outline-offset: 2px;
+}
+
+.ch-dup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--ch-warn-line);
+  border-radius: 999px;
+  background: var(--ch-warn-bg);
+  color: var(--ch-warn);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ch-pay {
+  padding: 10px 12px;
+  border: 1px dashed var(--ch-line-strong);
+  border-radius: 12px;
+  background: var(--ch-bg);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.ch-pay strong {
+  display: block;
+  font-weight: 650;
+}
+
+/* Bus Radio's own lines: centred, between two hairlines */
+.ch-sys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  color: var(--ch-ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.ch-sys::before,
+.ch-sys::after {
+  content: '';
+  flex: 1;
+  min-width: 16px;
+  border-top: 1px solid var(--ch-line);
+}
+
+.ch-sys__text {
+  max-width: 70%;
+}
+
+.ch__newpill {
+  position: sticky;
+  bottom: 10px;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin: -46px 0 10px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ch-night);
+  color: var(--ch-on-night);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  box-shadow: 0 6px 18px -6px oklch(0.2 0.03 30 / 0.45);
+  cursor: pointer;
+}
+
+.ch__newpill:focus-visible {
+  outline: 2px solid var(--ch-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- suggested questions ---------- */
+
+.ch__chips {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.ch__chips::-webkit-scrollbar {
+  display: none;
+}
+
+.ch-chip {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ch-line-strong);
+  border-radius: 999px;
+  background: var(--ch-bg);
+  color: var(--ch-ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms var(--ch-ease), border-color 150ms var(--ch-ease);
+}
+
+.ch-chip:hover {
+  border-color: var(--ch-ink-3);
+  background: var(--ch-soft);
+}
+
+.ch-chip:focus-visible {
+  outline: 2px solid var(--ch-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- composer ---------- */
+
+.ch__form {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 10px 12px 12px;
+}
+
+.ch__field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.ch__input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 160px;
+  padding: 11px 12px;
+  border: 1px solid var(--ch-line-strong);
+  border-radius: 12px;
+  background: var(--ch-bg);
+  color: var(--ch-ink);
+  font: inherit;
+  font-size: 1rem; /* 16px: no zoom-in on phones */
+  line-height: 1.35;
+  resize: none;
+  field-sizing: content;
+}
+
+.ch__input::placeholder {
+  color: var(--ch-ink-3);
+}
+
+.ch__input:focus-visible {
+  outline: 2px solid var(--ch-focus);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.ch__count {
+  margin: 4px 2px 0;
+  color: var(--ch-ink-3);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ch__count[data-over] {
+  color: var(--ch-err);
+  font-weight: 600;
+}
+
+.ch-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--ch-line-strong);
+  border-radius: 12px;
+  background: var(--ch-bg);
+  color: var(--ch-ink-2);
+  cursor: pointer;
+  transition: background-color 150ms var(--ch-ease), color 150ms var(--ch-ease), scale 150ms var(--ch-ease);
+}
+
+.ch-btn .st-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.ch-btn:hover {
+  background: var(--ch-soft);
+  color: var(--ch-ink);
+}
+
+.ch-btn:active {
+  scale: 0.96;
+}
+
+.ch-btn:focus-visible {
+  outline: 2px solid var(--ch-focus);
+  outline-offset: 2px;
+}
+
+.ch-btn--send {
+  border-color: transparent;
+  background: var(--ch-red);
+  color: var(--ch-on-red);
+}
+
+.ch-btn--send:hover {
+  background: var(--ch-red-hover);
+  color: var(--ch-on-red);
+}
+
+.ch-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  scale: 1;
+}
+
+.ch__note {
+  margin: 0;
+  padding: 12px 16px 14px;
+  color: var(--ch-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.ch__error {
+  margin: 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--ch-err-line);
+  border-radius: 10px;
+  background: var(--ch-err-bg);
+  color: var(--ch-err);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.ch__error + .ch__form {
+  padding-top: 8px;
+}
+
+.ch-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- the conductor's chat list ---------- */
+
+.ch-threads {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ch-line);
+  border-radius: var(--ch-r);
+  background: var(--ch-bg);
+  list-style: none;
+  overflow: hidden;
+}
+
+.ch-threads li + li {
+  border-top: 1px solid var(--ch-line);
+}
+
+.ch-thread {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 16px;
+  color: var(--ch-ink);
+  text-decoration: none;
+}
+
+.ch-thread:hover {
+  background: var(--ch-soft);
+}
+
+.ch-thread:focus-visible {
+  outline: 2px solid var(--ch-focus);
+  outline-offset: -2px;
+}
+
+.ch-thread__what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.ch-thread__title {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ch-thread__sub {
+  color: var(--ch-ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.ch-thread__count {
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--ch-red);
+  color: var(--ch-on-red);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 479.98px) {
+  .ch {
+    border-radius: 10px;
+  }
+  .ch__head {
+    padding: 12px 14px 10px;
+  }
+  .ch__scroll {
+    height: clamp(240px, 56vh, 480px);
+  }
+  .ch-msg {
+    max-width: 88%;
+  }
+  .ch__form {
+    padding: 8px 10px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ch-chip,
+  .ch-btn {
+    transition: none;
+  }
+  .ch-btn:active {
+    scale: 1;
+  }
+}
+
+/* where a page drops the panel in */
+.ch-mount {
+  max-width: 46rem;
+  margin-top: 24px;
+}
+
+.ch-mount:empty {
+  display: none;
+}
+
+/* the unread dot on My trips (BookingHeader) */
+.ch-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  background: var(--bk-red, oklch(0.52 0.19 27));
+  box-shadow: 0 0 0 2px var(--bk-cream-hi, oklch(0.97 0.025 92));
+  vertical-align: middle;
+}
+
+/* two panels side by side on wide screens (an agent's customer and conductor chats) */
+.ch-pair {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+@media (min-width: 1100px) {
+  .ch-pair:has(> .ch + .ch) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ch-pair:not(:has(> .ch + .ch)) {
+    max-width: 46rem;
+  }
+}

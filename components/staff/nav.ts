@@ -19,6 +19,7 @@ import {
   WalletIcon,
   type Icon,
 } from '@/components/icons';
+import { ChatIcon } from '@/components/chat/icons';
 
 /* The staff sidebar, one list per area. An item with an `href` is a page that exists; an item
    without one is shown greyed with its tag ("Soon" = this stage, "Later" = a later stage) and is
@@ -49,7 +50,8 @@ export type NavKey =
   | 'my-bookings'
   | 'settings'
   | 'home'
-  | 'requests';
+  | 'requests'
+  | 'chats';
 
 export type NavItem = {
   key: NavKey;
@@ -123,6 +125,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'my-trips', label: 'My trips', icon: BusIcon, href: '/conductor' },
         { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/conductor/requests' },
         { key: 'payments', label: 'Payments to check', icon: WalletIcon, href: '/conductor/payments' },
+        { key: 'chats', label: 'Chats', icon: ChatIcon, href: '/conductor/chats' },
       ],
     },
   ],
