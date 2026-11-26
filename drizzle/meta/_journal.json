@@ -71,6 +71,13 @@
       "when": 1795671016594,
       "tag": "0009_agents_chat_payments_cancellations",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1795680122346,
+      "tag": "0010_trip_agent_chats",
+      "breakpoints": true
     }
   ]
 }

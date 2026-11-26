@@ -138,6 +138,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       items: [
         { key: 'home', label: 'Home', icon: HomeIcon, href: '/agent' },
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/agent/trips' },
+        { key: 'chats', label: 'Chats', icon: ChatIcon, href: '/agent/chats' },
         { key: 'commission', label: 'Commission', icon: WalletIcon, href: '/agent/commission' },
       ],
     },

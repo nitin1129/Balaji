@@ -655,22 +655,30 @@ export const outbox = mysqlTable(
 /* ---------- chat and notifications (step 6) ---------- */
 
 /**
- * One thread per enquiry and kind, opened on its first message. `customer`: the customer and whoever
- * owns the enquiry. `conductor`: the claiming agent and the trip's conductor (admin can read).
+ * A chat thread. Per enquiry and kind (enquiry_id set): `customer` is the customer and whoever owns
+ * the enquiry; `conductor` is the claiming agent and the trip's conductor (admin can read).
+ * Per trip and agent (kind `trip`, trip_id and agent_id set, enquiry_id null): one agent and that
+ * trip's conductor, whoever the conductor is now (admin can read).
  */
 export const chatThreads = mysqlTable(
   'chat_threads',
   {
     id: id(),
-    enquiryId: idRef('enquiry_id')
-      .notNull()
-      .references(() => enquiries.id, { onDelete: 'restrict' }),
-    kind: mysqlEnum('kind', ['customer', 'conductor']).notNull(),
+    enquiryId: idRef('enquiry_id').references(() => enquiries.id, { onDelete: 'restrict' }),
+    kind: mysqlEnum('kind', ['customer', 'conductor', 'trip']).notNull(),
+    tripId: idRef('trip_id').references(() => trips.id, { onDelete: 'restrict' }),
+    agentId: idRef('agent_id').references(() => users.id, { onDelete: 'restrict' }),
     /** Stamped with each message, for lists ordered by the latest. */
     lastMessageAt: at('last_message_at'),
     createdAt: createdAtDt(),
   },
-  (t) => [uniqueIndex('chat_threads_enquiry_kind_unique').on(t.enquiryId, t.kind), index('chat_threads_kind_last_idx').on(t.kind, t.lastMessageAt)],
+  (t) => [
+    uniqueIndex('chat_threads_enquiry_kind_unique').on(t.enquiryId, t.kind),
+    index('chat_threads_kind_last_idx').on(t.kind, t.lastMessageAt),
+    // a (trip, agent) thread is one; enquiry threads leave both null, which a unique key allows many of
+    uniqueIndex('chat_threads_trip_agent_unique').on(t.tripId, t.agentId),
+    index('chat_threads_agent_last_idx').on(t.agentId, t.lastMessageAt),
+  ],
 );
 
 /**

@@ -8,10 +8,13 @@ import { bpsWords } from '@/lib/domain/queue';
 import { formatIstDate, formatIstDateTime, formatPhone, initials } from '@/lib/format';
 import CommissionCard from '@/components/staff/agents/CommissionCard';
 import { getAgent } from '@/lib/server/agents';
+import { agentTripChatsForAdmin } from '@/lib/server/chat';
+import { ChatIcon } from '@/components/chat/icons';
 import { requireRole } from '@/lib/server/guard';
 import { activityFor } from '@/lib/server/overview';
 import { getSettings } from '@/lib/server/settings';
 import '@/styles/staff/agents.css';
+import '@/styles/chat.css';
 
 export const metadata: Metadata = { title: 'Agent · Bus Radio admin' };
 
@@ -22,13 +25,13 @@ const telOf = (phone: string) => (/^\d{10}$/.test(phone) ? `tel:+91${phone}` : `
  * "I called" tick, or (approved) switching them off or on; their commission rate; what has happened.
  */
 export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole('admin');
+  const me = await requireRole('admin');
   const { id } = await params;
   const agentId = /^\d{1,15}$/.test(id) ? Number(id) : 0;
   const [agent, settings] = await Promise.all([getAgent(agentId), getSettings()]);
   if (!agent) notFound();
   const now = new Date();
-  const activity = await activityFor('user', agent.id, 20, undefined, { exclude: ['sign_in'] });
+  const [activity, chats] = await Promise.all([activityFor('user', agent.id, 20, undefined, { exclude: ['sign_in'] }), agentTripChatsForAdmin(agent.id, me)]);
   const rate = agent.commissionBps ?? settings.agentCommissionBps;
   const phone = formatPhone(agent.phone);
 
@@ -92,6 +95,28 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
             )}
             <CommissionRatePanel agent={{ id: agent.id, commissionBps: agent.commissionBps }} defaultBps={settings.agentCommissionBps} />
             <CommissionCard agentId={agent.id} name={agent.name} />
+            <InfoCard id="ag-card-chats" icon={ChatIcon} title="Chats with conductors" meta="You can read these. Only the agent and each trip’s conductor write in them.">
+              {chats.length === 0 ? (
+                <p className="py-muted">No chats yet.</p>
+              ) : (
+                <ul className="ch-threads ag-admin-chats">
+                  {chats.map((c) => (
+                    <li key={c.threadId}>
+                      <a className="ch-thread" href={c.href}>
+                        <span className="ch-thread__what">
+                          <span className="ch-thread__title">{c.title}</span>
+                          <span className="ch-thread__sub">
+                            {c.sub}
+                            {c.lastAt ? `. Last message ${formatIstDateTime(c.lastAt, now)}` : ''}
+                          </span>
+                          {c.preview ? <span className="ch-thread__sub ag-chat-preview">{c.preview}</span> : null}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </InfoCard>
           </>
         }
         side={<Timeline entries={activity} now={now} />}

@@ -10,7 +10,7 @@ import { requireRole } from '@/lib/server/guard';
 
 export const metadata: Metadata = { title: 'Chats · Bus Radio conductor' };
 
-/** /conductor/chats: the agents' chats about seats on this conductor's trips, latest first. */
+/** /conductor/chats: the agents' chats about seats on this conductor's trips (per enquiry, or about the whole trip), latest first. */
 export default async function ConductorChats() {
   const me = await requireRole('conductor');
   const threads = await conductorThreads(me);
@@ -20,7 +20,7 @@ export default async function ConductorChats() {
       <PageHeader title="Chats" description="Agents ask here about seats on your trips, and forward their customers’ payment screenshots." />
       {threads.length === 0 ? (
         <EmptyState icon={ChatIcon} title="No chats yet">
-          When an agent picks up an enquiry for one of your trips and writes to you, the chat shows here.
+          When an agent writes to you about one of your trips, the chat shows here.
         </EmptyState>
       ) : (
         <ul className="ch-threads">
@@ -32,6 +32,7 @@ export default async function ConductorChats() {
                     {t.agent}, {t.fromCity} to {t.toCity}
                   </span>
                   <span className="ch-thread__sub">
+                    {t.kind === 'trip' ? 'About your trip: ' : ''}
                     {t.routeName}, {formatIstDate(t.departAt)} {formatIstTime(t.departAt)}
                     {t.lastAt ? `. Last message ${formatIstDateTime(t.lastAt, now)}` : ''}
                   </span>

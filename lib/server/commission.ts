@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
-import { agentProfiles, bookings, commissionEntries, commissionPayouts, users } from '@/lib/db/schema';
+import { agentProfiles, bookings, cancellations, commissionEntries, commissionPayouts, routes, stops, trips, users } from '@/lib/db/schema';
+import { bookingCommission, commissionTotals, lineState, type CommissionTotals, type LineState } from '@/lib/domain/commission';
 import { cleanUtr } from '@/lib/domain/booking';
 import { commissionFor, formatPaise, utrTail } from '@/lib/domain/upi';
 import { istDateKey } from '@/lib/format';
@@ -222,4 +224,105 @@ export async function payoutsFor(agentId: number, database: DbOrTx = appDb) {
     .where(eq(commissionPayouts.agentId, agentId))
     .orderBy(desc(commissionPayouts.createdAt), desc(commissionPayouts.id))
     .limit(50);
+}
+
+export type CommissionLine = {
+  bookingId: number;
+  code: string;
+  trip: { routeName: string; fromCity: string; toCity: string; departAt: Date };
+  totalPaise: number;
+  bps: number;
+  /** total × rate, rounded down to the paisa. */
+  formulaPaise: number;
+  /** What the ledger holds: what counts and what is shown. */
+  earnedPaise: number;
+  matches: boolean;
+  earnedAt: Date;
+  state: LineState;
+  /** The payout the earned entry went out in. */
+  earnedPayout: { id: number; at: Date } | null;
+  reversal: { amountPaise: number; at: Date; payout: { id: number; at: Date } | null; cancellation: { id: number; status: string; requestedAt: Date } | null } | null;
+};
+
+export type CommissionBreakdown = { totals: CommissionTotals; lines: CommissionLine[] };
+
+const lineFrom = alias(stops, 'cm_from_stop');
+const lineTo = alias(stops, 'cm_to_stop');
+
+/**
+ * One agent's commission, booking by booking, from the ledger (the source of truth): the fare total,
+ * the rate snapshot, the formula and the stored amount, and whether it was earned, paid (with the
+ * payout) or reversed (with the cancellation). The totals come from the same entries and the payouts.
+ */
+export async function commissionBreakdown(agentId: number, database: DbOrTx = appDb): Promise<CommissionBreakdown> {
+  const [rows, payouts] = await Promise.all([
+    database
+      .select({
+        bookingId: commissionEntries.bookingId,
+        kind: commissionEntries.kind,
+        bps: commissionEntries.bps,
+        amountPaise: commissionEntries.amountPaise,
+        payoutId: commissionEntries.payoutId,
+        at: commissionEntries.createdAt,
+        code: bookings.code,
+        totalPaise: bookings.totalPaise,
+        departAt: trips.departAt,
+        routeName: routes.name,
+        fromCity: lineFrom.city,
+        toCity: lineTo.city,
+        cancellationId: cancellations.id,
+        cancellationStatus: cancellations.status,
+        cancellationAt: cancellations.requestedAt,
+      })
+      .from(commissionEntries)
+      .innerJoin(bookings, eq(bookings.id, commissionEntries.bookingId))
+      .innerJoin(trips, eq(trips.id, bookings.tripId))
+      .innerJoin(routes, eq(routes.id, trips.routeId))
+      .innerJoin(lineFrom, and(eq(lineFrom.routeId, trips.routeId), eq(lineFrom.seq, bookings.fromSeq)))
+      .innerJoin(lineTo, and(eq(lineTo.routeId, trips.routeId), eq(lineTo.seq, bookings.toSeq)))
+      .leftJoin(cancellations, eq(cancellations.bookingId, commissionEntries.bookingId))
+      .where(eq(commissionEntries.agentId, agentId))
+      .orderBy(desc(commissionEntries.createdAt), desc(commissionEntries.id)),
+    database.select({ id: commissionPayouts.id, at: commissionPayouts.createdAt, amountPaise: commissionPayouts.amountPaise }).from(commissionPayouts).where(eq(commissionPayouts.agentId, agentId)),
+  ]);
+  const payoutOf = new Map(payouts.map((p) => [p.id, { id: p.id, at: p.at }]));
+  const totals = commissionTotals(rows, payouts);
+  const byBooking = new Map<number, { earned?: (typeof rows)[number]; reversed?: (typeof rows)[number] }>();
+  for (const r of rows) {
+    const b = byBooking.get(r.bookingId) ?? {};
+    if (r.kind === 'earned') b.earned = r;
+    else b.reversed = r;
+    byBooking.set(r.bookingId, b);
+  }
+  const lines: CommissionLine[] = [];
+  for (const { earned, reversed } of byBooking.values()) {
+    const base = earned ?? reversed;
+    if (!base) continue;
+    const stored = earned?.amountPaise ?? -(reversed?.amountPaise ?? 0);
+    const f = bookingCommission(base.totalPaise, base.bps, stored);
+    const earnedPayout = earned?.payoutId ? (payoutOf.get(earned.payoutId) ?? null) : null;
+    lines.push({
+      bookingId: base.bookingId,
+      code: base.code,
+      trip: { routeName: base.routeName, fromCity: base.fromCity, toCity: base.toCity, departAt: base.departAt },
+      totalPaise: base.totalPaise,
+      bps: base.bps,
+      formulaPaise: f.formulaPaise,
+      earnedPaise: f.shownPaise,
+      matches: f.matches,
+      earnedAt: earned?.at ?? base.at,
+      state: lineState({ reversed: Boolean(reversed), earnedPaid: earnedPayout !== null }),
+      earnedPayout,
+      reversal: reversed
+        ? {
+            amountPaise: reversed.amountPaise,
+            at: reversed.at,
+            payout: reversed.payoutId ? (payoutOf.get(reversed.payoutId) ?? null) : null,
+            cancellation: base.cancellationId ? { id: base.cancellationId, status: base.cancellationStatus ?? 'requested', requestedAt: base.cancellationAt ?? reversed.at } : null,
+          }
+        : null,
+    });
+  }
+  lines.sort((a, b) => b.earnedAt.getTime() - a.earnedAt.getTime() || b.bookingId - a.bookingId);
+  return { totals, lines: lines.slice(0, 300) };
 }

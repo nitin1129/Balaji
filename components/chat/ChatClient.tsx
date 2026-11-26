@@ -3,7 +3,7 @@
 import ChatPayCard from '@/components/pay/ChatPayCard';
 import '@/styles/chat.css';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { MAX_MESSAGE, POLL_MS, SUGGESTED_QUESTIONS, cleanMessage, type ThreadKind } from '@/lib/domain/chat';
+import { MAX_MESSAGE, POLL_MS, SUGGESTED_QUESTIONS, cleanMessage, type AnyThreadKind } from '@/lib/domain/chat';
 import { formatIstDateTime, formatIstTime } from '@/lib/format';
 import type { ChatMessage } from '@/lib/server/chat';
 import { sendChatTextAction, sendScreenshotAction, type SendResult } from '@/lib/server/chat-actions';
@@ -20,7 +20,7 @@ type Pending = { key: string; body: string | null; file: File | null; preview: s
 
 export type ChatClientProps = {
   threadId: number | null;
-  kind: ThreadKind;
+  kind: AnyThreadKind;
   me: Me;
   access: 'write' | 'read';
   initial: ChatMessage[];
@@ -381,7 +381,7 @@ export default function ChatClient(props: ChatClientProps) {
                 className="ch__input"
                 rows={1}
                 value={draft}
-                placeholder={kind === 'conductor' && me.role === 'agent' ? 'Message the conductor' : me.role === 'customer' ? 'Type your message' : 'Message'}
+                placeholder={(kind === 'conductor' || kind === 'trip') && me.role === 'agent' ? 'Message the conductor' : kind === 'trip' && me.role === 'conductor' ? 'Message the agent' : me.role === 'customer' ? 'Type your message' : 'Message'}
                 onChange={(e) => {
                   setDraft(e.target.value);
                   if (error) setError(null);

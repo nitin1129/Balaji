@@ -1,4 +1,4 @@
-import { maySendScreenshot, showsSuggestions, type ThreadKind } from '@/lib/domain/chat';
+import { maySendScreenshot, showsSuggestions, type AnyThreadKind, type ThreadKind } from '@/lib/domain/chat';
 import type { SessionUser } from '@/lib/roles';
 import { enquiryThreadAccess, markRead, messagesAfter, openThread, threadInfo } from '@/lib/server/chat';
 import { currentUser } from '@/lib/server/guard';
@@ -14,7 +14,31 @@ import ChatClient from './ChatClient';
 
 type Copy = { title: string; who: string; readNote: string; emptyNote: string };
 
-function copyFor(kind: ThreadKind, me: SessionUser): Copy {
+function copyFor(kind: AnyThreadKind, me: SessionUser): Copy {
+  if (kind === 'trip') {
+    if (me.role === 'conductor') {
+      return {
+        title: 'Chat with the agent',
+        who: 'Only this agent sees these messages. Admin can read them.',
+        readNote: 'You can read this chat.',
+        emptyNote: 'No messages yet.',
+      };
+    }
+    if (me.role === 'agent') {
+      return {
+        title: 'Chat with the conductor',
+        who: 'Only this bus’s conductor sees these messages. Admin can read them.',
+        readNote: 'This trip has no conductor right now, so you cannot write. You can still read the chat.',
+        emptyNote: 'No messages yet. Ask about seats on this bus, boarding points or timings.',
+      };
+    }
+    return {
+      title: 'Agent and conductor',
+      who: 'Between the agent and this trip’s conductor.',
+      readNote: 'You can read this chat. The agent and the conductor write in it.',
+      emptyNote: 'No messages yet.',
+    };
+  }
   if (kind === 'conductor') {
     if (me.role === 'conductor') {
       return {
@@ -47,7 +71,7 @@ function copyFor(kind: ThreadKind, me: SessionUser): Copy {
   };
 }
 
-async function render(threadId: number | null, kind: ThreadKind, me: SessionUser, access: 'write' | 'read') {
+async function render(threadId: number | null, kind: AnyThreadKind, me: SessionUser, access: 'write' | 'read') {
   const initial = threadId ? ((await messagesAfter(threadId, 0, me)) ?? []) : [];
   const last = initial.length ? initial[initial.length - 1].id : 0;
   if (threadId && last) await markRead(threadId, me, last);

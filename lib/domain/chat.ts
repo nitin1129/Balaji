@@ -28,6 +28,37 @@ export function isThreadKind(v: unknown): v is ThreadKind {
   return v === 'customer' || v === 'conductor';
 }
 
+/** Any thread: an enquiry's (ThreadKind), or `trip`, one agent and a trip's conductor. */
+export type AnyThreadKind = ThreadKind | 'trip';
+
+/** Where an agent's chat with a trip's conductor lives. */
+export function tripChatHref(tripId: number): string {
+  return `/agent/trips/${tripId}/chat`;
+}
+
+/** What decides who may use a trip thread: its agent, and the trip's conductor now (null: none yet). */
+export type TripThreadContext = { agentId: number; conductorId: number | null };
+
+/**
+ * Who may use a trip thread (an agent and the bus's conductor, about one trip):
+ *  - the thread's own agent writes while the trip has a conductor (reads while it has none);
+ *  - the trip's conductor writes (a conductor taken off the trip no longer sees it);
+ *  - admin reads; nobody else, not another agent, not another conductor.
+ */
+export function tripThreadAccess(ctx: TripThreadContext, viewer: { id: number; role: string }): ThreadAccess {
+  if (!viewer || typeof viewer.id !== 'number') return null;
+  switch (viewer.role) {
+    case 'agent':
+      return viewer.id === ctx.agentId ? (ctx.conductorId !== null ? 'write' : 'read') : null;
+    case 'conductor':
+      return ctx.conductorId !== null && viewer.id === ctx.conductorId ? 'write' : null;
+    case 'admin':
+      return 'read';
+    default:
+      return null;
+  }
+}
+
 /**
  * A message as it may be stored: plain text, trimmed, line breaks kept (at most two in a row),
  * other control characters removed, not blank and at most MAX_MESSAGE characters. Markup stays text.
@@ -116,11 +147,11 @@ export function threadAccess(ctx: ThreadContext, kind: ThreadKind, viewer: { id:
 }
 
 /** Who may send a payment screenshot: the customer in their thread, the agent in the conductor thread (forwarding one). */
-export function maySendScreenshot(kind: ThreadKind, role: string): boolean {
+export function maySendScreenshot(kind: AnyThreadKind, role: string): boolean {
   return (kind === 'customer' && role === 'customer') || (kind === 'conductor' && role === 'agent');
 }
 
 /** Who sees the suggested questions: the people answering a customer (team, admin, agent). */
-export function showsSuggestions(kind: ThreadKind, role: string): boolean {
+export function showsSuggestions(kind: AnyThreadKind, role: string): boolean {
   return kind === 'customer' && (role === 'team' || role === 'admin' || role === 'agent');
 }

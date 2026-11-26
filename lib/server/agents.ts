@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { agentProfiles, bookings, buses, routes, stops, trips, users } from '@/lib/db/schema';
 import { tidyCity } from '@/lib/domain/queue';
+import { istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
 import { noticeAgentSignup } from '@/lib/server/notifications';
 import { tripCounts } from '@/lib/server/desk';
@@ -368,6 +369,33 @@ export async function tripsForAgents(istDate: string, now: Date = new Date(), da
       conductor: r.conductorName ? { name: r.conductorName, phone: r.conductorPhone ?? '' } : null,
     };
   });
+}
+
+/**
+ * How many scheduled buses leave on each India day from `fromKey` to `toKey` (both included), for the
+ * agents' month view. Days with none are left out.
+ */
+export async function tripDaysForAgents(fromKey: string, toKey: string, now: Date = new Date(), database: DbOrTx = appDb): Promise<Map<string, number>> {
+  const key = /^\d{4}-\d{2}-\d{2}$/;
+  if (!key.test(fromKey) || !key.test(toKey) || fromKey > toKey) return new Map();
+  const startOf = (k: string) => {
+    const [y, m, d] = k.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d) - 330 * MIN);
+  };
+  const start = startOf(fromKey);
+  const end = new Date(startOf(toKey).getTime() + 1440 * MIN);
+  const rows = await database
+    .select({ departAt: trips.departAt })
+    .from(trips)
+    .where(and(eq(trips.status, 'scheduled'), sql`${trips.departAt} >= ${start}`, sql`${trips.departAt} < ${end}`))
+    .limit(5000);
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    if (r.departAt.getTime() <= now.getTime() - 12 * 60 * MIN) continue;
+    const k = istDateKey(r.departAt);
+    out.set(k, (out.get(k) ?? 0) + 1);
+  }
+  return out;
 }
 
 /** An agent's referred bookings, newest first: for their dashboard. */

@@ -4,10 +4,11 @@ import path from 'node:path';
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
-import { chatMessages, chatReads, chatThreads, enquiries, routes, stops, trips, users } from '@/lib/db/schema';
-import { cleanMessage, maySendScreenshot, threadAccess, type ThreadAccess, type ThreadContext, type ThreadKind } from '@/lib/domain/chat';
+import { buses, chatMessages, chatReads, chatThreads, enquiries, routes, stops, trips, users } from '@/lib/db/schema';
+import { cleanMessage, maySendScreenshot, threadAccess, tripChatHref, tripThreadAccess, type AnyThreadKind, type ThreadAccess, type ThreadContext, type ThreadKind } from '@/lib/domain/chat';
 import type { SessionUser } from '@/lib/roles';
 import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
+import { formatIstDate, formatIstTime } from '@/lib/format';
 import { logError } from '@/lib/server/log';
 import { chatHref, notify } from '@/lib/server/notifications';
 import { deleteUpload, PRIVATE_PAYMENTS_FOLDER, savePaymentScreenshot, uploadTarget } from '@/lib/server/uploads';
@@ -18,7 +19,9 @@ import { deleteUpload, PRIVATE_PAYMENTS_FOLDER, savePaymentScreenshot, uploadTar
    the enquiry row, so a claim, a take-back or the agents' window running out counts at once.
    No sockets: an open chat polls GET /api/chat/[threadId]?after=<last id>.
    Payment screenshots go to UPLOAD_DIR/private/payments (never /uploads) with their SHA-256, and are
-   served by /files/payments only to the people who may see the thread, and to admin and the team. */
+   served by /files/payments only to the people who may see the thread, and to admin and the team.
+   Trip threads (kind `trip`, no enquiry): one agent and a trip's conductor, keyed by (trip, agent),
+   opened by the agent from their Trips page. tripThreadAccess decides, from the trip's conductor now. */
 
 export type ChatSide = 'customer' | 'agent' | 'team' | 'conductor' | 'admin' | 'system';
 
@@ -76,17 +79,35 @@ async function contextFor(enquiryId: number, database: DbOrTx): Promise<ThreadCo
   return row ? { ...row, claimerRole: row.claimerRole ?? null, conductorId: row.conductorId ?? null } : null;
 }
 
-type ThreadRow = { id: number; enquiryId: number; kind: ThreadKind };
+type ThreadRow = { id: number; enquiryId: number | null; kind: AnyThreadKind; tripId: number | null; agentId: number | null };
 
-/** A thread's enquiry and kind. */
+/** A thread's enquiry and kind (or, for a trip thread, its trip and agent). */
 async function threadRow(threadId: number, database: DbOrTx): Promise<ThreadRow | null> {
   if (!isId(threadId)) return null;
   const [t] = await database
-    .select({ id: chatThreads.id, enquiryId: chatThreads.enquiryId, kind: chatThreads.kind })
+    .select({ id: chatThreads.id, enquiryId: chatThreads.enquiryId, kind: chatThreads.kind, tripId: chatThreads.tripId, agentId: chatThreads.agentId })
     .from(chatThreads)
     .where(eq(chatThreads.id, threadId))
     .limit(1);
   return t ?? null;
+}
+
+/** The trip's conductor now, for a trip thread; undefined when there is no such trip. */
+async function tripConductor(tripId: number, database: DbOrTx): Promise<number | null | undefined> {
+  const [trip] = await database.select({ conductorId: trips.conductorId }).from(trips).where(eq(trips.id, tripId)).limit(1);
+  return trip ? (trip.conductorId ?? null) : undefined;
+}
+
+/** What this viewer may do in a thread of either sort, worked out fresh. */
+async function accessOf(t: ThreadRow, viewer: SessionUser, database: DbOrTx, now: Date): Promise<ThreadAccess> {
+  if (t.kind === 'trip') {
+    if (!t.tripId || !t.agentId) return null;
+    const conductorId = await tripConductor(t.tripId, database);
+    return conductorId === undefined ? null : tripThreadAccess({ agentId: t.agentId, conductorId }, viewer);
+  }
+  if (!t.enquiryId) return null;
+  const ctx = await contextFor(t.enquiryId, database);
+  return ctx ? threadAccess(ctx, t.kind, viewer, now) : null;
 }
 
 async function findThread(enquiryId: number, kind: ThreadKind, database: DbOrTx): Promise<number | null> {
@@ -137,11 +158,10 @@ export async function enquiryThreadAccess(enquiryId: number, kind: ThreadKind, v
 }
 
 /** A thread's enquiry and kind, for its page (the conductor's chat). Null when the viewer may not use it. */
-export async function threadInfo(threadId: number, viewer: SessionUser, database: DbOrTx = appDb): Promise<{ enquiryId: number; kind: ThreadKind; access: 'write' | 'read' } | null> {
+export async function threadInfo(threadId: number, viewer: SessionUser, database: DbOrTx = appDb): Promise<{ enquiryId: number | null; kind: AnyThreadKind; access: 'write' | 'read' } | null> {
   const t = await threadRow(threadId, database);
   if (!t) return null;
-  const ctx = await contextFor(t.enquiryId, database);
-  const access = ctx ? threadAccess(ctx, t.kind, viewer, new Date()) : null;
+  const access = await accessOf(t, viewer, database, new Date());
   return access ? { enquiryId: t.enquiryId, kind: t.kind, access } : null;
 }
 
@@ -149,8 +169,7 @@ export async function threadInfo(threadId: number, viewer: SessionUser, database
 export async function canUseThread(threadId: number, viewer: SessionUser, database: DbOrTx = appDb, now: Date = new Date()): Promise<ThreadAccess> {
   const t = await threadRow(threadId, database);
   if (!t) return null;
-  const ctx = await contextFor(t.enquiryId, database);
-  return ctx ? threadAccess(ctx, t.kind, viewer, now) : null;
+  return accessOf(t, viewer, database, now);
 }
 
 const SIDE: Record<string, ChatSide> = { customer: 'customer', agent: 'agent', team: 'team', conductor: 'conductor', admin: 'admin' };
@@ -267,12 +286,22 @@ export async function markRead(threadId: number, viewer: SessionUser, lastId: nu
 
 /** Tell the people on the other side of a thread that a message came, once until they read it. */
 async function tellOthers(t: ThreadRow, from: SessionUser, preview: string, now: Date, tx: DbOrTx): Promise<void> {
-  const ctx = await contextFor(t.enquiryId, tx);
+  if (t.kind === 'trip') {
+    if (!t.tripId || !t.agentId) return;
+    const conductorId = await tripConductor(t.tripId, tx);
+    const note = (userId: number, href: string) => notify({ userIds: [userId] }, { kind: 'chat_message', text: `${from.name}: ${preview}`, href, actorId: from.id, dedupe: true }, tx);
+    if (from.role === 'agent' && conductorId) await note(conductorId, `/conductor/chats/${t.id}`);
+    else if (from.role === 'conductor') await note(t.agentId, tripChatHref(t.tripId));
+    return;
+  }
+  const enquiryId = t.enquiryId;
+  if (!enquiryId) return;
+  const ctx = await contextFor(enquiryId, tx);
   if (!ctx) return;
   const agentOwned = ctx.claimedBy !== null && ctx.claimerRole === 'agent';
   const text = `${from.name}: ${preview}`;
   const send = (to: { userIds: number[] } | { roles: ('team' | 'admin')[] }, role: SessionUser['role']) =>
-    notify(to, { kind: 'chat_message', text, href: chatHref(role, t.enquiryId, t.id), actorId: from.id, dedupe: true }, tx);
+    notify(to, { kind: 'chat_message', text, href: chatHref(role, enquiryId, t.id), actorId: from.id, dedupe: true }, tx);
 
   if (t.kind === 'conductor') {
     if (from.role === 'agent' && ctx.conductorId) await send({ userIds: [ctx.conductorId] }, 'conductor');
@@ -333,7 +362,8 @@ export async function postText(threadId: number, body: string, viewer: SessionUs
 export async function postScreenshot(threadId: number, file: File, viewer: SessionUser, now: Date = new Date(), database: DbOrTx = appDb): Promise<ChatMessage> {
   const t = await threadRow(threadId, database);
   if (!t || (await canUseThread(threadId, viewer, database, now)) !== 'write') throw new ChatError(NO_THREAD);
-  if (!maySendScreenshot(t.kind, viewer.role)) throw new ChatError('Only payment screenshots from the customer or their agent go here.');
+  if (!maySendScreenshot(t.kind, viewer.role) || !t.enquiryId) throw new ChatError('Only payment screenshots from the customer or their agent go here.');
+  const enquiryId = t.enquiryId;
   const saved = await savePaymentScreenshot(file);
   try {
     const id = await store(
@@ -345,7 +375,7 @@ export async function postScreenshot(threadId: number, file: File, viewer: Sessi
       database,
       async (messageId, tx) => {
         for (const hook of onScreenshot) {
-          await hook({ id: messageId, threadId: t.id, enquiryId: t.enquiryId, path: saved.path, sha256: saved.sha256, by: viewer.id, at: now }, tx);
+          await hook({ id: messageId, threadId: t.id, enquiryId, path: saved.path, sha256: saved.sha256, by: viewer.id, at: now }, tx);
         }
       },
     );
@@ -403,10 +433,33 @@ function scopeFor(viewer: SessionUser, now: Date): SQL | undefined | null {
   }
 }
 
-/** Unread messages from other people, per thread, in the threads this viewer answers. */
-export async function unreadByThread(viewer: SessionUser, database: DbOrTx = appDb, now: Date = new Date()): Promise<Map<number, number>> {
-  const scope = scopeFor(viewer, now);
+/** Which trip threads count for this viewer's badges: an agent's own, a conductor's trips'. */
+function tripScopeFor(viewer: SessionUser): SQL | undefined | null {
+  if (viewer?.role === 'agent') return and(eq(chatThreads.kind, 'trip'), eq(chatThreads.agentId, viewer.id));
+  if (viewer?.role === 'conductor') return and(eq(chatThreads.kind, 'trip'), eq(trips.conductorId, viewer.id));
+  return null;
+}
+
+/** Unread messages from other people, per trip thread, for an agent or a conductor. */
+export async function unreadTripThreads(viewer: SessionUser, database: DbOrTx = appDb): Promise<Map<number, number>> {
+  const scope = tripScopeFor(viewer);
   if (!scope || !isId(viewer?.id)) return new Map();
+  const rows = await database
+    .select({ threadId: chatMessages.threadId, n: count() })
+    .from(chatMessages)
+    .innerJoin(chatThreads, eq(chatThreads.id, chatMessages.threadId))
+    .innerJoin(trips, eq(trips.id, chatThreads.tripId))
+    .leftJoin(chatReads, and(eq(chatReads.threadId, chatThreads.id), eq(chatReads.userId, viewer.id)))
+    .where(and(scope, isNotNull(chatMessages.authorId), ne(chatMessages.authorId, viewer.id), sql`${chatMessages.id} > coalesce(${chatReads.lastMessageId}, 0)`))
+    .groupBy(chatMessages.threadId);
+  return new Map(rows.map((r) => [r.threadId, Number(r.n)]));
+}
+
+/** Unread messages from other people, per thread, in the threads this viewer answers (trip threads too). */
+export async function unreadByThread(viewer: SessionUser, database: DbOrTx = appDb, now: Date = new Date()): Promise<Map<number, number>> {
+  const trip = await unreadTripThreads(viewer, database);
+  const scope = scopeFor(viewer, now);
+  if (!scope || !isId(viewer?.id)) return trip;
   const rows = await database
     .select({ threadId: chatMessages.threadId, n: count() })
     .from(chatMessages)
@@ -416,7 +469,9 @@ export async function unreadByThread(viewer: SessionUser, database: DbOrTx = app
     .leftJoin(chatReads, and(eq(chatReads.threadId, chatThreads.id), eq(chatReads.userId, viewer.id)))
     .where(and(scope, isNotNull(chatMessages.authorId), ne(chatMessages.authorId, viewer.id), sql`${chatMessages.id} > coalesce(${chatReads.lastMessageId}, 0)`))
     .groupBy(chatMessages.threadId);
-  return new Map(rows.map((r) => [r.threadId, Number(r.n)]));
+  const out = new Map(rows.map((r) => [r.threadId, Number(r.n)]));
+  for (const [id, n] of trip) out.set(id, n);
+  return out;
 }
 
 /** All of them added up: the number on the badge. */
@@ -430,7 +485,9 @@ export async function unreadTotal(viewer: SessionUser, database: DbOrTx = appDb)
 
 export type ConductorThread = {
   threadId: number;
-  enquiryId: number;
+  /** `conductor`: about one enquiry; `trip`: an agent about the whole trip. */
+  kind: 'conductor' | 'trip';
+  enquiryId: number | null;
   agent: string;
   lastAt: Date | null;
   unread: number;
@@ -440,32 +497,81 @@ export type ConductorThread = {
   toCity: string;
 };
 
-/** The conductor's chats with agents, on his trips, latest first. */
-export async function conductorThreads(viewer: SessionUser, database: DbOrTx = appDb): Promise<ConductorThread[]> {
-  if (viewer?.role !== 'conductor') return [];
+/** Each route's first and last stop cities. */
+async function routeEnds(routeIds: number[], database: DbOrTx): Promise<Map<number, { from: string; to: string }>> {
+  const ids = [...new Set(routeIds)];
+  if (ids.length === 0) return new Map();
+  const rows = await database.select({ routeId: stops.routeId, city: stops.city, seq: stops.seq }).from(stops).where(inArray(stops.routeId, ids)).orderBy(asc(stops.routeId), asc(stops.seq));
+  const out = new Map<number, { from: string; to: string }>();
+  for (const r of rows) {
+    const have = out.get(r.routeId);
+    out.set(r.routeId, { from: have?.from ?? r.city, to: r.city });
+  }
+  return out;
+}
+
+/** The trip threads with at least one message on this conductor's trips. */
+async function conductorTripThreads(viewer: SessionUser, database: DbOrTx): Promise<Omit<ConductorThread, 'unread'>[]> {
   const rows = await database
-    .select({
-      threadId: chatThreads.id,
-      enquiryId: chatThreads.enquiryId,
-      agent: agentUser.name,
-      lastAt: chatThreads.lastMessageAt,
-      departAt: trips.departAt,
-      routeName: routes.name,
-      fromCity: fromStop.city,
-      toCity: toStop.city,
-    })
+    .select({ threadId: chatThreads.id, agent: agentUser.name, lastAt: chatThreads.lastMessageAt, departAt: trips.departAt, routeId: trips.routeId, routeName: routes.name })
     .from(chatThreads)
-    .innerJoin(enquiries, eq(enquiries.id, chatThreads.enquiryId))
-    .innerJoin(trips, eq(trips.id, enquiries.tripId))
+    .innerJoin(trips, eq(trips.id, chatThreads.tripId))
     .innerJoin(routes, eq(routes.id, trips.routeId))
-    .innerJoin(fromStop, and(eq(fromStop.routeId, trips.routeId), eq(fromStop.seq, enquiries.fromSeq)))
-    .innerJoin(toStop, and(eq(toStop.routeId, trips.routeId), eq(toStop.seq, enquiries.toSeq)))
-    .leftJoin(agentUser, eq(agentUser.id, enquiries.claimedBy))
-    .where(and(eq(chatThreads.kind, 'conductor'), eq(trips.conductorId, viewer.id)))
+    .leftJoin(agentUser, eq(agentUser.id, chatThreads.agentId))
+    .where(and(eq(chatThreads.kind, 'trip'), eq(trips.conductorId, viewer.id), isNotNull(chatThreads.lastMessageAt)))
     .orderBy(desc(chatThreads.lastMessageAt), desc(chatThreads.id))
     .limit(100);
+  const ends = await routeEnds(
+    rows.map((r) => r.routeId),
+    database,
+  );
+  return rows.map((r) => ({
+    threadId: r.threadId,
+    kind: 'trip' as const,
+    enquiryId: null,
+    agent: r.agent ?? 'Agent',
+    lastAt: r.lastAt,
+    departAt: r.departAt,
+    routeName: r.routeName,
+    fromCity: ends.get(r.routeId)?.from ?? '',
+    toCity: ends.get(r.routeId)?.to ?? '',
+  }));
+}
+
+/** The conductor's chats with agents, on his trips (about an enquiry, or about the trip), latest first. */
+export async function conductorThreads(viewer: SessionUser, database: DbOrTx = appDb): Promise<ConductorThread[]> {
+  if (viewer?.role !== 'conductor') return [];
+  const [rows, tripRows] = await Promise.all([
+    database
+      .select({
+        threadId: chatThreads.id,
+        enquiryId: chatThreads.enquiryId,
+        agent: agentUser.name,
+        lastAt: chatThreads.lastMessageAt,
+        departAt: trips.departAt,
+        routeName: routes.name,
+        fromCity: fromStop.city,
+        toCity: toStop.city,
+      })
+      .from(chatThreads)
+      .innerJoin(enquiries, eq(enquiries.id, chatThreads.enquiryId))
+      .innerJoin(trips, eq(trips.id, enquiries.tripId))
+      .innerJoin(routes, eq(routes.id, trips.routeId))
+      .innerJoin(fromStop, and(eq(fromStop.routeId, trips.routeId), eq(fromStop.seq, enquiries.fromSeq)))
+      .innerJoin(toStop, and(eq(toStop.routeId, trips.routeId), eq(toStop.seq, enquiries.toSeq)))
+      .leftJoin(agentUser, eq(agentUser.id, enquiries.claimedBy))
+      .where(and(eq(chatThreads.kind, 'conductor'), eq(trips.conductorId, viewer.id)))
+      .orderBy(desc(chatThreads.lastMessageAt), desc(chatThreads.id))
+      .limit(100),
+    conductorTripThreads(viewer, database),
+  ]);
   const unread = await unreadByThread(viewer, database);
-  return rows.map((r) => ({ ...r, agent: r.agent ?? 'Agent', unread: unread.get(r.threadId) ?? 0 }));
+  const all: ConductorThread[] = [
+    ...rows.map((r) => ({ ...r, kind: 'conductor' as const, agent: r.agent ?? 'Agent', unread: unread.get(r.threadId) ?? 0 })),
+    ...tripRows.map((r) => ({ ...r, unread: unread.get(r.threadId) ?? 0 })),
+  ];
+  const time = (d: Date | null) => (d ? d.getTime() : 0);
+  return all.sort((a, b) => time(b.lastAt) - time(a.lastAt) || b.threadId - a.threadId);
 }
 
 /** One conductor thread for its page, with his access, or null when it is not his. */
@@ -475,6 +581,229 @@ export async function conductorThread(threadId: number, viewer: SessionUser, dat
   if (!access) return null;
   const t = (await conductorThreads(viewer, database)).find((x) => x.threadId === threadId);
   return t ? { ...t, access } : null;
+}
+
+/* ---------- trip threads: an agent and the bus's conductor ---------- */
+
+
+export type TripForChat = {
+  tripId: number;
+  departAt: Date;
+  status: 'scheduled' | 'cancelled' | 'departed';
+  routeName: string;
+  busCode: string;
+  fromCity: string;
+  toCity: string;
+  conductor: { id: number; name: string; phone: string | null } | null;
+};
+
+const tripConductorUser = alias(users, 'chat_trip_conductor');
+
+/** A trip as its chat page shows it, or null. */
+export async function tripForChat(tripId: number, database: DbOrTx = appDb): Promise<TripForChat | null> {
+  if (!isId(tripId)) return null;
+  const [r] = await database
+    .select({
+      tripId: trips.id,
+      departAt: trips.departAt,
+      status: trips.status,
+      routeId: trips.routeId,
+      routeName: routes.name,
+      busCode: buses.code,
+      conductorId: tripConductorUser.id,
+      conductorName: tripConductorUser.name,
+      conductorPhone: tripConductorUser.phone,
+    })
+    .from(trips)
+    .innerJoin(routes, eq(routes.id, trips.routeId))
+    .innerJoin(buses, eq(buses.id, trips.busId))
+    .leftJoin(tripConductorUser, eq(tripConductorUser.id, trips.conductorId))
+    .where(eq(trips.id, tripId))
+    .limit(1);
+  if (!r) return null;
+  const ends = (await routeEnds([r.routeId], database)).get(r.routeId);
+  return {
+    tripId: r.tripId,
+    departAt: r.departAt,
+    status: r.status,
+    routeName: r.routeName,
+    busCode: r.busCode,
+    fromCity: ends?.from ?? '',
+    toCity: ends?.to ?? '',
+    conductor: r.conductorId && r.conductorName ? { id: r.conductorId, name: r.conductorName, phone: r.conductorPhone ?? null } : null,
+  };
+}
+
+async function findTripThread(tripId: number, agentId: number, database: DbOrTx): Promise<number | null> {
+  const [t] = await database
+    .select({ id: chatThreads.id })
+    .from(chatThreads)
+    .where(and(eq(chatThreads.kind, 'trip'), eq(chatThreads.tripId, tripId), eq(chatThreads.agentId, agentId)))
+    .limit(1);
+  return t?.id ?? null;
+}
+
+/**
+ * This agent's thread with a trip's conductor. Made on first use, only for a scheduled trip that has a
+ * conductor (the unique key on (trip, agent) keeps it one); otherwise the existing thread or null.
+ * Agents only: anyone else gets null.
+ */
+export async function openTripThread(tripId: number, viewer: SessionUser, database: DbOrTx = appDb): Promise<number | null> {
+  if (viewer?.role !== 'agent' || !isId(viewer.id) || !isId(tripId)) return null;
+  const have = await findTripThread(tripId, viewer.id, database);
+  if (have) return have;
+  const [trip] = await database.select({ status: trips.status, conductorId: trips.conductorId }).from(trips).where(eq(trips.id, tripId)).limit(1);
+  if (!trip || trip.status !== 'scheduled' || !trip.conductorId) return null;
+  await database
+    .insert(chatThreads)
+    .values({ kind: 'trip', tripId, agentId: viewer.id })
+    .onDuplicateKeyUpdate({ set: { tripId: sql`${chatThreads.tripId}` } });
+  return findTripThread(tripId, viewer.id, database);
+}
+
+export type AgentChat = {
+  threadId: number;
+  kind: AnyThreadKind;
+  href: string;
+  title: string;
+  sub: string;
+  lastAt: Date | null;
+  unread: number;
+  preview: string | null;
+};
+
+/** The latest message of each thread, as a one-line preview. */
+async function lastPreviews(threadIds: number[], database: DbOrTx): Promise<Map<number, string>> {
+  if (threadIds.length === 0) return new Map();
+  const lasts = await database
+    .select({ threadId: chatMessages.threadId, last: sql<number>`max(${chatMessages.id})` })
+    .from(chatMessages)
+    .where(inArray(chatMessages.threadId, threadIds))
+    .groupBy(chatMessages.threadId);
+  if (lasts.length === 0) return new Map();
+  const rows = await database
+    .select({ threadId: chatMessages.threadId, kind: chatMessages.kind, body: chatMessages.body, name: author.name })
+    .from(chatMessages)
+    .leftJoin(author, eq(author.id, chatMessages.authorId))
+    .where(
+      inArray(
+        chatMessages.id,
+        lasts.map((l) => Number(l.last)),
+      ),
+    );
+  return new Map(
+    rows.map((m) => {
+      const text = m.kind === 'image' ? 'Sent a payment screenshot' : m.kind === 'pay' ? 'Sent a pay link' : previewOf(m.body ?? '');
+      return [m.threadId, m.name && m.kind !== 'system' ? `${m.name}: ${text}` : text];
+    }),
+  );
+}
+
+/** One agent's trip threads with messages, latest first (the agent's All chats, and admin's read-only list). */
+async function tripThreadsOf(agentId: number, database: DbOrTx) {
+  return database
+    .select({
+      threadId: chatThreads.id,
+      tripId: chatThreads.tripId,
+      lastAt: chatThreads.lastMessageAt,
+      departAt: trips.departAt,
+      routeName: routes.name,
+      conductor: tripConductorUser.name,
+    })
+    .from(chatThreads)
+    .innerJoin(trips, eq(trips.id, chatThreads.tripId))
+    .innerJoin(routes, eq(routes.id, trips.routeId))
+    .leftJoin(tripConductorUser, eq(tripConductorUser.id, trips.conductorId))
+    .where(and(eq(chatThreads.kind, 'trip'), eq(chatThreads.agentId, agentId), isNotNull(chatThreads.lastMessageAt)))
+    .orderBy(desc(chatThreads.lastMessageAt), desc(chatThreads.id))
+    .limit(100);
+}
+
+const whenWords = (d: Date) => `${formatIstDate(d)}, ${formatIstTime(d)}`;
+
+/**
+ * Every chat an agent is in, latest first: with each trip's conductor, and on the enquiries they hold
+ * (with the customer, and with the conductor about that enquiry). Only threads with a message.
+ */
+export async function agentChats(viewer: SessionUser, database: DbOrTx = appDb): Promise<AgentChat[]> {
+  if (viewer?.role !== 'agent' || !isId(viewer.id)) return [];
+  const customer = alias(users, 'chat_customer');
+  const [tripRows, enquiryRows, unread] = await Promise.all([
+    tripThreadsOf(viewer.id, database),
+    database
+      .select({
+        threadId: chatThreads.id,
+        kind: chatThreads.kind,
+        enquiryId: chatThreads.enquiryId,
+        lastAt: chatThreads.lastMessageAt,
+        customer: customer.name,
+        fromCity: fromStop.city,
+        toCity: toStop.city,
+        departAt: trips.departAt,
+      })
+      .from(chatThreads)
+      .innerJoin(enquiries, eq(enquiries.id, chatThreads.enquiryId))
+      .innerJoin(trips, eq(trips.id, enquiries.tripId))
+      .innerJoin(customer, eq(customer.id, enquiries.customerId))
+      .innerJoin(fromStop, and(eq(fromStop.routeId, trips.routeId), eq(fromStop.seq, enquiries.fromSeq)))
+      .innerJoin(toStop, and(eq(toStop.routeId, trips.routeId), eq(toStop.seq, enquiries.toSeq)))
+      .where(and(eq(enquiries.claimedBy, viewer.id), inArray(chatThreads.kind, ['customer', 'conductor']), isNotNull(chatThreads.lastMessageAt)))
+      .orderBy(desc(chatThreads.lastMessageAt), desc(chatThreads.id))
+      .limit(100),
+    unreadByThread(viewer, database),
+  ]);
+  const previews = await lastPreviews([...tripRows.map((r) => r.threadId), ...enquiryRows.map((r) => r.threadId)], database);
+  const all: AgentChat[] = [
+    ...tripRows.map((r) => ({
+      threadId: r.threadId,
+      kind: 'trip' as const,
+      href: tripChatHref(r.tripId ?? 0),
+      title: r.conductor ? `${r.conductor}, conductor` : 'Conductor',
+      sub: `${r.routeName}, leaves ${whenWords(r.departAt)}`,
+      lastAt: r.lastAt,
+      unread: unread.get(r.threadId) ?? 0,
+      preview: previews.get(r.threadId) ?? null,
+    })),
+    ...enquiryRows.map((r) => ({
+      threadId: r.threadId,
+      kind: r.kind,
+      href: `/agent/enquiries/${r.enquiryId}`,
+      title: r.kind === 'customer' ? r.customer : `Conductor, about ${r.customer}`,
+      sub: `${r.fromCity} to ${r.toCity}, ${whenWords(r.departAt)}`,
+      lastAt: r.lastAt,
+      unread: unread.get(r.threadId) ?? 0,
+      preview: previews.get(r.threadId) ?? null,
+    })),
+  ];
+  const time = (d: Date | null) => (d ? d.getTime() : 0);
+  return all.sort((a, b) => time(b.lastAt) - time(a.lastAt) || b.threadId - a.threadId);
+}
+
+/** An agent's chats with conductors, for admin to read (the agent's admin page). Admin only. */
+export async function agentTripChatsForAdmin(agentId: number, viewer: SessionUser, database: DbOrTx = appDb): Promise<AgentChat[]> {
+  if (viewer?.role !== 'admin' || !isId(agentId)) return [];
+  const rows = await tripThreadsOf(agentId, database);
+  const previews = await lastPreviews(
+    rows.map((r) => r.threadId),
+    database,
+  );
+  return rows.map((r) => ({
+    threadId: r.threadId,
+    kind: 'trip' as const,
+    href: `/admin/agents/${agentId}/chats/${r.threadId}`,
+    title: r.conductor ? `${r.conductor}, conductor` : 'No conductor now',
+    sub: `${r.routeName}, leaves ${whenWords(r.departAt)}`,
+    lastAt: r.lastAt,
+    unread: 0,
+    preview: previews.get(r.threadId) ?? null,
+  }));
+}
+
+/** A trip thread's trip and agent, when this viewer may see it (admin's read-only page). */
+export async function tripThreadInfo(threadId: number, viewer: SessionUser, database: DbOrTx = appDb): Promise<{ tripId: number; agentId: number } | null> {
+  const t = await threadRow(threadId, database);
+  if (!t || t.kind !== 'trip' || !t.tripId || !t.agentId) return null;
+  return (await accessOf(t, viewer, database, new Date())) ? { tripId: t.tripId, agentId: t.agentId } : null;
 }
 
 export type ChatsWaiting = { count: number; items: { id: number; customer: string; lastAt: Date; preview: string }[] };

@@ -184,8 +184,10 @@ export async function navBadges(viewer: SessionUser, now: Date = new Date(), dat
       break;
     }
     case 'agent': {
+      // every chat the agent is in counts on Chats (its list holds them all); new enquiries on Home
       const [chats, queue] = await Promise.all([unreadTotal(viewer, database), queueCounts(viewer, now, database)]);
-      add('home', chats + queue.agentNew);
+      add('home', queue.agentNew);
+      add('chats', chats);
       break;
     }
     default:

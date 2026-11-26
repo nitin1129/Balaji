@@ -135,20 +135,268 @@
   font-size: var(--st-text-sm);
 }
 
-.ag-days {
+/* the Trips controls: Day / Month, a date field, then one row of day chips that scrolls sideways
+   (never wraps: three rows of chips pushed the buses off a phone screen) */
+.ag-tools {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-3);
+  margin-bottom: var(--st-3);
+}
+
+.ag-view {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--st-line-strong);
+  border-radius: 999px;
+  background: var(--st-surface);
+}
+
+.ag-view a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 var(--st-4);
+  border-radius: 999px;
+  color: var(--st-ink-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ag-view a:hover {
+  color: var(--st-ink);
+}
+
+.ag-view a[aria-current='page'] {
+  background: var(--st-ink);
+  color: var(--st-surface);
+}
+
+.ag-view a:focus-visible,
+.ag-month__link:focus-visible,
+.ag-days .sf-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--st-focus-ring);
+}
+
+.ag-pick {
+  display: flex;
+  align-items: center;
   gap: var(--st-2);
+}
+
+.ag-pick__input.st-input {
+  width: auto;
+  min-width: 10.5rem;
+  min-height: 40px;
+}
+
+.ag-days {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--st-2);
+  margin: 0 0 var(--st-4);
+  padding: 2px 2px var(--st-2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.ag-days .sf-chip {
+  flex: none;
+  min-height: 40px;
+  padding: 0 var(--st-4);
+  scroll-snap-align: start;
+}
+
+.ag-limit {
+  margin: var(--st-4) 0 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* phones: the strip runs to the screen's edges, so it reads as one row that scrolls */
+@media (max-width: 719px) {
+  .ag-days {
+    margin-inline: calc(-1 * var(--st-gutter, 16px));
+    padding-inline: var(--st-gutter, 16px);
+    scrollbar-width: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .ag-tools .ag-pick {
+    flex: 1 1 100%;
+  }
+
+  .ag-pick__input.st-input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* the month: seven columns, a day's bus count under its date; the whole cell is the link */
+.ag-month {
+  padding: var(--st-3) var(--st-4) var(--st-4);
+}
+
+.ag-month__head {
+  flex-wrap: wrap;
+}
+
+.ag-month__nav {
+  display: inline-flex;
+  gap: var(--st-2);
+  margin-inline-start: auto;
+}
+
+.ag-month__nav .ag-tel {
+  min-width: 40px;
+  justify-content: center;
+  padding: 0;
+}
+
+.ag-month__week,
+.ag-month__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ag-month__week {
+  margin-bottom: 4px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+  text-align: center;
+}
+
+.ag-month__grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-month__cell {
+  min-height: 52px;
+}
+
+.ag-month__link {
+  display: grid;
+  align-content: space-between;
+  height: 100%;
+  min-height: 52px;
+  padding: 6px 8px;
+  border-radius: var(--st-r-md);
+}
+
+.ag-month__cell[data-off],
+.ag-month__cell[data-none] {
+  display: grid;
+  align-content: space-between;
+  padding: 6px 8px;
+  color: var(--st-ink-4);
+}
+
+.ag-month__cell[data-none] {
+  background: var(--st-surface-2);
+  border-radius: var(--st-r-md);
+  color: var(--st-ink-3);
+}
+
+.ag-month__link {
+  border: 1px solid var(--st-line-strong);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  text-decoration: none;
+}
+
+.ag-month__link:hover {
+  border-color: var(--st-ink-3);
+}
+
+.ag-month__link[aria-current='date'] {
+  border-color: var(--st-ink);
+  box-shadow: inset 0 0 0 1px var(--st-ink);
+}
+
+.ag-month__day {
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-month__n {
+  justify-self: end;
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-month__cell[data-none] .ag-month__n {
+  font-size: var(--st-text-sm);
+  font-weight: 500;
+}
+
+.ag-month__key {
+  margin: var(--st-3) 0 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+@media (min-width: 720px) {
+  .ag-month__cell,
+  .ag-month__link {
+    min-height: 72px;
+  }
+}
+
+/* a trip row's actions: the conductor's number and the chat */
+.ag-trip__acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--st-2);
+}
+
+.ag-trip__crew {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+.ag-chat svg {
+  color: var(--st-ink-2);
+}
+
+.ag-chat-wrap {
+  max-width: 44rem;
+}
+
+.ag-chat-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-admin-chats.ch-threads {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 /* narrow (phones, and the home's side column at any width): time on the left of both lines, the
    route on top, then seats free with the conductor's number at the trailing edge for the thumb */
 @media (max-width: 720px) {
   .ag-trip {
-    grid-template-columns: 5rem minmax(0, 1fr) auto;
+    grid-template-columns: 4.25rem minmax(0, 1fr) auto;
     grid-template-areas:
       'time what what'
-      'time seats tel';
+      'time seats tel'
+      'chat chat chat';
     align-items: start;
     gap: var(--st-2) var(--st-3);
     padding: var(--st-4);
@@ -168,15 +416,24 @@
     justify-items: start;
   }
 
-  .ag-trip .ag-tel,
-  .ag-trip .ag-trip__none {
-    grid-area: tel;
-    align-self: center;
-    justify-self: end;
+  .ag-trip .ag-trip__acts {
+    display: contents;
   }
 
-  .ag-trip .ag-tel {
+  .ag-trip .ag-trip__acts > .ag-tel {
+    grid-area: tel;
+    align-self: center;
     min-height: 44px;
+  }
+
+  .ag-trip .ag-trip__acts > .ag-chat {
+    grid-area: chat;
+    justify-content: center;
+  }
+
+  .ag-trip .ag-trip__acts.ag-trip__none {
+    display: block;
+    grid-area: chat;
   }
 }
 
@@ -255,10 +512,11 @@
 
 /* the side column is narrow: trip rows take the phone layout there at any width */
 .dsh-grid__side .ag-trip {
-  grid-template-columns: 5rem minmax(0, 1fr) auto;
+  grid-template-columns: 4.25rem minmax(0, 1fr) auto;
   grid-template-areas:
     'time what what'
-    'time seats tel';
+    'time seats tel'
+    'chat chat chat';
   align-items: start;
   gap: var(--st-2) var(--st-3);
   padding: var(--st-4) var(--st-5);
@@ -278,9 +536,21 @@
   justify-items: start;
 }
 
-.dsh-grid__side .ag-trip .ag-tel,
-.dsh-grid__side .ag-trip .ag-trip__none {
+.dsh-grid__side .ag-trip .ag-trip__acts {
+  display: contents;
+}
+
+.dsh-grid__side .ag-trip .ag-trip__acts > .ag-tel {
   grid-area: tel;
   align-self: center;
-  justify-self: end;
+}
+
+.dsh-grid__side .ag-trip .ag-trip__acts > .ag-chat {
+  grid-area: chat;
+  justify-content: center;
+}
+
+.dsh-grid__side .ag-trip .ag-trip__acts.ag-trip__none {
+  display: block;
+  grid-area: chat;
 }

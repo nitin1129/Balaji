@@ -1,7 +1,9 @@
+import { ChatIcon } from '@/components/chat/icons';
 import { PhoneIcon } from '@/components/icons';
 import { formatIstDate, formatIstTime, formatPhone } from '@/lib/format';
 import type { QueueItem } from '@/lib/server/enquiry-queue';
 import type { AgentTrip } from '@/lib/server/agents';
+import { tripChatHref } from '@/lib/domain/chat';
 import Badge from '../Badge';
 import Button from '../Button';
 import ClaimButton from '../queue/ClaimButton';
@@ -107,26 +109,34 @@ export function TripRows({ trips, city }: { trips: AgentTrip[]; city: string | n
               <span className="ag-trip__route">{t.routeName}</span>
               <span className="ag-trip__sub">
                 {t.busCode}
-                {t.conductor ? `, conductor ${t.conductor.name}` : ''}
                 {mine ? `, stops in ${city}` : ''}
               </span>
+              {t.conductor ? <span className="ag-trip__crew">Conductor {t.conductor.name}</span> : null}
             </span>
             <span className="ag-seats">
               <span className="ag-seats__free" data-none={t.free === 0 || undefined}>
                 {t.free === 0 ? 'Full' : `${t.free} free`}
               </span>
               <span className="ag-seats__rest">
-                {t.booked} booked{t.held ? `, ${t.held} on hold` : ''}
+                {t.booked} booked, {t.held} held
               </span>
             </span>
-            {t.conductor?.phone ? (
-              <a className="ag-tel" href={telOf(t.conductor.phone)}>
-                <PhoneIcon />
-                {formatPhone(t.conductor.phone)}
-                <span className="sr-only">, call {t.conductor.name}</span>
-              </a>
+            {t.conductor ? (
+              <span className="ag-trip__acts">
+                {t.conductor.phone ? (
+                  <a className="ag-tel" href={telOf(t.conductor.phone)}>
+                    <PhoneIcon />
+                    {formatPhone(t.conductor.phone)}
+                    <span className="sr-only">, call {t.conductor.name}</span>
+                  </a>
+                ) : null}
+                <a className="ag-tel ag-chat" href={tripChatHref(t.tripId)}>
+                  <ChatIcon />
+                  Chat with the conductor
+                </a>
+              </span>
             ) : (
-              <span className="ag-trip__none">No conductor yet</span>
+              <span className="ag-trip__acts ag-trip__none">No conductor assigned yet</span>
             )}
           </li>
         );

@@ -1,0 +1,194 @@
+/* An agent's commission, booking by booking (CommissionView): the rule and the sum that ties the
+   totals, then a table that becomes one block per booking on phones. Built on payments.css's figures. */
+
+.cm-figs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 720px) {
+  .cm-figs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.cm-how {
+  display: grid;
+  gap: var(--st-2);
+  max-width: 72ch;
+  margin: var(--st-4) 0 var(--st-5);
+}
+
+.cm-how p {
+  margin: 0;
+}
+
+.cm-how__rule {
+  color: var(--st-ink);
+  font-weight: 600;
+}
+
+.cm-how__sum {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-how__sum span {
+  display: block;
+}
+
+.cm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--st-text-md);
+}
+
+.cm-table th,
+.cm-table td {
+  padding: var(--st-3) var(--st-4);
+  border-top: 1px solid var(--st-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.cm-table thead th {
+  border-top: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+}
+
+.cm-table .cm-r {
+  text-align: end;
+}
+
+.cm-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cm-booking {
+  font-weight: 400;
+}
+
+.cm-code {
+  display: block;
+  color: var(--st-ink);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.95em;
+  font-weight: 600;
+}
+
+.cm-trip {
+  display: block;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.cm-amt__value {
+  display: block;
+  color: var(--st-ink);
+  font-weight: 700;
+}
+
+.cm-amt__value[data-struck] {
+  color: var(--st-ink-3);
+  text-decoration: line-through;
+  font-weight: 500;
+}
+
+.cm-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.35;
+}
+
+.cm-state {
+  min-width: 12rem;
+}
+
+/* phones: each booking is a block. The code and trip on top, the three figures in a row, the state
+   underneath. Labels come from data-label. */
+@media (max-width: 719px) {
+  .cm-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cm-table,
+  .cm-table tbody {
+    display: block;
+  }
+
+  .cm-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--st-2) var(--st-3);
+    padding: var(--st-4);
+    border-top: 1px solid var(--st-line);
+  }
+
+  .cm-table tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .cm-table th,
+  .cm-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .cm-table .cm-booking,
+  .cm-table .cm-state {
+    grid-column: 1 / -1;
+  }
+
+  .cm-table .cm-r {
+    text-align: start;
+  }
+
+  .cm-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--st-ink-3);
+    font-size: var(--st-text-xs);
+  }
+
+  .cm-table .cm-state::before {
+    display: none;
+  }
+
+  .cm-table .cm-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--st-2);
+  }
+
+  .cm-state .cm-note {
+    margin-top: 0;
+  }
+}
+
+/* the agent's phone area: what is waiting across the top (field.css), the other three in one row */
+@media (max-width: 719px) {
+  .fa-area .cm-figs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--st-2);
+  }
+
+  .fa-area .cm-figs .py-fig:not([data-main]) {
+    padding: var(--st-3);
+  }
+
+  .fa-area .cm-figs .py-fig:not([data-main]) dd {
+    font-size: var(--st-text-lg);
+    overflow-wrap: anywhere;
+  }
+}

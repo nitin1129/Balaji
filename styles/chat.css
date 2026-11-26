@@ -4,7 +4,9 @@
    The one bold move: your own messages sit on the night colour of the sidebar and the booking
    header, so "mine" reads at a glance without leaning on the brand red (which means errors here). */
 
-.ch {
+/* the tokens, on the panel and on the chats lists (.ch-threads sits outside any .ch) */
+.ch,
+.ch-threads {
   --ch-bg: var(--st-surface, var(--bk-card, oklch(0.995 0.004 85)));
   --ch-soft: var(--st-surface-2, var(--bk-paper, oklch(0.965 0.012 80)));
   --ch-soft-2: var(--st-surface-3, var(--bk-board, oklch(0.95 0.028 88)));
@@ -28,7 +30,9 @@
   --ch-focus: var(--st-focus, oklch(0.52 0.19 27));
   --ch-ease: var(--st-ease, var(--bk-ease, cubic-bezier(0.2, 0, 0, 1)));
   --ch-r: 12px;
+}
 
+.ch {
   display: flex;
   flex-direction: column;
   min-width: 0;
