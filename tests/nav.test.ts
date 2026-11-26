@@ -83,14 +83,18 @@ describe('bookings, settings and the team and conductor areas', () => {
   it('leads the conductor back to My trips', () => {
     expect(currentNav('conductor', '/conductor/trips/3')?.item.key).toBe('my-trips');
     expect(backLink('conductor', '/conductor/trips/3')).toEqual({ href: '/conductor', label: 'My trips' });
-    expect(backLink('conductor', '/conductor/bookings/9')).toEqual({ href: '/conductor', label: 'My trips' });
+    expect(backLink('conductor', '/conductor/trips')).toEqual({ href: '/conductor', label: 'My trips' });
+    // a booking opened from his Bookings list goes back to that list
+    expect(backLink('conductor', '/conductor/bookings/9')).toEqual({ href: '/conductor/bookings', label: 'Bookings' });
   });
 
   it('has Seat requests live in every staff area', () => {
     for (const section of ['admin', 'team', 'conductor'] as const) {
       const items = NAV[section].flatMap((g) => g.items);
       const item = items.find((i) => i.key === 'requests');
-      expect(item).toMatchObject({ label: 'Seat requests', href: `/${section}/requests` });
+      // the team's list is the part-way requests the conductor did not answer in time
+      const label = section === 'team' ? 'Conductor requests' : 'Seat requests';
+      expect(item).toMatchObject({ label, href: `/${section}/requests` });
       expect(item?.tag).toBeUndefined();
       expect(currentNav(section, `/${section}/requests`)?.item.key).toBe('requests');
     }
