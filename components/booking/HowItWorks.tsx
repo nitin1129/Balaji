@@ -3,23 +3,23 @@ import { EnquiryIcon, SearchIcon, SeatIcon, TicketIcon } from './icons';
 const STEPS = [
   {
     Icon: SearchIcon,
-    title: 'Search your bus',
-    text: 'Say where you board, where you get off and the day you travel.',
+    title: 'Find your bus',
+    text: 'Search your route, or pick from today’s and tomorrow’s buses below.',
   },
   {
     Icon: SeatIcon,
-    title: 'Pick seats',
-    text: 'See which sleepers and seats are free, with the fare for each.',
+    title: 'Choose seats you would like',
+    text: 'Your pick is a preference: our team or the conductor confirms the final seat numbers.',
   },
   {
     Icon: EnquiryIcon,
     title: 'Send an enquiry',
-    text: 'An agent checks your seats with the bus conductor and holds them for you.',
+    text: 'An agent near your stop or our ticket team calls you, checks seats with the bus and holds them.',
   },
   {
     Icon: TicketIcon,
-    title: 'Get your ticket',
-    text: 'Pay by UPI from the QR we send. Your ticket opens on your phone.',
+    title: 'Pay by UPI, get your ticket',
+    text: 'Pay from the link we send. Your ticket opens on your phone, ready to show when you board.',
   },
 ] as const;
 
