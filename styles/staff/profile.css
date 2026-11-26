@@ -250,6 +250,11 @@
     gap: var(--st-2);
   }
 
+  /* an odd last figure takes the whole row instead of leaving a hole beside it */
+  .pf-stats > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
   .pf-stat {
     padding: var(--st-2) var(--st-3) var(--st-2) var(--st-4);
   }

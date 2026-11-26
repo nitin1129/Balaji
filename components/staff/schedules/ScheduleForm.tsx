@@ -390,12 +390,12 @@ export default function ScheduleForm({
           title="When it runs"
           description={editing ? 'Moving the time moves every trip still to come. The last day can only move later.' : 'The time it leaves the first stop, in India time, and the days it runs.'}
         >
-          <Field id="sc-time" label="Departs" span={4} error={errors.departTime} hint={reach ? `Arrives ${reach}` : 'India time'}>
+          <Field id="sc-time" label="Departs" span={6} error={errors.departTime} hint={reach ? `Arrives ${reach}` : 'India time'}>
             {(c) => <input {...c} type="time" className="st-input sch-time" value={v.departTime} onChange={(e) => set('departTime', e.target.value)} required />}
           </Field>
 
           {editing ? (
-            <div className="st-field sch-fixed" data-span="8">
+            <div className="st-field sch-fixed" data-span="6">
               <span className="st-field__label">Days</span>
               <p className="sch-fixed__value">{describeDays(v.weekdays)}</p>
             </div>

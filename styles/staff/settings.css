@@ -16,8 +16,38 @@
   align-items: start;
 }
 
+/* narrower than the two columns: the sections as one row of chips that scrolls on its own (the next
+   chip peeks past the edge), so a phone can jump to Cancellation refunds without scrolling nine cards */
 .set-nav {
+  margin-inline: calc(-1 * var(--st-gutter));
+  padding-inline: var(--st-gutter);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.set-nav::-webkit-scrollbar {
   display: none;
+}
+
+@media (max-width: 1099.98px) {
+  .set-layout {
+    gap: var(--st-4);
+  }
+
+  .set-layout .set-nav ul {
+    flex-direction: row;
+    width: max-content;
+    gap: var(--st-2);
+  }
+
+  .set-layout .set-nav a {
+    padding: 0 var(--st-4);
+    border: 1px solid var(--st-line-strong);
+    border-radius: 999px;
+    background: var(--st-surface);
+    white-space: nowrap;
+  }
 }
 
 @media (min-width: 1100px) {
@@ -27,6 +57,9 @@
   }
 
   .set-nav {
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
     position: sticky;
     inset-block-start: calc(var(--st-top-h) + var(--st-6));
     display: block;
