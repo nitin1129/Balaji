@@ -22,13 +22,13 @@ export default function BookingError({ error, retry }: { error: unknown; retry: 
         me={undefined}
         icon={<InfoIcon />}
         title="This page did not load"
-        text="Something went wrong on our side. Try again, or go back to My trips or a new search."
+        text="Something went wrong on our side. Try again, or go back to your enquiries or a new search."
       >
         <button className="bk-btn" type="button" onClick={() => retry()}>
           Try again
         </button>
-        <a className="bk-btn bk-btn--line" href="/account">
-          My trips
+        <a className="bk-btn bk-btn--line" href="/account/enquiries">
+          Enquiries
         </a>
         <a className="bk-btn bk-btn--line" href="/book">
           Search for a bus

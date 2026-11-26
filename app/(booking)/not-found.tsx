@@ -23,14 +23,14 @@ export default async function BookingNotFound() {
       title="We could not find that page"
       text={
         me?.role === 'customer'
-          ? 'The link may be old or mistyped. Your enquiries are all in My trips.'
+          ? 'The link may be old or mistyped. Your enquiries are all under Enquiries, your tickets under My bookings.'
           : 'The link may be old or mistyped. Search for a bus to start again.'
       }
     >
       {me?.role === 'customer' ? (
         <>
-          <a className="bk-btn" href="/account">
-            Open My trips
+          <a className="bk-btn" href="/account/enquiries">
+            Open Enquiries
           </a>
           <a className="bk-btn bk-btn--line" href="/book">
             Search for a bus
