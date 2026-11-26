@@ -529,6 +529,14 @@
   line-height: 1.35;
 }
 
+/* when any thread in the list has an unread count, the rows without one keep its slot empty, so
+   the tags and times before it line up down the list instead of jumping by a badge's width */
+:where(ul, ol):has(.ch-thread__count) .ch-thread:not(:has(.ch-thread__count))::after {
+  content: '';
+  flex: none;
+  width: 24px;
+}
+
 .ch-thread__count {
   flex: none;
   min-width: 24px;

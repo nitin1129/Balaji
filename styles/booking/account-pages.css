@@ -1003,9 +1003,10 @@
 
 .bk-tix__facts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, auto));
-  justify-content: start;
-  gap: 8px 28px;
+  /* the same tracks on every ticket, so Boarding, Drop, Seats and Paid line up down the list
+     (content-sized tracks moved them by each ticket's own text) */
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 0.7fr);
+  gap: 8px 24px;
   margin: 0;
 }
 

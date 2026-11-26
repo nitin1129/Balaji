@@ -1095,7 +1095,7 @@ a.tr-what__bus:hover {
 
 .dt-row {
   display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr) minmax(10rem, 14rem) auto;
+  grid-template-columns: 6.5rem minmax(0, 1fr) 14rem 8.5rem;
   align-items: center;
   gap: var(--st-2) var(--st-5);
   padding: var(--st-3) var(--st-5);

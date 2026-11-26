@@ -26,7 +26,7 @@ export default async function AgentAsks({ me }: { me: SessionUser }) {
           {asks.length} {asks.length === 1 ? 'enquiry' : 'enquiries'} waiting for seats. The agent is filled in under “Referred by”.
         </p>
       </div>
-      <ul className="qu-list">
+      <ul className="qu-list qu-list--hold">
         {asks.map((q) => (
           <li key={q.id} className="qu-row" data-urgent={q.urgent || undefined}>
             <div className="qu-when">
