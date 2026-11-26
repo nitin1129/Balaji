@@ -1,0 +1,426 @@
+/* The field areas: the ticket team (/team), the conductor (/conductor) and the agent (/agent).
+   Imported by those three layouts only; the admin never loads it. Conductors and agents work from a
+   phone, often one-handed on a moving bus or at a shop counter: the next action sits in the thumb's
+   reach, rows are short enough to scan, and every target is 44 px or more. */
+
+/* ---------- the area wrapper ---------- */
+
+.fa-area {
+  min-width: 0;
+}
+
+/* a page's whole-page empty state reads as a panel, the same as the ones inside cards */
+.fa-area > .st-empty,
+.fa-area > .sf-page > .st-empty {
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+}
+
+/* a panel's count drops under its title on a phone rather than squeezing the title onto two lines */
+@media (max-width: 479.98px) {
+  .fa-area .st-panel__head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .fa-area .st-panel__title {
+    flex: 1 1 auto;
+  }
+}
+
+/* ---------- the phone tab bar (conductor and agent) ---------- */
+
+.fa-tabs {
+  display: none;
+}
+
+@media (max-width: 1023.98px) {
+  .fa-tabs {
+    --fa-tabs-h: 60px;
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 24;
+    display: block;
+    padding-block-end: env(safe-area-inset-bottom);
+    padding-inline: max(var(--st-2), env(safe-area-inset-left)) max(var(--st-2), env(safe-area-inset-right));
+    border-top: 1px solid var(--st-line);
+    background: var(--st-surface);
+    box-shadow: 0 -6px 20px -12px oklch(0.3 0.03 40 / 0.22);
+  }
+
+  .fa-tabs__list {
+    display: grid;
+    grid-template-columns: repeat(var(--fa-tabs-n, 4), minmax(0, 1fr));
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+
+  .fa-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: var(--fa-tabs-h);
+    padding: var(--st-1) 2px;
+    color: var(--st-ink-2);
+    font-size: var(--st-text-xs);
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .fa-tab__icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 30px;
+    border-radius: 999px;
+    transition-property: background-color, color;
+    transition-duration: var(--st-fast);
+    transition-timing-function: var(--st-ease);
+  }
+
+  .fa-tab__icon .st-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .fa-tab:hover .fa-tab__icon {
+    background: var(--st-surface-2);
+  }
+
+  .fa-tab[aria-current='page'] {
+    color: var(--st-red);
+  }
+
+  .fa-tab[aria-current='page'] .fa-tab__icon {
+    background: var(--st-red-soft);
+  }
+
+  .fa-tab:focus-visible {
+    outline: none;
+  }
+
+  .fa-tab:focus-visible .fa-tab__icon {
+    box-shadow: 0 0 0 2px var(--st-focus);
+  }
+
+  .fa-tab:active .fa-tab__icon {
+    scale: 0.96;
+  }
+
+  .fa-tab__count {
+    position: absolute;
+    inset-block-start: -2px;
+    inset-inline-end: 4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border: 2px solid var(--st-surface);
+    border-radius: 999px;
+    background: var(--st-red);
+    color: var(--st-on-red);
+    font-size: 0.625rem;
+    font-weight: 700;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    box-sizing: content-box;
+  }
+
+  .fa-tab__label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* the page ends above the bar, and the toasts rise over it */
+  .st-main:has(.fa-tabs) {
+    padding-block-end: calc(60px + env(safe-area-inset-bottom) + var(--st-8));
+  }
+
+  .st-app:has(.fa-tabs) .st-toasts {
+    inset-block-end: calc(60px + env(safe-area-inset-bottom) + var(--st-3));
+  }
+
+  html:has(.fa-tabs) {
+    scroll-padding-block-end: calc(60px + env(safe-area-inset-bottom) + var(--st-3));
+  }
+
+  /* a desk's booking sheet owns the bottom of the screen while seats are picked */
+  .st-app:has(.dk-panel[data-has]) .fa-tabs {
+    display: none;
+  }
+
+  .st-main:has(.dk-panel[data-has]) {
+    padding-block-end: var(--st-12);
+  }
+}
+
+/* ---------- the conductor's home ---------- */
+
+.cd-next {
+  gap: var(--st-4);
+}
+
+.cd-next__label {
+  color: var(--st-ink);
+}
+
+.cd-next__head {
+  display: grid;
+  gap: var(--st-1);
+}
+
+/* the four counts as one strip, Free first: it is what he can still sell */
+.cd-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--st-cream-line);
+  border-radius: var(--st-r-md);
+  background: var(--st-ticket);
+}
+
+.cd-counts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--st-3) var(--st-3);
+}
+
+.cd-counts > div + div {
+  border-inline-start: 1px solid var(--st-cream-line);
+}
+
+.cd-counts dt {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-xs);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.cd-counts dd {
+  margin: 0;
+  font-size: var(--st-text-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-counts__free dd {
+  color: var(--st-success);
+}
+
+.cd-next__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--st-2);
+}
+
+.cd-next__actions > .st-btn,
+.cd-manifest > summary.st-btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: var(--st-text-md);
+}
+
+.cd-next__go {
+  font-weight: 650;
+}
+
+.cd-manifest > summary.st-btn {
+  justify-content: space-between;
+}
+
+.cd-manifest > summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-inline-start: var(--st-2);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  translate: 0 -2px;
+  transition: rotate var(--st-fast) var(--st-ease);
+}
+
+.cd-manifest[open] > summary::after {
+  rotate: 225deg;
+  translate: 0 2px;
+}
+
+.cd-manifest__n {
+  min-width: 24px;
+  margin-inline-start: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--st-surface-3);
+  color: var(--st-ink);
+  font-size: var(--st-text-sm);
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-manifest .dsh-manifest__call {
+  min-height: 44px;
+}
+
+.cd-manifest .dsh-manifest__row {
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+}
+
+.cd-manifest .dsh-manifest__who .dsh-row__sub {
+  display: block;
+}
+
+.cd-manifest__code {
+  white-space: nowrap;
+}
+
+/* wider screens: the two actions side by side, the list under both */
+@container (min-width: 560px) {
+  .cd-next__actions {
+    grid-template-columns: repeat(2, minmax(0, 20rem));
+    align-items: start;
+  }
+
+  .cd-manifest[open] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .cd-counts dd {
+    font-size: var(--st-text-fig);
+  }
+
+  .cd-counts > div {
+    padding: var(--st-3) var(--st-4);
+  }
+}
+
+@media (max-width: 359.98px) {
+  .cd-counts > div {
+    padding: var(--st-2);
+  }
+
+  .cd-counts dd {
+    font-size: var(--st-text-lg);
+  }
+}
+
+/* ---------- the team's home: on a phone, what needs doing comes before the day's buses ---------- */
+
+@container (max-width: 959.98px) {
+  .tm-home .dsh-grid__main,
+  .tm-home .dsh-grid__side {
+    display: contents;
+  }
+
+  /* cards with something in them first (enquiries, holds, requests, chats), then the buses, then
+     the empty ones */
+  .tm-home .dsh-grid > * > .st-panel {
+    order: 1;
+  }
+
+  .tm-home .dsh-grid > * > .dt-panel {
+    order: 2;
+  }
+
+  .tm-home .dsh-grid > * > .st-panel:has(> .dsh-card__body > :is(.st-empty, .dsh-pending)) {
+    order: 3;
+  }
+
+  .tm-home .dsh-grid > .dsh-grid__main > .st-panel:first-child {
+    order: 0;
+  }
+}
+
+/* ---------- chats in the field areas ---------- */
+
+/* a chat with no messages yet is a short box, not half a screen of nothing above the composer */
+.fa-area .ch__scroll:has(> .ch__empty) {
+  height: auto;
+  min-height: 140px;
+}
+
+/* ---------- the agent's commission ---------- */
+
+/* phones: each booking on two short lines, code and amount on top, date and status under them */
+@media (max-width: 639.98px) {
+  .fa-area .py-ledger tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'code amt'
+      'date state';
+    align-items: center;
+    gap: 2px var(--st-3);
+  }
+
+  .fa-area .py-ledger td {
+    display: block;
+    padding: 0;
+    text-align: start;
+  }
+
+  .fa-area .py-ledger td::before {
+    content: none;
+  }
+
+  .fa-area .py-ledger__code {
+    grid-area: code;
+    font-weight: 600;
+  }
+
+  .fa-area .py-ledger__amt {
+    grid-area: amt;
+    font-weight: 650;
+  }
+
+  .fa-area .py-ledger__date {
+    grid-area: date;
+    color: var(--st-ink-3);
+    font-size: var(--st-text-sm);
+  }
+
+  .fa-area .py-ledger__state {
+    grid-area: state;
+    justify-self: end;
+  }
+
+  /* the figures: what is waiting to be paid across the top, the other two beside each other */
+  .fa-area .py-fig[data-main] {
+    grid-column: 1 / -1;
+  }
+
+  .fa-area .py-fig:not([data-main]) dd {
+    font-size: var(--st-text-xl);
+  }
+}
+
+/* ---------- the agent's trips ---------- */
+
+.fa-area .ag-days {
+  margin-bottom: var(--st-5);
+}
+
+/* ---------- dashboard rows with no time column ---------- */
+
+/* a chat waiting has a name and a preview but no time column: it takes the whole row, not the
+   narrow time slot */
+.fa-area .dsh-row:not(:has(> .dsh-row__when)) {
+  grid-template-columns: minmax(0, 1fr);
+}
