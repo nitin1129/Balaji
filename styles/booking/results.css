@@ -1435,3 +1435,65 @@ html:has(.bk-sheet[open]) {
 .bk-days__day.bk-days__day--off:active {
   scale: none;
 }
+
+/* ---------- polish ---------- */
+
+/* the results page already has a week of dates right under the card: no Today / Tomorrow chips
+   there, so the card is one row on wide screens and the empty note row takes no room */
+.bk-mod__form .bk-chips {
+  display: none;
+}
+
+.bk-mod__form .bk-search {
+  grid-template-areas:
+    'route date go'
+    'note  note note';
+  row-gap: 0;
+}
+
+.bk-mod__form .bk-search__note:not(:empty) {
+  margin-top: 10px;
+}
+
+@media (max-width: 1040px) {
+  .bk-mod__form .bk-search {
+    grid-template-areas:
+      'route route'
+      'date  go'
+      'note  note';
+    row-gap: 10px;
+  }
+
+  .bk-mod__form .bk-search__note:not(:empty) {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .bk-mod__form .bk-search {
+    grid-template-areas:
+      'route'
+      'date'
+      'go'
+      'note';
+  }
+}
+
+/* the departure tiles: "12 PM to 6 PM" on one line, the count up by the hint */
+.bk-ft:has(.bk-ft__hint) {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline-end: 12px;
+}
+
+.bk-ft:has(.bk-ft__hint) .bk-ft__text {
+  font-stretch: 88%;
+  white-space: nowrap;
+}
+
+.bk-ft:has(.bk-ft__hint) .bk-ft__n {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 7px;
+  font-size: 0.8rem;
+  line-height: 1.3;
+}

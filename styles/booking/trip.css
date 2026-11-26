@@ -1056,3 +1056,29 @@
   line-height: 1.2;
   text-align: end;
 }
+
+/* ---------- polish: the two times on a phone ---------- */
+
+/* each end gets half the card and the journey runs under both as a dotted road, so "Reaches
+   Sat, 28 Nov" and the stop names keep to one line where they can */
+@media (max-width: 560px) {
+  .bk-th__times {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 16px;
+  }
+
+  .bk-th__end--to {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .bk-th__span {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-top: 0;
+  }
+
+  .bk-th__k {
+    white-space: nowrap;
+  }
+}
