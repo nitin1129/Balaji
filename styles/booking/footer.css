@@ -159,3 +159,21 @@
 .bk-notice--search {
   margin-bottom: 16px;
 }
+
+/* with "Need help?" the foot has three blocks of different heights: line them up at the top, and
+   give the help block the middle a little more air */
+.bk-foot__in:has(.bk-help) {
+  align-items: flex-start;
+  padding-top: 32px;
+}
+
+.bk-foot__in:has(.bk-help) .bk-foot__links {
+  margin-top: -8px;
+}
+
+@media (max-width: 640px) {
+  .bk-foot__in:has(.bk-help) {
+    flex-direction: column;
+    gap: 20px;
+  }
+}
