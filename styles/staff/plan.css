@@ -232,10 +232,19 @@
   padding-bottom: var(--st-2);
 }
 
+/* scoped to the grid: the passenger list (passengers.css, loaded on every staff page) has its own
+   .pl-row, and without this its four columns and centring squash every lane here to nothing */
 .pl-axis,
-.pl-row {
+.pl-grid .pl-row {
   display: grid;
   grid-template-columns: var(--pl-day-w) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+}
+
+.pl-grid .pl-row + .pl-row {
+  border-top: 0;
 }
 
 .pl-axis {
@@ -267,12 +276,12 @@
   white-space: nowrap;
 }
 
-.pl-row {
+.pl-grid .pl-row {
   min-height: var(--pl-row-h);
   border-bottom: 1px solid var(--st-line);
 }
 
-.pl-row:last-child {
+.pl-grid .pl-row:last-child {
   border-bottom: 0;
 }
 
