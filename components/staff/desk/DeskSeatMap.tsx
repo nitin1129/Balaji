@@ -37,6 +37,7 @@ export default function DeskSeatMap({
   decks,
   stops,
   picked,
+  taken = [],
   inspect,
   bookingHref,
   quotaOwner,
@@ -48,6 +49,8 @@ export default function DeskSeatMap({
   decks: DeckSizes;
   stops: TripStop[];
   picked: string[];
+  /** Picked seats someone else just took: marked on the map, and said so when pressed. */
+  taken?: string[];
   inspect: Inspect;
   bookingHref: (id: number) => string;
   /** The conductor's name, for "Kept for Ravi" on a quota seat staff can't sell. */
@@ -72,7 +75,7 @@ export default function DeskSeatMap({
     state: s.quota && !s.sellable && (s.state === 'free' || s.state === 'partly') ? 'quota' : s.state,
     price: s.sellable && s.farePaise !== null ? formatRupees(s.farePaise) : undefined,
     blocked: !s.sellable,
-    ariaLabel: `${s.label}, ${CLASS_WORDS[s.seatClass]}, ${stateWords(s, city)}${s.sellable && s.farePaise !== null ? `, ${formatRupees(s.farePaise)}` : ''}${picked.includes(s.label) ? ', picked' : ''}`,
+    ariaLabel: `${s.label}, ${CLASS_WORDS[s.seatClass]}, ${stateWords(s, city)}${s.sellable && s.farePaise !== null ? `, ${formatRupees(s.farePaise)}` : ''}${picked.includes(s.label) ? ', picked' : ''}${taken.includes(s.label) ? ', just taken by someone else' : ''}`,
   }));
   const seat = inspect ? byLabel.get(inspect.label) : undefined;
 
@@ -84,6 +87,7 @@ export default function DeskSeatMap({
         decks={decks}
         mode="view"
         selected={picked}
+        flagged={taken}
         onSeatClick={(label) => {
           const s = byLabel.get(label);
           if (!s) return;
@@ -106,6 +110,11 @@ export default function DeskSeatMap({
                 <span className="sr-only">Close</span>
               </button>
             </div>
+            {taken.includes(seat.label) ? (
+              <p className="dk-inspect__taken" role="alert">
+                Just taken by someone else while you were picking. Pick another seat.
+              </p>
+            ) : null}
             {seat.occupants.length ? (
               <ul className="dk-inspect__list">
                 {seat.occupants.map((o, i) => (

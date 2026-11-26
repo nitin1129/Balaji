@@ -45,7 +45,8 @@ export type SeatMapProps = CommonProps &
         onSeatKey?: never;
         onCellClick?: never;
         spotLabel?: never;
-        flagged?: never;
+        /** Seats to mark (the desk: a picked seat someone else just took). */
+        flagged?: string[];
         ghost?: never;
       }
     | {

@@ -573,26 +573,6 @@
   font-size: var(--st-text-sm);
 }
 
-/* the desk inside: its own title and part pickers give way to the workspace's (the part is the customer's) */
-.tw-desk .st-page-head,
-.tw-desk .dk-part {
-  display: none;
-}
-
-/* the ticket comes only from a checked payment (step 4), never from the desk's own switch */
-.tw-desk .dk-pay {
-  display: none;
-}
-
-/* the live map only: nothing is sold from here once the seats are held, or the enquiry is not this person's */
-.tw-desk[data-mode='view'] .dk-panel {
-  display: none;
-}
-
-.tw-desk[data-mode='view'] .dk-page[data-has] {
-  padding-bottom: 0;
-}
-
 .tw-desk .dk-trip {
   margin-bottom: var(--st-4);
 }

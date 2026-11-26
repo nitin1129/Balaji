@@ -725,7 +725,8 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
             const free2 = partWords(trip, free.from, free.to);
             if (ownConductor) {
               const rest = remainderOf(run, free).map((r) => partWords(trip, r.from, r.to)).join(' and ');
-              fail('seats', `${seat.label} is free from ${free2} only. Add a second seat for ${rest}.`);
+              // the desk showed it free (it offers the split itself): someone else just took a piece of it
+              fail('seats', `${seat.label} was just taken for part of that trip. It is free from ${free2} only: add a second seat for ${rest}, or pick another seat.`);
             }
             // only a seat the desk showed as partly free, and sent to the conductor with that very run,
             // becomes a request; one that changed under the desk is refused, so staff look again

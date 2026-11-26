@@ -19,12 +19,21 @@ export default async function DeskPage({
   tripId,
   searchParams,
   prefill,
+  holdOnly,
+  viewOnly,
+  embedded,
 }: {
   me: SessionUser;
   area: 'admin' | 'team' | 'conductor';
   tripId: string;
   searchParams: { from?: string | string[]; to?: string | string[]; enquiry?: string | string[] };
   prefill?: DeskPrefill;
+  /** The booking stops at the hold: the payment is taken and checked elsewhere (the team's enquiry workspace). */
+  holdOnly?: boolean;
+  /** The live map only, with no booking panel (who sits where; nothing is sold from here). */
+  viewOnly?: boolean;
+  /** Inside another page: no page header and no stop pickers (that page names the trip and the part). */
+  embedded?: boolean;
 }) {
   const id = /^\d{1,15}$/.test(tripId) ? Number(tripId) : 0;
   if (!id) notFound();
@@ -43,5 +52,16 @@ export default async function DeskPage({
   if (!desk) notFound();
   // this trip's requests that are this person's to decide
   const requests = waiting.filter((r) => r.tripId === id);
-  return <TripDesk desk={desk} area={area} agents={agents.map((a) => ({ id: a.id, name: a.name }))} prefill={prefill} requests={requests} />;
+  return (
+    <TripDesk
+      desk={desk}
+      area={area}
+      agents={agents.map((a) => ({ id: a.id, name: a.name }))}
+      prefill={prefill}
+      requests={requests}
+      holdOnly={holdOnly}
+      viewOnly={viewOnly}
+      embedded={embedded}
+    />
+  );
 }

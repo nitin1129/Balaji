@@ -129,7 +129,12 @@ export default async function ConductorHome() {
         <div className="dsh-grid__main">
           {asksFirst ? null : requestsCard}
 
-          <DashCard id="dsh-up" title="Coming up" meta={d.upcoming.length ? `${d.upcoming.length} more ${d.upcoming.length === 1 ? 'trip' : 'trips'}` : null}>
+          <DashCard
+            id="dsh-up"
+            title="Coming up"
+            meta={d.upcoming.length ? `${d.upcoming.length} more ${d.upcoming.length === 1 ? 'trip' : 'trips'}` : null}
+            link={n ? { href: '/conductor/trips', label: 'All my trips' } : null}
+          >
             {d.upcoming.length === 0 ? (
               <EmptyState compact icon={BusIcon} title="Nothing after this one">
                 Your later trips show here with how full each is.

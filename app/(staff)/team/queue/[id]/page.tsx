@@ -41,7 +41,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
       me={me}
       payment={payment}
       deskMode={deskMode}
-      desk={<DeskPage me={me} area="team" tripId={String(e.tripId)} searchParams={deskParams} />}
+      desk={<DeskPage me={me} area="team" tripId={String(e.tripId)} searchParams={deskParams} embedded holdOnly viewOnly={deskMode === 'view'} />}
       chat={
         chatAccess ? (
           <ChatPanel enquiryId={e.id} thread="customer" />

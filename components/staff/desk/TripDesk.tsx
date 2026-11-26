@@ -24,7 +24,13 @@ export type { DeskPrefill };
 /* One trip's desk, the same under /admin, /team and /conductor: the trip (route, times, crew), where
    the passengers board and get off, the counts for that part, the seat map, and the booking panel.
    Changing the stops reads the desk again for that part (a link that can be shared); seats already
-   picked stay picked while they can still be sold. */
+   picked stay picked while they can still be sold.
+
+   While it is open the desk reads the map again every 15 seconds (when the tab is in view), so a seat
+   someone else just took shows up quickly; a picked seat that went is taken off the list and marked
+   on the map. The conductor's desk puts the bus layout first. */
+
+const MAP_REFRESH_MS = 15_000;
 
 const CLASS_WORDS = { seater: 'Seat', sleeper_lower: 'Lower berth', sleeper_upper: 'Upper berth' } as const;
 const GENDER_OK = new Set(['female', 'male', 'other']);
@@ -62,6 +68,9 @@ export default function TripDesk({
   agents,
   prefill,
   requests = [],
+  holdOnly = false,
+  viewOnly = false,
+  embedded = false,
 }: {
   desk: Desk;
   area: 'admin' | 'team' | 'conductor';
@@ -74,6 +83,12 @@ export default function TripDesk({
   prefill?: DeskPrefill;
   /** Seat requests on this trip waiting for this person (the conductor's at once, the team's once escalated). */
   requests?: RequestCard[];
+  /** The booking stops at the hold (DeskPage). */
+  holdOnly?: boolean;
+  /** The map only, no booking panel (DeskPage). */
+  viewOnly?: boolean;
+  /** No page header and no stop pickers (DeskPage). */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname() ?? '';
@@ -84,6 +99,8 @@ export default function TripDesk({
   const bySeat = useMemo(() => new Map(seats.map((s) => [s.label, s])), [seats]);
   const name = useCallback((seq: number) => stopName(stops, seq), [stops]);
   const [sheetShown, setSheetShown] = useState(false);
+  // picked seats someone else took meanwhile: marked on the map until the next pick
+  const [taken, setTaken] = useState<string[]>([]);
 
   // the seats the trip's conductor may give for a piece of the rest of the way: free for all of it,
   // and not a seat already picked for this booking
@@ -145,7 +162,11 @@ export default function TripDesk({
       next.some((n, i) => n.farePaise !== current[i]?.farePaise || !sameRun(n.partly, current[i]?.partly ?? null) || n.sendToConductor !== current[i]?.sendToConductor || !sameSecond(n.second, current[i]?.second));
     if (!changed) return;
     setRows(next);
-    if (gone.length) toast(`${gone.join(', ')} can no longer be sold for this part, so ${gone.length === 1 ? 'it was' : 'they were'} taken off.`, 'info');
+    if (gone.length) {
+      setTaken(gone);
+      setInspect({ label: gone[0] });
+      toast(`${gone.join(', ')} ${gone.length === 1 ? 'was' : 'were'} just taken by someone else, so ${gone.length === 1 ? 'it was' : 'they were'} taken off. Pick another seat.`, 'info');
+    }
   }, [bySeat, name, secondFor]);
 
   const base = area === 'admin' ? '/admin' : area === 'team' ? '/team' : '/conductor';
@@ -168,6 +189,12 @@ export default function TripDesk({
   }
 
   function pick(seat: DeskSeat) {
+    if (taken.length) setTaken([]);
+    // the map only: a press says who is on the seat, nothing is picked
+    if (viewOnly) {
+      setInspect(inspect?.label === seat.label ? null : { label: seat.label });
+      return;
+    }
     if (phase !== 'form') {
       toast('Finish this booking first, or press Sell more seats.', 'info');
       return;
@@ -184,6 +211,19 @@ export default function TripDesk({
   }
 
   const refresh = useCallback(() => startMove(() => router.refresh()), [router]);
+
+  // the map, fresh every 15 seconds while the desk is in view (and at once on coming back to it)
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') router.refresh();
+    };
+    const t = window.setInterval(tick, MAP_REFRESH_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [router]);
   const booked = useCallback(() => {
     setRows([]);
     setInspect(null);
@@ -193,159 +233,187 @@ export default function TripDesk({
   const statusBadge =
     trip.status === 'cancelled' ? <Badge tone="danger">Cancelled</Badge> : trip.status === 'departed' ? <Badge tone="info">On the road</Badge> : null;
 
-  return (
-    <div className="sf-page dk-page" data-has={rows.length > 0 || phase !== 'form' || sheetShown || undefined}>
-      <PageHeader
-        title={`${bus.code}, ${formatIstTime(trip.departAt)}`}
-        description={
-          <>
-            {trip.routeName}, {formatIstDate(trip.departAt)} {statusBadge}
-          </>
-        }
-        actions={
-          <Button href={`/${area}/trips/${trip.id}/passengers`} icon={StaffIcon}>
-            Passenger list
-          </Button>
-        }
+  // the conductor on board sells from the layout: it comes first, the trip's details after
+  const layoutFirst = area === 'conductor';
+  const tripSection = (
+    <section className="dk-trip" aria-label="Trip">
+      <ol className="dk-rail" aria-label="Stops">
+        {stops.map((s) => (
+          <li key={s.seq} className="dk-stop" data-in={s.seq >= trip.fromSeq && s.seq <= trip.toSeq ? true : undefined}>
+            <span className="dk-stop__time">{formatIstTime(s.at)}</span>
+            <span className="dk-stop__city">{s.city}</span>
+          </li>
+        ))}
+      </ol>
+      <dl className="dk-crew">
+        <div>
+          <dt>Conductor</dt>
+          <dd>
+            {trip.conductor ? (
+              <>
+                {trip.conductor.name}
+                {trip.conductor.phone ? (
+                  <a className="dk-tel" href={`tel:${trip.conductor.phone}`}>
+                    <PhoneIcon />
+                    <span>{formatPhone(trip.conductor.phone)}</span>
+                  </a>
+                ) : null}
+              </>
+            ) : (
+              'Not set'
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Driver</dt>
+          <dd>
+            {trip.driver ? (
+              <>
+                {trip.driver.name}
+                {trip.driver.phone ? (
+                  <a className="dk-tel" href={`tel:${trip.driver.phone}`}>
+                    <PhoneIcon />
+                    <span>{formatPhone(trip.driver.phone)}</span>
+                  </a>
+                ) : null}
+              </>
+            ) : (
+              'Not set'
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Bus</dt>
+          <dd>
+            {bus.name}, {bus.typeLine}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+  const mapAndNote = (
+    <>
+      {!viewer.windowOpen && viewer.why ? (
+        <p className="dk-closed" role="status">
+          <AlertIcon />
+          <span>
+            {viewer.why}. Seats for {partWords} can’t be sold now.
+          </span>
+        </p>
+      ) : null}
+      <DeskSeatMap
+        seats={seats}
+        decks={bus.decks}
+        stops={stops}
+        picked={rows.map((r) => r.label)}
+        taken={taken}
+        inspect={inspect}
+        bookingHref={bookingHref}
+        quotaOwner={trip.conductor?.name ?? null}
+        canSellQuota={viewer.canSellQuota}
+        onPick={pick}
+        onInspect={setInspect}
       />
+    </>
+  );
 
-      <section className="dk-trip" aria-label="Trip">
-        <ol className="dk-rail" aria-label="Stops">
-          {stops.map((s) => (
-            <li key={s.seq} className="dk-stop" data-in={s.seq >= trip.fromSeq && s.seq <= trip.toSeq ? true : undefined}>
-              <span className="dk-stop__time">{formatIstTime(s.at)}</span>
-              <span className="dk-stop__city">{s.city}</span>
-            </li>
-          ))}
-        </ol>
-        <dl className="dk-crew">
-          <div>
-            <dt>Conductor</dt>
-            <dd>
-              {trip.conductor ? (
-                <>
-                  {trip.conductor.name}
-                  {trip.conductor.phone ? (
-                    <a className="dk-tel" href={`tel:${trip.conductor.phone}`}>
-                      <PhoneIcon />
-                      <span>{formatPhone(trip.conductor.phone)}</span>
-                    </a>
-                  ) : null}
-                </>
-              ) : (
-                'Not set'
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Driver</dt>
-            <dd>
-              {trip.driver ? (
-                <>
-                  {trip.driver.name}
-                  {trip.driver.phone ? (
-                    <a className="dk-tel" href={`tel:${trip.driver.phone}`}>
-                      <PhoneIcon />
-                      <span>{formatPhone(trip.driver.phone)}</span>
-                    </a>
-                  ) : null}
-                </>
-              ) : (
-                'Not set'
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Bus</dt>
-            <dd>
-              {bus.name}, {bus.typeLine}
-            </dd>
-          </div>
-        </dl>
-      </section>
+  return (
+    <div
+      className="sf-page dk-page"
+      data-area={area}
+      data-embedded={embedded || undefined}
+      data-view={viewOnly || undefined}
+      data-has={(!viewOnly && (rows.length > 0 || phase !== 'form' || sheetShown)) || undefined}
+    >
+      {embedded ? null : (
+        <PageHeader
+          title={`${bus.code}, ${formatIstTime(trip.departAt)}`}
+          description={
+            <>
+              {trip.routeName}, {formatIstDate(trip.departAt)} {statusBadge}
+            </>
+          }
+          actions={
+            <Button href={`/${area}/trips/${trip.id}/passengers`} icon={StaffIcon}>
+              Passenger list
+            </Button>
+          }
+        />
+      )}
+
+      {layoutFirst ? null : tripSection}
 
       <div className="dk-grid">
         <section className="dk-main" aria-labelledby="dk-part-title" aria-busy={moving || undefined}>
           <h2 className="sr-only" id="dk-part-title">
             Seats from {partWords}
           </h2>
-          <div className="dk-part">
-            <label className="dk-part__field">
-              <span className="st-field__label">Boards at</span>
-              <select className="st-select" value={trip.fromSeq} onChange={(e) => movePart(Number(e.target.value), trip.toSeq)} disabled={moving}>
-                {stops.slice(0, -1).map((s) => (
-                  <option key={s.seq} value={s.seq}>
-                    {s.city}, {s.point}, {formatIstTime(s.at)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="dk-part__field">
-              <span className="st-field__label">Gets off at</span>
-              <select className="st-select" value={trip.toSeq} onChange={(e) => movePart(trip.fromSeq, Number(e.target.value))} disabled={moving}>
-                {stops.slice(1).map((s) => (
-                  <option key={s.seq} value={s.seq} disabled={s.seq <= trip.fromSeq}>
-                    {s.city}, {s.point}, {formatIstTime(s.at)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          {layoutFirst ? mapAndNote : null}
+          {embedded ? null : (
+            <div className="dk-part">
+              <label className="dk-part__field">
+                <span className="st-field__label">Boards at</span>
+                <select className="st-select" value={trip.fromSeq} onChange={(e) => movePart(Number(e.target.value), trip.toSeq)} disabled={moving}>
+                  {stops.slice(0, -1).map((s) => (
+                    <option key={s.seq} value={s.seq}>
+                      {s.city}, {s.point}, {formatIstTime(s.at)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="dk-part__field">
+                <span className="st-field__label">Gets off at</span>
+                <select className="st-select" value={trip.toSeq} onChange={(e) => movePart(trip.fromSeq, Number(e.target.value))} disabled={moving}>
+                  {stops.slice(1).map((s) => (
+                    <option key={s.seq} value={s.seq} disabled={s.seq <= trip.fromSeq}>
+                      {s.city}, {s.point}, {formatIstTime(s.at)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
 
           <DeskCounts counts={desk.counts} takingsPaise={desk.takingsPaise} />
 
           {/* always there, so a request made while the desk is open comes in on its own refresh */}
           <RequestsBoard cards={requests} view={viewer.canSellQuota ? 'conductor' : 'team'} base={base} showTrip={false} title="Seat requests for you" />
 
-          {!viewer.windowOpen && viewer.why ? (
-            <p className="dk-closed" role="status">
-              <AlertIcon />
-              <span>
-                {viewer.why}. Seats for {partWords} can’t be sold now.
-              </span>
-            </p>
-          ) : null}
-
-          <DeskSeatMap
-            seats={seats}
-            decks={bus.decks}
-            stops={stops}
-            picked={rows.map((r) => r.label)}
-            inspect={inspect}
-            bookingHref={bookingHref}
-            quotaOwner={trip.conductor?.name ?? null}
-            canSellQuota={viewer.canSellQuota}
-            onPick={pick}
-            onInspect={setInspect}
-          />
+          {layoutFirst ? null : mapAndNote}
         </section>
 
-        <BookPanel
-          tripId={trip.id}
-          fromSeq={trip.fromSeq}
-          toSeq={trip.toSeq}
-          partWords={partWords}
-          rows={rows}
-          agents={agents}
-          canAskConductor={!viewer.canSellQuota}
-          windowOpen={viewer.windowOpen}
-          maxSeats={desk.staffMaxSeats}
-          surcharge={{ percent: trip.surchargePercent, name: trip.surchargeName }}
-          prefill={prefill}
-          bookingHref={bookingHref}
-          onRowsChange={setRows}
-          onBooked={booked}
-          onRefresh={refresh}
-          onPhase={setPhase}
-          onSheet={setSheetShown}
-          fareOf={(label) => bySeat.get(label)?.farePaise ?? null}
-          secondOptions={(fromSeq, toSeq, own) =>
-            seats
-              .filter((s) => canGive(s, fromSeq, toSeq, rows.map((r) => r.label).filter((l) => l !== own).concat(own)))
-              .map((s) => ({ label: s.label, classWords: CLASS_WORDS[s.seatClass] }))
-          }
-        />
+        {viewOnly ? null : (
+          <BookPanel
+            tripId={trip.id}
+            fromSeq={trip.fromSeq}
+            toSeq={trip.toSeq}
+            partWords={partWords}
+            rows={rows}
+            agents={agents}
+            canAskConductor={!viewer.canSellQuota}
+            windowOpen={viewer.windowOpen}
+            maxSeats={desk.staffMaxSeats}
+            surcharge={{ percent: trip.surchargePercent, name: trip.surchargeName }}
+            prefill={prefill}
+            bookingHref={bookingHref}
+            onRowsChange={setRows}
+            onBooked={booked}
+            onRefresh={refresh}
+            onPhase={setPhase}
+            onSheet={setSheetShown}
+            fareOf={(label) => bySeat.get(label)?.farePaise ?? null}
+            canTakeCash={area === 'conductor' && viewer.canSellQuota}
+            holdOnly={holdOnly}
+            secondOptions={(fromSeq, toSeq, own) =>
+              seats
+                .filter((s) => canGive(s, fromSeq, toSeq, rows.map((r) => r.label).filter((l) => l !== own).concat(own)))
+                .map((s) => ({ label: s.label, classWords: CLASS_WORDS[s.seatClass] }))
+            }
+          />
+        )}
       </div>
+
+      {layoutFirst ? tripSection : null}
     </div>
   );
 }

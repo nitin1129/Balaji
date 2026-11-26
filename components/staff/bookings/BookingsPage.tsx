@@ -23,7 +23,18 @@ export type BookingsSearch = Record<'q' | 'date' | 'status' | 'channel' | 'route
 const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '');
 const idOf = (v: string) => (/^\d{1,15}$/.test(v) ? Number(v) : '');
 
-export default async function BookingsPage({ me, base, search }: { me: SessionUser; base: string; search: Partial<BookingsSearch> }) {
+export default async function BookingsPage({
+  me,
+  base,
+  search,
+  description = 'Every booking, newest first. Find one by its code, the phone number or a passenger’s name.',
+}: {
+  me: SessionUser;
+  base: string;
+  search: Partial<BookingsSearch>;
+  /** Under the title: what this list holds (a conductor's is only his trips'). */
+  description?: string;
+}) {
   await sweepFirst();
   const status = one(search.status);
   const channel = one(search.channel);
@@ -61,7 +72,7 @@ export default async function BookingsPage({ me, base, search }: { me: SessionUs
 
   return (
     <div className="sf-page bl-page">
-      <PageHeader title="Bookings" description="Every booking, newest first. Find one by its code, the phone number or a passenger’s name." />
+      <PageHeader title="Bookings" description={description} />
       <BookingFilters base={base} filter={filter} today={istDateKey(new Date())} routes={routes.map((r) => ({ id: r.id, name: r.name }))} buses={buses.map((b) => ({ id: b.id, code: b.code }))} />
       <section className="st-panel bl-panel" aria-labelledby="bl-title">
         <div className="st-panel__head">

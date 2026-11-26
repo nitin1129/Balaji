@@ -51,7 +51,8 @@ export type NavKey =
   | 'settings'
   | 'home'
   | 'requests'
-  | 'chats';
+  | 'chats'
+  | 'passengers';
 
 export type NavItem = {
   key: NavKey;
@@ -61,6 +62,8 @@ export type NavItem = {
   /** Other pages that are this item's own lists too (Fares & surcharges: /admin/surcharges). */
   also?: string[];
   tag?: 'Soon' | 'Later';
+  /** false: in the sidebar and the drawer, but not one of the phone's tabs (there is room for five). */
+  tab?: false;
 };
 export type NavGroup = { label: string; items: NavItem[] };
 
@@ -125,10 +128,13 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
     {
       label: 'Operations',
       items: [
-        { key: 'my-trips', label: 'My trips', icon: BusIcon, href: '/conductor' },
+        // the home is his next trip; "All my trips" lists every one still to come
+        { key: 'my-trips', label: 'My trips', icon: BusIcon, href: '/conductor', also: ['/conductor/trips'] },
+        { key: 'my-bookings', label: 'Bookings', icon: TicketIcon, href: '/conductor/bookings' },
         { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/conductor/requests' },
         { key: 'payments', label: 'Payments to check', icon: WalletIcon, href: '/conductor/payments' },
         { key: 'chats', label: 'Chats', icon: ChatIcon, href: '/conductor/chats' },
+        { key: 'passengers', label: 'Passenger lists', icon: StaffIcon, href: '/conductor/passengers', tab: false },
       ],
     },
   ],

@@ -21,7 +21,7 @@ export default function TabBar({ section }: { section: Extract<StaffSection, 'co
   const pathname = usePathname() ?? '/';
   const badges = useBadges(pathname).nav;
   const current = currentNav(section, pathname)?.item.key;
-  const items = NAV[section].flatMap((g) => g.items).filter((i) => i.href);
+  const items = NAV[section].flatMap((g) => g.items).filter((i) => i.href && i.tab !== false);
 
   return (
     <nav className="fa-tabs" aria-label="Tabs">

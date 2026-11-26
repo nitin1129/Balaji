@@ -603,16 +603,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.dk-contact,
-.dk-pay {
+.dk-contact {
   display: flex;
   flex-direction: column;
   gap: var(--st-4);
-}
-
-.dk-pay {
-  padding-top: var(--st-4);
-  border-top: 1px solid var(--st-line);
 }
 
 .dk-none {
@@ -628,8 +622,7 @@
   gap: var(--st-4);
 }
 
-.dk-held__seats,
-.dk-done__seats {
+.dk-held__seats {
   margin: 0;
   color: var(--st-ink-2);
 }
@@ -641,8 +634,7 @@
   background: var(--st-warning-bg);
 }
 
-.dk-held__more,
-.dk-done__actions {
+.dk-held__more {
   display: flex;
   flex-wrap: wrap;
   gap: var(--st-2);
@@ -692,29 +684,268 @@
   color: var(--st-danger);
 }
 
-.dk-done {
+/* ---------- the five steps (DeskSteps) ---------- */
+
+.dk-steps {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(var(--dk-steps-n, 5), minmax(0, 1fr));
+  gap: var(--st-1);
+  margin: var(--st-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dk-step {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--st-2);
+  gap: 6px;
+  min-width: 0;
+  padding-top: var(--st-2);
+  border-top: 3px solid var(--st-line);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+  line-height: 1.2;
 }
 
-.dk-done__mark {
+.dk-step__mark {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid currentColor;
   border-radius: 50%;
-  background: var(--st-success-bg);
-  color: var(--st-success);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.dk-done__code {
+.dk-step__mark .st-icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.25;
+}
+
+.dk-step__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dk-step[data-state='done'] {
+  border-top-color: var(--st-success);
+  color: var(--st-ink-2);
+}
+
+.dk-step[data-state='done'] .dk-step__mark {
+  border-color: var(--st-success);
+  background: var(--st-success);
+  color: var(--st-surface);
+}
+
+.dk-step[data-state='now'] {
+  border-top-color: var(--st-red);
+  color: var(--st-ink);
+  font-weight: 650;
+}
+
+.dk-step[data-state='now'] .dk-step__mark {
+  border-color: var(--st-red);
+  background: var(--st-red);
+  color: var(--st-surface);
+}
+
+.dk-next {
+  margin: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* ---------- step 4: the payment ---------- */
+
+.dk-paystep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-4);
+  padding-top: var(--st-4);
+  border-top: 1px solid var(--st-line);
+}
+
+.dk-paystep__title {
+  margin: 0;
+  font-size: var(--st-text-md);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-method {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dk-method__seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dk-method__seg .st-seg__label {
+  min-height: 44px;
+}
+
+.dk-method__cash {
+  margin: 0;
+  padding: var(--st-3);
+  border: 1px solid var(--st-success);
+  border-radius: var(--st-r-md);
+  background: var(--st-success-bg);
+  color: var(--st-ink);
+}
+
+.dk-method__hint {
+  margin: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.dk-panel__foot {
+  flex-wrap: wrap;
+}
+
+.dk-panel__why {
+  flex: 1 0 100%;
+  margin: calc(var(--st-1) * -1) 0 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  text-align: end;
+}
+
+/* ---------- step 5 done: the ticket, to show the passenger ---------- */
+
+.dk-ticket {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--st-3);
+  text-align: center;
+}
+
+.dk-ticket__top {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dk-ticket__code {
   margin: 0;
   font-size: var(--st-text-2xl);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
+}
+
+.dk-ticket__meta,
+.dk-ticket__paid {
+  margin: 0;
+  color: var(--st-ink-2);
+}
+
+.dk-ticket__paid {
+  color: var(--st-success);
+  font-weight: 600;
+}
+
+/* big enough to scan off a phone held out to the passenger */
+.dk-ticket__qr {
+  display: block;
+  width: min(240px, 100%);
+  padding: var(--st-2);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: oklch(0.995 0.003 80);
+}
+
+.dk-ticket__qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.dk-ticket__hint {
+  margin: 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.dk-ticket__acts,
+.dk-ticket__more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--st-2);
+}
+
+.dk-ticket__acts .st-btn {
+  min-height: 44px;
+}
+
+.dk-ticket__copy .st-iconbtn {
+  width: 44px;
+  height: 44px;
+}
+
+/* a picked seat someone else took meanwhile */
+.dk-inspect__taken {
+  margin: 0;
+  padding: var(--st-2) var(--st-3);
+  border-radius: var(--st-r-md);
+  background: var(--st-danger-bg);
+  color: var(--st-ink);
+  font-weight: 550;
+}
+
+/* ---------- the key as chips ---------- */
+
+.dk-sm .sm-legend {
+  gap: var(--st-2);
+}
+
+.dk-sm .sm-legend li {
+  min-height: 32px;
+  padding: 4px var(--st-3) 4px var(--st-2);
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+}
+
+/* ---------- the conductor's desk: the layout first, seats for a thumb ---------- */
+
+@media (max-width: 1023.98px) {
+  .dk-page[data-area='conductor'] .dk-sm {
+    --sm-cell: 48px;
+    --sm-row: 48px;
+    --sm-gap: 8px;
+  }
+
+  .dk-page[data-area='conductor'] .dk-sm[data-prices] {
+    --sm-row: 62px;
+  }
+
+  .dk-page[data-area='conductor'] .dk-sm .sm-deck {
+    padding: var(--st-3);
+  }
+
+  .dk-page[data-area='conductor'] .dk-trip {
+    margin: var(--st-6) 0 0;
+    padding-top: var(--st-5);
+    border-top: 1px solid var(--st-line);
+  }
 }
 
 /* wide: the panel beside the map, following the page */
@@ -1014,5 +1245,35 @@ a.tr-what__bus:hover {
   /* a cancelled trip has no button: its bar takes the whole row */
   .dt-row[data-off] .dt-fill {
     grid-column: 1 / -1;
+  }
+}
+
+/* ---------- the conductor's trips: one chip per day, in a row that scrolls on its own ---------- */
+
+.dt-days {
+  flex-wrap: nowrap;
+  margin-inline: calc(var(--st-gutter) * -1);
+  padding: 2px var(--st-gutter) var(--st-2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--st-gutter);
+  scrollbar-width: none;
+}
+
+.dt-days::-webkit-scrollbar {
+  display: none;
+}
+
+.dt-days .sf-chip {
+  flex: none;
+  min-height: 40px;
+}
+
+@media (min-width: 1024px) {
+  .dt-days {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
   }
 }
