@@ -9,7 +9,7 @@ export default async function AdminTripDeskPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; to?: string | string[]; enquiry?: string | string[] }>;
 }) {
   const me = await requireRole('admin');
   const [{ id }, sp] = await Promise.all([params, searchParams]);

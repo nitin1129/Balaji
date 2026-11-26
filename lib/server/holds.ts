@@ -8,6 +8,7 @@ import {
   bookingPassengers,
   bookings,
   enquiries,
+  enquiryEvents,
   fares,
   seatLegSteps,
   seatLegs,
@@ -650,11 +651,21 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
       }
       // the enquiry after the trip, in the lock order
       let customerId: number | null = null;
+      let enquiryClaimer: number | null = null;
       if (h.enquiryId !== null) {
-        const [e] = await tx.select({ tripId: enquiries.tripId, status: enquiries.status, customerId: enquiries.customerId }).from(enquiries).where(eq(enquiries.id, h.enquiryId)).for('update');
+        const [e] = await tx
+          .select({ tripId: enquiries.tripId, status: enquiries.status, customerId: enquiries.customerId, claimedBy: enquiries.claimedBy })
+          .from(enquiries)
+          .where(eq(enquiries.id, h.enquiryId))
+          .for('update');
         // an enquiry's customer never changes; were it to, their row would not be locked
         if (!e || e.tripId !== trip.id || !OPEN_ENQUIRY.includes(e.status) || e.customerId !== peekCustomer) fail('enquiryId', 'That enquiry is no longer open for this trip.');
+        // seats are held once per enquiry: a hold let go or run out puts it back to "picked up"
+        if (e.status !== 'sent' && e.status !== 'claimed') fail('enquiryId', 'Seats are already held for this enquiry. Open its booking instead.');
+        // whoever picked it up holds its seats (admin may step in)
+        if (e.claimedBy !== null && e.claimedBy !== actor.id && actor.role !== 'admin') fail('enquiryId', 'Someone else picked up this enquiry.');
         customerId = e.customerId;
+        enquiryClaimer = e.claimedBy;
       }
 
       await releaseExpired(trip.id, now, tx);
@@ -827,6 +838,20 @@ export async function holdSeats(input: HoldInput, actor: SessionUser, now: Date 
         byUser: actor.id,
         createdAt: now,
       });
+      // the customer's enquiry moves on: seats held (and, paid at once, ticketed by the onConfirmed hook)
+      if (h.enquiryId !== null) {
+        await tx
+          .update(enquiries)
+          .set({ status: 'seats_held', claimedBy: enquiryClaimer ?? actor.id })
+          .where(eq(enquiries.id, h.enquiryId));
+        await tx.insert(enquiryEvents).values({
+          enquiryId: h.enquiryId,
+          kind: 'seats_held',
+          text: `${booking.code}: ${[...new Set(planned.map((p) => p.label))].join(', ')}${holdExpiresAt ? ` until ${formatIstTime(holdExpiresAt)}` : ''}`,
+          byUser: actor.id,
+          createdAt: now,
+        });
+      }
       await logActivity(
         actor.id,
         h.paid ? 'book_seats' : 'hold_seats',
@@ -986,7 +1011,7 @@ export async function confirmBooking(
 }
 
 /** Lapse a booking's pending seat requests. Returns how many. */
-async function lapseRequests(bookingId: number, now: Date, tx: DbOrTx, reason: string): Promise<number> {
+export async function lapseRequests(bookingId: number, now: Date, tx: DbOrTx, reason: string): Promise<number> {
   const pending = await tx
     .select({ id: seatRequests.id })
     .from(seatRequests)
@@ -1014,6 +1039,7 @@ export async function releaseHold(bookingId: number, actor: SessionUser, now: Da
     await removeLegs(tx, { bookingId: b.id });
     await tx.update(bookings).set({ status: 'released' }).where(eq(bookings.id, b.id));
     await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'released', byUser: actor.id, createdAt: now });
+    await enquiryBackToClaimed(b.enquiryId, 'hold_released', 'The seats were let go', actor.id, now, tx);
     await logActivity(actor.id, 'release_hold', 'booking', b.id, { code: b.code, tripId: trip.id, busCode: trip.busCode, lapsedRequests: lapsed }, tx);
   });
 }
@@ -1152,10 +1178,10 @@ export async function sweepExpired(
     // (a retried transaction runs its body again).
     try {
       const done = await seatTransaction(database, async (tx) => {
-        const n = { holds: 0, requests: 0 };
+        const n = { holds: 0, requests: 0, enquiries: 0 };
         const trip = await lockTripForSeats(tripId, tx);
         const rows = await tx
-          .select({ id: bookings.id, code: bookings.code })
+          .select({ id: bookings.id, code: bookings.code, enquiryId: bookings.enquiryId })
           .from(bookings)
           .where(and(inArray(bookings.id, ids), eq(bookings.status, 'held'), lte(bookings.holdExpiresAt, now)))
           .orderBy(asc(bookings.id))
@@ -1166,6 +1192,7 @@ export async function sweepExpired(
           await tx.update(bookings).set({ status: 'expired' }).where(eq(bookings.id, b.id));
           await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'expired', byUser: null, createdAt: now });
           await logActivity(null, 'expire_hold', 'booking', b.id, { code: b.code, tripId: trip.id, busCode: trip.busCode }, tx);
+          if (await enquiryBackToClaimed(b.enquiryId, 'hold_expired', 'The hold ran out before payment', null, now, tx)) n.enquiries++;
           n.holds++;
         }
         await releaseExpired(trip.id, now, tx);
@@ -1173,9 +1200,64 @@ export async function sweepExpired(
       });
       out.holds += done.holds;
       out.requests += done.requests;
+      out.enquiries += done.enquiries;
     } catch (error) {
       logError(`sweepExpired: trip ${tripId} left for the next run`, error);
     }
   }
+  out.enquiries += await closePastEnquiries(now, database, limit, tripId);
   return out;
+}
+
+/**
+ * A held booking of an enquiry went (let go, or its hold ran out): the enquiry goes back to "picked
+ * up" with an event, so whoever has it can hold seats again. Only from seats held or payment check.
+ * Called inside the trip's seat transaction, after the booking. Returns whether it moved.
+ */
+async function enquiryBackToClaimed(enquiryId: number | null, kind: string, text: string, byUser: number | null, now: Date, tx: DbOrTx): Promise<boolean> {
+  if (!isId(enquiryId)) return false;
+  const [e] = await tx.select({ status: enquiries.status }).from(enquiries).where(eq(enquiries.id, enquiryId)).for('update');
+  if (!e || (e.status !== 'seats_held' && e.status !== 'payment_check')) return false;
+  await tx.update(enquiries).set({ status: 'claimed' }).where(eq(enquiries.id, enquiryId));
+  await tx.insert(enquiryEvents).values({ enquiryId, kind, text, byUser, createdAt: now });
+  return true;
+}
+
+/**
+ * Enquiries still open when their bus has reached the customer's boarding stop: nobody can sell those
+ * seats any more, so they close (`expired`, "Closed" on My trips) with an event. A held booking of
+ * theirs runs out on its own. Returns how many closed.
+ */
+async function closePastEnquiries(now: Date, database: DbOrTx, limit: number, tripId?: number): Promise<number> {
+  const due = await database
+    .select({ id: enquiries.id })
+    .from(enquiries)
+    .innerJoin(trips, eq(trips.id, enquiries.tripId))
+    .innerJoin(stops, and(eq(stops.routeId, trips.routeId), eq(stops.seq, enquiries.fromSeq)))
+    .where(
+      and(
+        inArray(enquiries.status, [...OPEN_ENQUIRY]),
+        sql`DATE_ADD(${trips.departAt}, INTERVAL ${stops.minutesFromStart} MINUTE) <= ${now}`,
+        isId(tripId) ? eq(enquiries.tripId, tripId) : undefined,
+      ),
+    )
+    .orderBy(asc(enquiries.id))
+    .limit(Math.max(1, Math.min(limit, 1000)));
+  let closed = 0;
+  for (const d of due) {
+    try {
+      const moved = await database.transaction(async (tx) => {
+        const [e] = await tx.select({ status: enquiries.status }).from(enquiries).where(eq(enquiries.id, d.id)).for('update');
+        if (!e || !OPEN_ENQUIRY.includes(e.status)) return false;
+        await tx.update(enquiries).set({ status: 'expired' }).where(eq(enquiries.id, d.id));
+        await tx.insert(enquiryEvents).values({ enquiryId: d.id, kind: 'expired', text: 'The bus left before a ticket was issued', byUser: null, createdAt: now });
+        await logActivity(null, 'expire_enquiry', 'enquiry', d.id, { from: e.status }, tx);
+        return true;
+      });
+      if (moved) closed++;
+    } catch (error) {
+      logError(`sweepExpired: enquiry ${d.id} left for the next run`, error);
+    }
+  }
+  return closed;
 }

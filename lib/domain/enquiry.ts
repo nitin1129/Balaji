@@ -54,10 +54,19 @@ export type StageId = 'sent' | 'claimed' | 'seats_held' | 'payment_check' | 'tic
 export const STAGES: { id: StageId; title: string; waiting: string }[] = [
   { id: 'sent', title: 'Enquiry sent', waiting: 'Sending' },
   { id: 'claimed', title: 'Picked up by an agent or our team', waiting: 'Waiting for an agent or our team to pick it up' },
-  { id: 'seats_held', title: 'Seats held for you', waiting: 'They hold your seats with the conductor' },
-  { id: 'payment_check', title: 'Payment check', waiting: 'You pay by UPI and they check it' },
-  { id: 'ticketed', title: 'Ticket issued', waiting: 'Your ticket comes here' },
+  { id: 'seats_held', title: 'Seats held for you', waiting: 'They hold your seats on the bus for a short while' },
+  { id: 'payment_check', title: 'Payment check', waiting: 'You pay by UPI while the seats are held, and they check it' },
+  { id: 'ticketed', title: 'Ticket issued', waiting: 'Your ticket opens here as soon as it is issued' },
 ];
+
+/**
+ * The line under a held enquiry: "Seats held until 9:41 PM. Pay before then to keep them." Once the
+ * time has passed: "The hold ran out. Our team will hold them again or call you."
+ */
+export function heldLine(until: Date, now: Date, time: (d: Date) => string): string {
+  if (until.getTime() <= now.getTime()) return 'The hold ran out. Our team will hold them again or call you.';
+  return `Seats held until ${time(until)}. Pay before then to keep them.`;
+}
 
 export type StepState = 'done' | 'current' | 'todo' | 'skipped';
 export type Timeline = {

@@ -9,7 +9,7 @@ export default async function TeamTripDeskPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; to?: string | string[]; enquiry?: string | string[] }>;
 }) {
   const me = await requireRole('team');
   const [{ id }, sp] = await Promise.all([params, searchParams]);

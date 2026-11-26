@@ -9,6 +9,8 @@ import { BookingError, addSeatToHold, confirmBooking, holdSeats, releaseHold, ty
 import { logError } from '@/lib/server/log';
 // registers the ticket messages on onConfirmed: every confirm from here queues the SMS and email
 import '@/lib/server/outbox';
+// and the enquiry's side: a booking made from an enquiry tickets it
+import '@/lib/server/enquiry-desk';
 
 /* The trip desk and a booking's page call these straight from the client. Each checks the person is
    admin, ticket team or a conductor before anything else (holds.ts then checks the conductor works

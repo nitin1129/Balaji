@@ -3,8 +3,8 @@ import { notFound } from 'next/navigation';
 import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
 import CancelEnquiry from '@/components/booking/CancelEnquiry';
-import { CheckIcon } from '@/components/booking/icons';
-import { canCancel, cancelledByCustomer, enquiryTimeline, GENDERS, quoteWords, STATUS_CHIP } from '@/lib/domain/enquiry';
+import { CheckIcon, TicketIcon } from '@/components/booking/icons';
+import { canCancel, cancelledByCustomer, enquiryTimeline, GENDERS, heldLine, quoteWords, STATUS_CHIP } from '@/lib/domain/enquiry';
 import { formatIstDate, formatIstDateTime, formatIstTime, formatPhone, formatRupees } from '@/lib/format';
 import { getMyEnquiry } from '@/lib/server/enquiries';
 import { requireRole } from '@/lib/server/guard';
@@ -51,6 +51,21 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
           </div>
           <span className={`bk-stat bk-stat--${chip.tone}`}>{chip.label}</span>
         </div>
+
+        {e.status === 'seats_held' && e.heldUntil ? (
+          <p className="bk-track__held" role="status">
+            {heldLine(e.heldUntil, now, formatIstTime)}
+          </p>
+        ) : null}
+        {e.status === 'ticketed' && e.ticketPath ? (
+          <div className="bk-track__ticket">
+            <p>Your ticket is ready. Show it to the conductor when you board.</p>
+            <a className="bk-btn" href={e.ticketPath}>
+              <TicketIcon />
+              View ticket
+            </a>
+          </div>
+        ) : null}
 
         {justSent ? (
           <div className="bk-sent" role="status">

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { SessionUser } from '@/lib/roles';
 import { activeAgents, getTripDesk } from '@/lib/server/desk';
+import { enquiryForDesk } from '@/lib/server/enquiry-desk';
 import { requestsWaiting } from '@/lib/server/requests';
 import { sweepFirst } from '@/lib/server/sweep';
 import TripDesk, { type DeskPrefill } from './TripDesk';
@@ -22,13 +23,23 @@ export default async function DeskPage({
   me: SessionUser;
   area: 'admin' | 'team' | 'conductor';
   tripId: string;
-  searchParams: { from?: string | string[]; to?: string | string[] };
+  searchParams: { from?: string | string[]; to?: string | string[]; enquiry?: string | string[] };
   prefill?: DeskPrefill;
 }) {
   const id = /^\d{1,15}$/.test(tripId) ? Number(tripId) : 0;
   if (!id) notFound();
   await sweepFirst(new Date(), id);
-  const [desk, agents, waiting] = await Promise.all([getTripDesk(id, seqOf(one(searchParams.from), 0), seqOf(one(searchParams.to), 999), me), activeAgents(), requestsWaiting(me)]);
+  // ?enquiry=12: the desk starts with that enquiry's part, seats, passengers and contact (whoever
+  // picked it up, or an admin; anyone else gets the plain desk)
+  const enquiryId = /^\d{1,15}$/.test(one(searchParams.enquiry)) ? Number(one(searchParams.enquiry)) : 0;
+  const fromEnquiry = enquiryId && area !== 'conductor' ? await enquiryForDesk(enquiryId, me) : null;
+  const asked = fromEnquiry && fromEnquiry.tripId === id ? fromEnquiry : null;
+  if (asked) {
+    prefill = { enquiryId: asked.enquiryId, phone: asked.phone, email: asked.email ?? undefined, passengers: asked.passengers, seats: asked.seats };
+  }
+  const fromSeq = asked ? asked.fromSeq : seqOf(one(searchParams.from), 0);
+  const toSeq = asked ? asked.toSeq : seqOf(one(searchParams.to), 999);
+  const [desk, agents, waiting] = await Promise.all([getTripDesk(id, fromSeq, toSeq, me), activeAgents(), requestsWaiting(me)]);
   if (!desk) notFound();
   // this trip's requests that are this person's to decide
   const requests = waiting.filter((r) => r.tripId === id);

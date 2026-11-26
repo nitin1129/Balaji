@@ -1,4 +1,4 @@
-import { STATUS_CHIP } from '@/lib/domain/enquiry';
+import { heldLine, STATUS_CHIP } from '@/lib/domain/enquiry';
 import { formatIstDate, formatIstDateTime, formatIstTime, formatRupees } from '@/lib/format';
 import type { MyEnquiryCard } from '@/lib/server/enquiries';
 
@@ -8,8 +8,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export default function EnquiryTicket({ e, now }: { e: MyEnquiryCard; now: Date }) {
   const chip = STATUS_CHIP[e.status];
   const closed = e.status === 'cancelled' || e.status === 'expired';
+  // a ticketed enquiry opens its ticket; the rest open where they stand
+  const href = e.status === 'ticketed' && e.ticketPath ? e.ticketPath : `/account/enquiries/${e.id}`;
   return (
-    <a className={`bk-tk${closed ? ' bk-tk--off' : ''}`} href={`/account/enquiries/${e.id}`}>
+    <a className={`bk-tk${closed ? ' bk-tk--off' : ''}`} href={href}>
       <div className="bk-tk__main">
         <p className="bk-tk__route">
           <span>{e.fromCity}</span>
@@ -26,6 +28,7 @@ export default function EnquiryTicket({ e, now }: { e: MyEnquiryCard; now: Date 
           {e.busName}, {plural(e.passengerCount, 'passenger')}. Sent {formatIstDateTime(e.createdAt, now)}.
         </p>
         {e.tripStatus === 'cancelled' ? <p className="bk-tk__note">Cancelled by Bus Radio. This trip is not running.</p> : null}
+        {e.status === 'seats_held' && e.heldUntil ? <p className="bk-tk__held">{heldLine(e.heldUntil, now, formatIstTime)}</p> : null}
         <ul className="bk-tk__seats" aria-label="Seats asked for">
           {e.seats.map((l) => (
             <li key={l}>{l}</li>
@@ -40,7 +43,7 @@ export default function EnquiryTicket({ e, now }: { e: MyEnquiryCard; now: Date 
           {e.provisional ? <span className="bk-tk__more">(if the conductor agrees)</span> : null}
         </span>
         <span className="bk-tk__open" aria-hidden="true">
-          Track
+          {e.status === 'ticketed' && e.ticketPath ? 'View ticket' : 'Track'}
         </span>
       </div>
     </a>

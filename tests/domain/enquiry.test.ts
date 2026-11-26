@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canCancel, cancelledByCustomer, checkPassenger, enquiryTimeline, quoteWords, STATUS_CHIP, tidyName } from '@/lib/domain/enquiry';
+import { canCancel, cancelledByCustomer, checkPassenger, enquiryTimeline, heldLine, quoteWords, STATUS_CHIP, tidyName } from '@/lib/domain/enquiry';
 
 const at = (min: number) => new Date(Date.UTC(2026, 10, 24, 6, min));
 const ev = (kind: string, min: number) => ({ kind, at: at(min) });
@@ -82,5 +82,15 @@ describe('who cancelled, and the quoted total', () => {
     expect(quoteWords([{ farePaise: 50_000 }, { farePaise: 80_000 }], rupees)).toBe('₹1300');
     expect(quoteWords([{ farePaise: 50_000 }, { farePaise: null }], rupees)).toBe('₹500 plus 1 seat with fare on request');
     expect(quoteWords([{ farePaise: null }, { farePaise: null }], rupees)).toBe('₹0 plus 2 seats with fare on request');
+  });
+});
+
+describe('heldLine', () => {
+  const t = (d: Date) => `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  it('says until when the seats are held, and what to do', () => {
+    expect(heldLine(at(41), at(20), t)).toBe('Seats held until 6:41. Pay before then to keep them.');
+  });
+  it('says the hold ran out once the time has passed', () => {
+    expect(heldLine(at(20), at(20), t)).toBe('The hold ran out. Our team will hold them again or call you.');
   });
 });

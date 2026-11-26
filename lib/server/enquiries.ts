@@ -1,6 +1,8 @@
 import { and, asc, count, desc, eq, gt, inArray, ne } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import {
+  bookingEvents,
+  bookings,
   buses,
   enquiries,
   enquiryEvents,
@@ -17,6 +19,8 @@ import { notOnSale, onSale, type Settings } from '@/lib/domain/settings';
 import { getSettings } from '@/lib/server/settings';
 import { logActivity } from '@/lib/server/activity';
 import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
+import { enquiryBookings } from '@/lib/server/enquiry-desk';
+import { lapseRequests, lockTripForSeats, removeLegs, seatTransaction } from '@/lib/server/holds';
 import { getTripSeatMap, TripMapError } from '@/lib/server/seatmap';
 import { BAD_EMAIL, BAD_PHONE, isEmail, normalizeEmail, normalizePhone } from '@/lib/server/users';
 
@@ -298,6 +302,10 @@ export type MyEnquiryCard = {
   busCode: string;
   /** A cancelled trip puts the enquiry under Earlier, whatever its own status. */
   tripStatus: 'scheduled' | 'cancelled' | 'departed';
+  /** Seats held for it: until when (step 5). */
+  heldUntil?: Date | null;
+  /** Ticketed: the ticket's address, /t/<token> (step 5). */
+  ticketPath?: string | null;
 };
 
 export type MyEnquiry = MyEnquiryCard & {
@@ -397,7 +405,8 @@ export async function listMyEnquiries(customerId: number, database: DbOrTx = app
     .where(eq(enquiries.customerId, customerId))
     .orderBy(desc(enquiries.createdAt), desc(enquiries.id))
     .limit(200)) as Row[];
-  return (await withStops(rows, database)).map((x) => x.card);
+  const [cards, live] = await Promise.all([withStops(rows, database), enquiryBookings(rows.map((r) => r.id), database)]);
+  return cards.map((x) => ({ ...x.card, heldUntil: live.get(x.card.id)?.heldUntil ?? null, ticketPath: live.get(x.card.id)?.ticketPath ?? null }));
 }
 
 /** One of the customer's own enquiries with its events, or null (someone else's looks the same as none). */
@@ -411,8 +420,9 @@ export async function getMyEnquiry(id: number, customerId: number, database: DbO
     .where(and(eq(enquiries.id, id), eq(enquiries.customerId, customerId)))
     .limit(1)) as Row[];
   if (!rows.length) return null;
-  const [[x], events] = await Promise.all([
+  const [[x], live, events] = await Promise.all([
     withStops(rows, database),
+    enquiryBookings([id], database),
     database
       .select({ kind: enquiryEvents.kind, text: enquiryEvents.text, byUser: enquiryEvents.byUser, at: enquiryEvents.createdAt })
       .from(enquiryEvents)
@@ -421,6 +431,8 @@ export async function getMyEnquiry(id: number, customerId: number, database: DbO
   ]);
   return {
     ...x.card,
+    heldUntil: live.get(id)?.heldUntil ?? null,
+    ticketPath: live.get(id)?.ticketPath ?? null,
     seatList: x.seatList,
     passengers: x.passengers,
     contactPhone: x.row.contactPhone as string,
@@ -433,36 +445,104 @@ export async function getMyEnquiry(id: number, customerId: number, database: DbO
 /** The customer cancels their own enquiry, at any stage before the ticket. Logged as an event. */
 export async function cancelMyEnquiry(id: number, customerId: number, database: DbOrTx = appDb, now: Date = new Date()): Promise<void> {
   if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(customerId) || customerId <= 0) throw new EnquiryError({ form: NOT_FOUND });
-  await database.transaction(async (tx) => {
-    // the enquiry's row alone is locked: a trip being cancelled locks its bus and trip and then its
-    // enquiries, so locking the trip here, after the enquiry, could deadlock with it
-    const [mine] = await tx
-      .select({ status: enquiries.status, tripId: enquiries.tripId, fromSeq: enquiries.fromSeq, seats: enquiries.seats })
-      .from(enquiries)
-      .where(and(eq(enquiries.id, id), eq(enquiries.customerId, customerId)))
+  // seats held for it: those are let go in the same transaction, in the seat lock order
+  const [peek] = await database
+    .select({ status: enquiries.status, tripId: enquiries.tripId })
+    .from(enquiries)
+    .where(and(eq(enquiries.id, id), eq(enquiries.customerId, customerId)))
+    .limit(1);
+  if (!peek) throw new EnquiryError({ form: NOT_FOUND });
+  if (HOLDING.includes(peek.status)) return cancelWithHold(id, customerId, peek.tripId, database, now);
+  try {
+    await database.transaction(async (tx) => {
+      // the enquiry's row alone is locked: a trip being cancelled locks its bus and trip and then its
+      // enquiries, so locking the trip here, after the enquiry, could deadlock with it
+      const row = await lockedForCancel(id, customerId, now, tx);
+      // seats were held for it since the peek: start again on the seat path
+      if (HOLDING.includes(row.status)) throw new HeldMeanwhile();
+      await closeIt(id, customerId, row, now, tx);
+    });
+  } catch (error) {
+    if (error instanceof HeldMeanwhile) return cancelWithHold(id, customerId, peek.tripId, database, now);
+    throw error;
+  }
+}
+
+/** Statuses with seats held for the enquiry (or about to be paid for). */
+const HOLDING: readonly EnquiryStatus[] = ['seats_held', 'payment_check'];
+
+class HeldMeanwhile extends Error {}
+
+type CancelRow = { status: EnquiryStatus; seats: unknown; busCode: string };
+
+/** The customer's enquiry, locked, checked that it can be cancelled now. */
+async function lockedForCancel(id: number, customerId: number, now: Date, tx: DbOrTx): Promise<CancelRow> {
+  const [mine] = await tx
+    .select({ status: enquiries.status, tripId: enquiries.tripId, fromSeq: enquiries.fromSeq, seats: enquiries.seats })
+    .from(enquiries)
+    .where(and(eq(enquiries.id, id), eq(enquiries.customerId, customerId)))
+    .for('update');
+  if (!mine) throw new EnquiryError({ form: NOT_FOUND });
+  const [trip] = await tx
+    .select({ routeId: trips.routeId, departAt: trips.departAt, busCode: buses.code })
+    .from(trips)
+    .innerJoin(buses, eq(buses.id, trips.busId))
+    .where(eq(trips.id, mine.tripId))
+    .limit(1);
+  if (!trip) throw new EnquiryError({ form: NOT_FOUND });
+  if (mine.status === 'cancelled') throw new EnquiryError({ form: 'This enquiry is already cancelled.' });
+  if (mine.status === 'ticketed') throw new EnquiryError({ form: 'Your ticket is issued, so this can’t be cancelled here. Ask our team to cancel the ticket.' });
+  if (!canCancel(mine.status)) throw new EnquiryError({ form: 'This enquiry is closed.' });
+  const [board] = await tx
+    .select({ minutes: stops.minutesFromStart })
+    .from(stops)
+    .where(and(eq(stops.routeId, trip.routeId), eq(stops.seq, mine.fromSeq)))
+    .limit(1);
+  if (trip.departAt.getTime() + (board?.minutes ?? 0) * MIN <= now.getTime()) throw new EnquiryError({ form: 'This bus has already left, so there is nothing to cancel.' });
+  return { status: mine.status, seats: mine.seats, busCode: trip.busCode };
+}
+
+async function closeIt(id: number, customerId: number, row: CancelRow, now: Date, tx: DbOrTx, released: string[] = []): Promise<void> {
+  await tx.update(enquiries).set({ status: 'cancelled' }).where(eq(enquiries.id, id));
+  await tx.insert(enquiryEvents).values({ enquiryId: id, kind: 'cancelled', text: 'Cancelled by you', byUser: customerId, createdAt: now });
+  await logActivity(
+    customerId,
+    'cancel_enquiry',
+    'enquiry',
+    id,
+    { from: row.status, seatCount: parseJson<EnquirySeat[]>(row.seats).length, busCode: row.busCode, ...(released.length ? { released } : {}) },
+    tx,
+  );
+}
+
+/**
+ * Cancel an enquiry that has seats held: in one seat transaction, in the lock order (bus, route, the
+ * customer, trip, enquiry, bookings), every held booking of it is let go (its legs removed, its
+ * requests lapsed) and the enquiry cancelled. The seats are free the moment it commits.
+ */
+async function cancelWithHold(id: number, customerId: number, tripId: number, database: DbOrTx, now: Date): Promise<void> {
+  await seatTransaction(database, async (tx) => {
+    await lockTripForSeats(tripId, tx, [customerId]);
+    const row = await lockedForCancel(id, customerId, now, tx);
+    const held = await tx
+      .select({ id: bookings.id, code: bookings.code })
+      .from(bookings)
+      .where(and(eq(bookings.enquiryId, id), eq(bookings.status, 'held')))
+      .orderBy(asc(bookings.id))
       .for('update');
-    if (!mine) throw new EnquiryError({ form: NOT_FOUND });
-    const [trip] = await tx
-      .select({ routeId: trips.routeId, departAt: trips.departAt, busCode: buses.code })
-      .from(trips)
-      .innerJoin(buses, eq(buses.id, trips.busId))
-      .where(eq(trips.id, mine.tripId))
-      .limit(1);
-    if (!trip) throw new EnquiryError({ form: NOT_FOUND });
-    const row = { ...mine, ...trip };
-    if (row.status === 'cancelled') throw new EnquiryError({ form: 'This enquiry is already cancelled.' });
-    if (row.status === 'ticketed') throw new EnquiryError({ form: 'Your ticket is issued, so this can’t be cancelled here. Ask our team to cancel the ticket.' });
-    if (!canCancel(row.status)) throw new EnquiryError({ form: 'This enquiry is closed.' });
-
-    const [board] = await tx
-      .select({ minutes: stops.minutesFromStart })
-      .from(stops)
-      .where(and(eq(stops.routeId, row.routeId), eq(stops.seq, row.fromSeq)))
-      .limit(1);
-    if (row.departAt.getTime() + (board?.minutes ?? 0) * MIN <= now.getTime()) throw new EnquiryError({ form: 'This bus has already left, so there is nothing to cancel.' });
-
-    await tx.update(enquiries).set({ status: 'cancelled' }).where(eq(enquiries.id, id));
-    await tx.insert(enquiryEvents).values({ enquiryId: id, kind: 'cancelled', text: 'Cancelled by you', byUser: customerId, createdAt: now });
-    await logActivity(customerId, 'cancel_enquiry', 'enquiry', id, { from: row.status, seatCount: parseJson<EnquirySeat[]>(row.seats).length, busCode: row.busCode }, tx);
+    for (const b of held) {
+      await lapseRequests(b.id, now, tx, 'The customer cancelled');
+      await removeLegs(tx, { bookingId: b.id });
+      await tx.update(bookings).set({ status: 'released' }).where(eq(bookings.id, b.id));
+      await tx.insert(bookingEvents).values({ bookingId: b.id, kind: 'released', text: 'The customer cancelled the enquiry', byUser: customerId, createdAt: now });
+    }
+    await closeIt(
+      id,
+      customerId,
+      row,
+      now,
+      tx,
+      held.map((b) => b.code),
+    );
   });
 }
