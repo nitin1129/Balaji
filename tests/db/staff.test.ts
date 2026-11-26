@@ -278,7 +278,7 @@ describe('setStaffStatus', () => {
     await expect(verifyLogin('9840012345', 'conductor pass 1', db)).resolves.toMatchObject({ id });
     const actions = (await db.select().from(activityLog)).map((r) => r.action);
     expect(actions).toEqual(['create_staff', 'disable_staff', 'enable_staff']);
-  });
+  }, 20_000); // three bcrypt hashes: slow on a busy machine
 
   it("won't let an admin disable their own account", async () => {
     const owner = await addAdmin();
