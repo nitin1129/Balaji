@@ -96,3 +96,21 @@ describe('bookings, settings and the team and conductor areas', () => {
     }
   });
 });
+
+describe('agents, the enquiry queue and the agent area (step 6)', () => {
+  it('make Agents and Enquiries live for admin, and Enquiries for the team', () => {
+    expect(currentNav('admin', '/admin/agents/4')?.item.key).toBe('agents');
+    expect(backLink('admin', '/admin/agents/4')).toEqual({ href: '/admin/agents', label: 'Agents' });
+    expect(currentNav('admin', '/admin/queue/9')?.item.key).toBe('queue');
+    expect(currentNav('team', '/team/queue')?.item.key).toBe('queue');
+    const admin = NAV.admin.flatMap((g) => g.items);
+    expect(admin.find((i) => i.key === 'agents')?.tag).toBeUndefined();
+    expect(admin.find((i) => i.key === 'queue')?.tag).toBeUndefined();
+  });
+
+  it('give agents Home and Trips', () => {
+    expect(currentNav('agent', '/agent')?.item.key).toBe('home');
+    expect(currentNav('agent', '/agent/trips')?.item.key).toBe('trips');
+    expect(backLink('agent', '/agent/enquiries/3')).toEqual({ href: '/agent', label: 'Home' });
+  });
+});

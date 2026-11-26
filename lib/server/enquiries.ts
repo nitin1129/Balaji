@@ -19,6 +19,7 @@ import { notOnSale, onSale, type Settings } from '@/lib/domain/settings';
 import { getSettings } from '@/lib/server/settings';
 import { logActivity } from '@/lib/server/activity';
 import { OPEN_ENQUIRY } from '@/lib/server/enquiry-close';
+import { routingFor } from '@/lib/server/enquiry-queue';
 import { enquiryBookings } from '@/lib/server/enquiry-desk';
 import { lapseRequests, lockTripForSeats, removeLegs, seatTransaction } from '@/lib/server/holds';
 import { getTripSeatMap, TripMapError } from '@/lib/server/seatmap';
@@ -193,6 +194,8 @@ export async function createEnquiry(
     }
 
     const totalPaise = asked.reduce((sum, s) => sum + (s.farePaise ?? 0), 0);
+    // step 6 routing: the agents of the boarding or drop city first, or straight to the team
+    const routing = await routingFor(map.trip.id, map.trip.fromSeq, map.trip.toSeq, (f as { route?: unknown }).route === 'team' ? 'team' : 'agents', now, tx);
     const [res] = await tx.insert(enquiries).values({
       customerId,
       tripId: map.trip.id,
@@ -210,6 +213,8 @@ export async function createEnquiry(
       surchargeName: map.trip.surchargeName,
       status: 'sent',
       createdAt: now,
+      route: routing.route,
+      teamAt: routing.teamAt,
     });
     const id = Number(res.insertId);
     await tx.insert(enquiryEvents).values({ enquiryId: id, kind: 'sent', byUser: customerId, createdAt: now });

@@ -3,10 +3,12 @@ import { GENDERS } from '@/lib/domain/enquiry';
 import { busLabel, formatIstDate, formatIstDateTime, formatIstTime, formatPhone, formatRupees } from '@/lib/format';
 import type { SessionUser } from '@/lib/roles';
 import type { EnquiryDetail } from '@/lib/server/enquiry-desk';
+import type { QueueItem } from '@/lib/server/enquiry-queue';
 import Badge from '../Badge';
 import Button from '../Button';
 import PageHeader from '../PageHeader';
 import ClaimButton from './ClaimButton';
+import ReleaseButton from './ReleaseButton';
 import { waitingWords } from './QueueList';
 
 /* One enquiry for the ticket team: the trip and the part asked for, the seats with the quoted fares,
@@ -27,6 +29,9 @@ const EVENT_WORDS: Record<string, string> = {
   ticketed: 'Ticket issued',
   cancelled: 'Cancelled',
   expired: 'Closed',
+  released: 'Let go, back in the queue',
+  taken_back: 'Taken back from the agent',
+  to_team: 'Moved to the team queue',
 };
 
 const STATUS: Record<string, { label: string; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }> = {
@@ -39,14 +44,20 @@ const STATUS: Record<string, { label: string; tone: 'neutral' | 'info' | 'warnin
   expired: { label: 'Closed', tone: 'neutral' },
 };
 
-export default function EnquiryPanel({ e, me, base, now }: { e: EnquiryDetail; me: SessionUser; base: string; now: Date }) {
+export default function EnquiryPanel({ e, q, me, base, now }: { e: EnquiryDetail; q?: QueueItem | null; me: SessionUser; base: string; now: Date }) {
   const status = STATUS[e.status] ?? { label: e.status, tone: 'neutral' as const };
   const mine = e.claimedBy?.id === me.id;
-  const canHold = e.status === 'claimed' && (mine || me.role === 'admin') && !e.gone;
+  const byAgent = q?.handler?.role === 'agent';
+  const withAgents = !e.claimedBy && q?.side === 'agents';
+  // agents never hold: the trip's conductor holds for them
+  const canHold = e.status === 'claimed' && (mine || me.role === 'admin') && !e.gone && !byAgent;
+  const canRelease = e.status === 'claimed' && !e.gone && (mine || me.role === 'admin');
   const label = `${e.customerName}, ${e.fromCity} to ${e.toCity}`;
 
   let next: React.ReactNode = null;
   if (e.gone && e.status !== 'ticketed') next = <p className="qu-next__note">The bus has left the boarding stop. Nothing more can be sold on this enquiry.</p>;
+  else if (e.status === 'sent' && withAgents && me.role !== 'admin')
+    next = <p className="qu-next__note">The agents have this one until {formatIstTime(q!.teamAt)}. It comes to the team then if nobody picks it up.</p>;
   else if (e.status === 'sent') next = <ClaimButton id={e.id} label={label} primary />;
   else if (canHold)
     next = (
@@ -54,7 +65,8 @@ export default function EnquiryPanel({ e, me, base, now }: { e: EnquiryDetail; m
         Hold these seats
       </Button>
     );
-  else if (e.status === 'claimed') next = <p className="qu-next__note">{e.claimedBy?.name ?? 'Someone'} has picked this up.</p>;
+  else if (e.status === 'claimed')
+    next = <p className="qu-next__note">{byAgent ? `Agent ${e.claimedBy?.name ?? ''} has this. The trip’s conductor holds the seats for them.` : `${e.claimedBy?.name ?? 'Someone'} has picked this up.`}</p>;
   else if ((e.status === 'seats_held' || e.status === 'payment_check') && e.booking)
     next = (
       <Button variant="primary" href={`${base}/bookings/${e.booking.id}`}>
@@ -87,14 +99,25 @@ export default function EnquiryPanel({ e, me, base, now }: { e: EnquiryDetail; m
 
       <section className="qu-next" aria-label="Next step">
         <div className="qu-next__text">
-          <p className="qu-next__who">{e.claimedBy ? (mine ? 'You have this enquiry.' : `${e.claimedBy.name} has this enquiry.`) : `Nobody has picked this up. ${waitingWords(e.createdAt, now)}.`}</p>
+          <p className="qu-next__who">
+            {e.claimedBy
+              ? mine
+                ? 'You have this enquiry.'
+                : `${byAgent ? 'Agent ' : ''}${e.claimedBy.name} has this enquiry.`
+              : withAgents
+                ? `With the ${e.fromCity} and ${e.toCity} agents until ${formatIstTime(q!.teamAt)}.`
+                : `Nobody has picked this up. ${waitingWords(e.createdAt, now)}.`}
+          </p>
           {e.booking && e.booking.status === 'held' && e.booking.holdExpiresAt ? (
             <p className="qu-next__sub">
               {e.booking.code} holds the seats until {formatIstTime(e.booking.holdExpiresAt)}.
             </p>
           ) : null}
         </div>
-        <div className="qu-next__act">{next}</div>
+        <div className="qu-next__act">
+          {next}
+          {canRelease ? <ReleaseButton id={e.id} takeBack={byAgent && !mine} /> : null}
+        </div>
       </section>
 
       <div className="qu-grid">

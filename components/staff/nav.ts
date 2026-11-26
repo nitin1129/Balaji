@@ -69,7 +69,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/admin/trips' },
         { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/admin/bookings' },
         { key: 'cancellations', label: 'Cancellations', icon: CloseIcon, href: '/admin/cancellations' },
-        { key: 'queue', label: 'Enquiries', icon: InboxIcon, tag: 'Soon' },
+        { key: 'queue', label: 'Enquiries', icon: InboxIcon, href: '/admin/queue' },
         { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/admin/requests' },
       ],
     },
@@ -88,7 +88,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       items: [
         { key: 'staff', label: 'Staff', icon: StaffIcon, href: '/admin/staff' },
         { key: 'crew', label: 'Crew', icon: CrewIcon, href: '/admin/crew' },
-        { key: 'agents', label: 'Agents', icon: AgentIcon, tag: 'Later' },
+        { key: 'agents', label: 'Agents', icon: AgentIcon, href: '/admin/agents' },
       ],
     },
     {
@@ -108,7 +108,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/team/trips' },
         { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/team/bookings' },
         { key: 'cancellations', label: 'Cancellations', icon: CloseIcon, href: '/team/cancellations' },
-        { key: 'queue', label: 'Enquiries', icon: InboxIcon, tag: 'Soon' },
+        { key: 'queue', label: 'Enquiries', icon: InboxIcon, href: '/team/queue' },
         { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/team/requests' },
       ],
     },
@@ -125,7 +125,10 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
   agent: [
     {
       label: 'Operations',
-      items: [{ key: 'my-bookings', label: 'My bookings', icon: TicketIcon, href: '/agent' }],
+      items: [
+        { key: 'home', label: 'Home', icon: HomeIcon, href: '/agent' },
+        { key: 'trips', label: 'Trips', icon: TripIcon, href: '/agent/trips' },
+      ],
     },
   ],
 };

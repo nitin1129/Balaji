@@ -1,0 +1,59 @@
+/* The agent sign-up (/signup/agent): what happens after sending, and the thank-you in its place. */
+
+.ag-next {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--au-line);
+  border-radius: var(--au-radius);
+  background: var(--au-cream-soft);
+  color: var(--au-ink-2);
+}
+
+.ag-next__title {
+  margin: 0 0 6px;
+  color: var(--au-ink);
+  font-weight: 650;
+}
+
+.ag-next ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.ag-pair {
+  display: grid;
+  gap: 0 14px;
+}
+
+@media (min-width: 520px) {
+  .ag-pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.ag-textarea {
+  min-height: 84px;
+  padding-top: 10px;
+  resize: vertical;
+}
+
+.ag-optional {
+  color: var(--au-ink-3);
+  font-weight: 400;
+}
+
+.ag-done {
+  display: grid;
+  gap: 14px;
+}
+
+.ag-done p {
+  margin: 0;
+  color: var(--au-ink-2);
+}
+
+.ag-done strong {
+  color: var(--au-ink);
+}

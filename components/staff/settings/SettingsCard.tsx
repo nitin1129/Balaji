@@ -27,6 +27,7 @@ export default function SettingsCard<D extends Draft>({
   description,
   initial,
   toInput,
+  fromSettings,
   savedText,
   children,
   preview,
@@ -39,6 +40,8 @@ export default function SettingsCard<D extends Draft>({
   initial: D;
   /** What is sent for each field (the trip rules' text, numbers as typed: the server turns them into their kind). */
   toInput?: (draft: D) => Record<string, unknown>;
+  /** The fields from the settings as saved, when they are not held as stored (a rate typed as a percent). */
+  fromSettings?: (s: Settings) => D;
   /** The toast after a save, from the settings as saved. */
   savedText: (s: Settings) => string;
   children: (form: { draft: D; set: <K extends keyof D>(key: K, value: D[K]) => void; errors: Record<string, string>; busy: boolean }) => React.ReactNode;
@@ -86,7 +89,7 @@ export default function SettingsCard<D extends Draft>({
       return;
     }
     // the card now holds what was saved, tidied (a phone written out, spaces taken in)
-    const fresh = Object.fromEntries(Object.keys(draft).map((k) => [k, fromSaved(result.settings, k)])) as D;
+    const fresh = fromSettings ? fromSettings(result.settings) : (Object.fromEntries(Object.keys(draft).map((k) => [k, fromSaved(result.settings, k)])) as D);
     setBase(fresh);
     setDraft(fresh);
     setSaved(true);

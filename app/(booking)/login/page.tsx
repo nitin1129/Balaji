@@ -34,6 +34,9 @@ export default async function LoginPage({ searchParams }: Props) {
             New here? <Link className="auth-link" href={signup}>Create an account</Link>
           </p>
           <p>Staff: ask the admin for an account.</p>
+          <p>
+            Are you a travel agent? <Link className="auth-link" href="/signup/agent">Join</Link>
+          </p>
         </>
       }
     >

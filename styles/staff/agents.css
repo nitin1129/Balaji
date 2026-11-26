@@ -1,0 +1,246 @@
+/* Agents: the admin's Agents pages, the agent's own area (/agent) and the in-place confirmations
+   on the enquiry queue. Built on the queue rows (queue.css) and the staff list and profile styles. */
+
+.ag-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2);
+}
+
+.ag-confirm__text {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+/* the agents' window: how long before the enquiry goes to the team */
+.ag-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-clock svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.ag-clock[data-low] {
+  color: var(--st-danger);
+  font-weight: 650;
+}
+
+.ag-clock[data-gone] {
+  color: var(--st-ink-3);
+}
+
+/* a phone to tap: 40 px high, the number in ink */
+.ag-tel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--st-3);
+  border: 1px solid var(--st-line-strong);
+  border-radius: var(--st-r-md);
+  background: var(--st-surface);
+  color: var(--st-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ag-tel:hover {
+  border-color: var(--st-ink-3);
+}
+
+.ag-tel:focus-visible {
+  outline: none;
+  box-shadow: var(--st-focus-ring);
+}
+
+.ag-tel svg {
+  width: 16px;
+  height: 16px;
+  color: var(--st-ink-3);
+}
+
+/* trips for agents: one row per bus, seats free as the figure that matters */
+.ag-trips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-trip {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--st-2) var(--st-5);
+  padding: var(--st-3) var(--st-5);
+}
+
+.ag-trip + .ag-trip {
+  border-top: 1px solid var(--st-line);
+}
+
+.ag-trip[data-mine] {
+  background: var(--st-surface-2);
+}
+
+.ag-trip__time {
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-trip__what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ag-trip__route {
+  font-weight: 650;
+}
+
+.ag-trip__sub {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.ag-seats {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-seats__free {
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+}
+
+.ag-seats__free[data-none] {
+  color: var(--st-ink-3);
+}
+
+.ag-seats__rest {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.ag-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+@media (max-width: 720px) {
+  .ag-trip {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--st-3) var(--st-4);
+  }
+
+  .ag-seats {
+    justify-items: start;
+    grid-column: 2;
+  }
+
+  .ag-trip .ag-tel,
+  .ag-trip .ag-trip__none {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+.ag-trip__none {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+/* the approve panel on an agent's page */
+.ag-approve {
+  display: grid;
+  gap: var(--st-3);
+}
+
+.ag-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--st-3);
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.ag-check input {
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--st-red);
+}
+
+.ag-error {
+  margin: 0;
+  color: var(--st-danger);
+  font-size: var(--st-text-sm);
+}
+
+.ag-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--st-3);
+}
+
+.ag-rate .st-input {
+  width: 7rem;
+}
+
+/* the agent's own figures: two numbers side by side */
+.ag-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--st-3);
+  margin: 0;
+}
+
+.ag-figures div {
+  display: grid;
+  gap: 2px;
+}
+
+.ag-figures dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.ag-figures dd {
+  margin: 0;
+  font-size: var(--st-text-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the side column is narrow: trip rows stack there at any width */
+.dsh-grid__side .ag-trip {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: var(--st-3) 0;
+}
+
+.dsh-grid__side .ag-seats {
+  justify-items: start;
+  grid-column: 2;
+}
+
+.dsh-grid__side .ag-trip .ag-tel,
+.dsh-grid__side .ag-trip .ag-trip__none {
+  grid-column: 2;
+  justify-self: start;
+}

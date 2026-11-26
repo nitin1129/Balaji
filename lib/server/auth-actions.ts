@@ -4,7 +4,8 @@ import { AuthError } from 'next-auth';
 import { signIn, signOut } from '@/lib/auth';
 import { safeNext } from '@/lib/roles';
 import { logError } from '@/lib/server/log';
-import { SignupError, signUpCustomer, type SignupField } from '@/lib/server/users';
+import { formatPhone } from '@/lib/format';
+import { loginBlock, SignupError, signUpCustomer, type SignupField } from '@/lib/server/users';
 
 export type SignInState = { error: string | null; identifier: string };
 
@@ -32,7 +33,15 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
     });
   } catch (error) {
     // a wrong password comes back as an AuthError; the redirect on success must go through
-    if (error instanceof AuthError) return { error: NO_MATCH, identifier };
+    if (error instanceof AuthError) {
+      // an agent with the right password who is waiting for approval, or switched off, is told why
+      const block = await loginBlock(identifier, password).catch(() => null);
+      if (block?.kind === 'pending') {
+        return { error: `Your agent account is waiting for approval. We will call you on ${formatPhone(block.phone)}.`, identifier };
+      }
+      if (block?.kind === 'disabled') return { error: 'Your agent account is switched off. Call Bus Radio.', identifier };
+      return { error: NO_MATCH, identifier };
+    }
     throw error;
   }
   return { error: null, identifier };

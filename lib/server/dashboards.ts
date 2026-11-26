@@ -1,6 +1,6 @@
-import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
-import { bookingItems, bookingPassengers, bookings, buses, enquiries, routes, seatLegs, seatRequests, seats, stops, trips, users } from '@/lib/db/schema';
+import { bookingItems, bookingPassengers, bookings, buses, commissionEntries, enquiries, routes, seatLegs, seatRequests, seats, stops, trips, users } from '@/lib/db/schema';
 import { addDays } from '@/lib/domain/documents';
 import { istDateKey } from '@/lib/format';
 import type { SessionUser } from '@/lib/roles';
@@ -208,9 +208,35 @@ export async function loadCancellations(now: Date, database: DbOrTx = appDb): Pr
   return cancellationsWeek(now, database);
 }
 
-// TODO(step6-8): agents by confirmed sales this month, with commission owed (agents tables).
-export async function loadAgentRanking(_now: Date, _database: DbOrTx = appDb): Promise<AgentRank[] | null> {
-  return null;
+/** Agents by confirmed bookings this India month, with their takings and the commission on them (earned less reversed). */
+export async function loadAgentRanking(now: Date, database: DbOrTx = appDb): Promise<AgentRank[] | null> {
+  const month = istDateKey(now).slice(0, 8) + '01';
+  const from = istDayStart(month);
+  const rows = await database
+    .select({ agentId: bookings.agentId, name: users.name, n: count(), paise: sql<string>`coalesce(sum(${bookings.totalPaise}), 0)` })
+    .from(bookings)
+    .innerJoin(users, eq(users.id, bookings.agentId))
+    .where(and(eq(bookings.status, 'confirmed'), gte(bookings.confirmedAt, from)))
+    .groupBy(bookings.agentId, users.name);
+  const ids = rows.map((r) => r.agentId).filter(isId);
+  const commission = ids.length
+    ? await database
+        .select({ agentId: commissionEntries.agentId, paise: sql<string>`coalesce(sum(${commissionEntries.amountPaise}), 0)` })
+        .from(commissionEntries)
+        .innerJoin(bookings, eq(bookings.id, commissionEntries.bookingId))
+        .where(and(inArray(commissionEntries.agentId, ids), gte(bookings.confirmedAt, from)))
+        .groupBy(commissionEntries.agentId)
+    : [];
+  return rows
+    .filter((r) => isId(r.agentId))
+    .map((r) => ({
+      agentId: r.agentId as number,
+      name: r.name,
+      bookings: num(r.n),
+      takingsPaise: num(r.paise),
+      commissionPaise: num(commission.find((c) => c.agentId === r.agentId)?.paise),
+    }))
+    .sort((a, b) => b.bookings - a.bookings || b.takingsPaise - a.takingsPaise || a.name.localeCompare(b.name));
 }
 
 // TODO(step6-8): customer chats waiting for the ticket team (chat tables).
@@ -354,7 +380,8 @@ export async function enquiryQueue(viewer: SessionUser, now: Date, limit: number
   if (!isId(viewer?.id)) return { items: [] as QueueEnquiry[], total: 0 };
   const w = istWindow(now);
   const where = and(
-    or(eq(enquiries.status, 'sent'), and(eq(enquiries.claimedBy, viewer.id), inArray(enquiries.status, ['claimed', 'seats_held', 'payment_check']))),
+    // new ones only once they are the team's (step 6 routing: the agents have them until team_at)
+    or(and(eq(enquiries.status, 'sent'), or(eq(enquiries.route, 'team'), lte(enquiries.teamAt, now))), and(eq(enquiries.claimedBy, viewer.id), inArray(enquiries.status, ['claimed', 'seats_held', 'payment_check']))),
     ne(trips.status, 'cancelled'),
     gt(trips.departAt, now),
   );

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import PageHeader from '@/components/staff/PageHeader';
 import QueueList from '@/components/staff/queue/QueueList';
-import { listQueue } from '@/lib/server/enquiry-desk';
+import { listQueue } from '@/lib/server/enquiry-queue';
 import { requireRole } from '@/lib/server/guard';
 import { sweepFirst } from '@/lib/server/sweep';
 
@@ -17,7 +17,7 @@ export default async function EnquiriesPage() {
   const fresh = items.filter((q) => !q.claimedBy).length;
   return (
     <div className="sf-page qu-page">
-      <PageHeader title="Enquiries" description={items.length === 0 ? 'Customers asking for seats.' : `${items.length} open, ${fresh} not picked up yet. Boarding today or tomorrow comes first.`} />
+      <PageHeader title="Enquiries" description={items.length === 0 ? 'Customers asking for seats. Enquiries come here when no agent picks them up in time, or when the customer asks for our team.' : `${items.length} open, ${fresh} not picked up yet. Boarding today or tomorrow comes first.`} />
       <section className="st-panel" aria-label="Open enquiries">
         <QueueList items={items} me={me} base="/team" now={now} />
       </section>

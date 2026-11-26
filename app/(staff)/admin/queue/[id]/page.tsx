@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import EnquiryPanel from '@/components/staff/queue/EnquiryPanel';
 import { getEnquiryForDesk } from '@/lib/server/enquiry-desk';
+import { getQueueItem } from '@/lib/server/enquiry-queue';
 import { requireRole } from '@/lib/server/guard';
 import { sweepFirst } from '@/lib/server/sweep';
 
@@ -13,7 +14,8 @@ export default async function EnquiryPage({ params }: { params: Promise<{ id: st
   const enquiryId = /^\d{1,15}$/.test(id) ? Number(id) : 0;
   const now = new Date();
   await sweepFirst(now);
-  const e = enquiryId ? await getEnquiryForDesk(enquiryId, me, now) : null;
-  if (!e) notFound();
-  return <EnquiryPanel e={e} me={me} base="/admin" now={now} />;
+  // routing first: the team never sees an enquiry an agent has, or one still in the agents' window
+  const [e, q] = enquiryId ? await Promise.all([getEnquiryForDesk(enquiryId, me, now), getQueueItem(enquiryId, me, now)]) : [null, null];
+  if (!e || !q) notFound();
+  return <EnquiryPanel e={e} q={q} me={me} base="/admin" now={now} />;
 }

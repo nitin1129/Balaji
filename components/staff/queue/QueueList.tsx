@@ -1,7 +1,7 @@
 import { InboxIcon } from '@/components/icons';
 import { formatIstDate, formatIstTime } from '@/lib/format';
 import type { SessionUser } from '@/lib/roles';
-import type { QueueItem } from '@/lib/server/enquiry-desk';
+import type { QueueItem } from '@/lib/server/enquiry-queue';
 import Badge from '../Badge';
 import Button from '../Button';
 import EmptyState from '../EmptyState';
@@ -43,6 +43,8 @@ export default function QueueList({ items, me, base, now }: { items: QueueItem[]
       {items.map((q) => {
         const stage = STAGE[q.status] ?? { label: q.status, tone: 'neutral' as const };
         const mine = q.claimedBy?.id === me.id;
+        // still in the agents' window (admin sees these; nobody on the team can pick them up yet)
+        const withAgents = !q.claimedBy && q.side === 'agents';
         const label = `${q.customerName}, ${q.fromCity} to ${q.toCity}`;
         return (
           <li key={q.id} className="qu-row" data-urgent={q.urgent || undefined}>
@@ -68,10 +70,19 @@ export default function QueueList({ items, me, base, now }: { items: QueueItem[]
             </div>
             <div className="qu-state">
               <Badge tone={stage.tone}>{stage.label}</Badge>
-              <span className="qu-state__by">{q.claimedBy ? (mine ? 'You have it' : `${q.claimedBy.name} has it`) : waitingWords(q.createdAt, now)}</span>
+              {q.handler?.role === 'agent' ? <Badge tone="plain">Agent</Badge> : null}
+              <span className="qu-state__by">
+                {q.claimedBy
+                  ? mine
+                    ? 'You have it'
+                    : `${q.handler?.role === 'agent' ? 'Agent ' : ''}${q.claimedBy.name} has it`
+                  : withAgents
+                    ? `With agents until ${formatIstTime(q.teamAt)}`
+                    : waitingWords(q.createdAt, now)}
+              </span>
             </div>
             <div className="qu-go">
-              {q.claimedBy ? (
+              {q.claimedBy || (withAgents && me.role !== 'admin') ? (
                 <Button size="sm" variant={mine ? 'secondary' : 'ghost'} href={`${base}/queue/${q.id}`}>
                   Open<span className="sr-only">, {label}</span>
                 </Button>

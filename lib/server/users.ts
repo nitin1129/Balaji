@@ -74,6 +74,31 @@ export async function verifyLogin(
 }
 
 /**
+ * Why an agent with the right password cannot sign in: still waiting for approval, or switched off.
+ * Only after a correct password, so a wrong one never tells anything; null for everything else
+ * (any other role, an active account, a wrong password, no such account).
+ */
+export async function loginBlock(
+  identifier: string,
+  password: string,
+  database: DbOrTx = appDb,
+): Promise<{ kind: 'pending' | 'disabled'; phone: string } | null> {
+  if (typeof identifier !== 'string' || typeof password !== 'string' || !password) return null;
+  const id = identifier.trim();
+  const phone = id.includes('@') ? null : normalizePhone(id);
+  const match = id.includes('@') ? eq(users.email, normalizeEmail(id)) : phone ? eq(users.phone, phone) : null;
+  if (!match) return null;
+  const [row] = await database
+    .select({ status: users.status, phone: users.phone, passwordHash: users.passwordHash })
+    .from(users)
+    .where(and(match, eq(users.role, 'agent')))
+    .limit(1);
+  if (!row || row.status === 'active' || !row.passwordHash) return null;
+  if (!(await bcrypt.compare(password, row.passwordHash))) return null;
+  return { kind: row.status === 'pending' ? 'pending' : 'disabled', phone: row.phone ?? '' };
+}
+
+/**
  * The person behind a session, read fresh: null if the account has since been disabled or
  * deleted. The role comes from the database, not the cookie, so a role change or switching an
  * account off takes effect on the next request.
