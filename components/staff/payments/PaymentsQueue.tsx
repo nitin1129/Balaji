@@ -225,9 +225,11 @@ export default function PaymentsQueue({ proofs, base, now }: { proofs: ProofRow[
   const at = new Date(now);
   if (proofs.length === 0) {
     return (
-      <EmptyState icon={CheckIcon} title="No payments to check">
-        When a customer sends a payment screenshot, in the chat or on their pay page, it waits here with the amount and the UPI ID to compare.
-      </EmptyState>
+      <section className="st-panel" aria-label="Payments to check">
+        <EmptyState icon={CheckIcon} title="No payments to check">
+          When a customer sends a payment screenshot, in the chat or on their pay page, it waits here with the amount and the UPI ID to compare.
+        </EmptyState>
+      </section>
     );
   }
   return (

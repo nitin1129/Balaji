@@ -26,9 +26,11 @@ export default async function PayoutsPage() {
       <PageHeader title="Agent commission" description={ledgers.length ? `${formatPaise(total)} waiting to be paid to agents.` : 'What agents earn on the bookings they send, and paying them.'} />
       <MoneyTabs current="/admin/payments/payouts" />
       {ledgers.length === 0 ? (
-        <EmptyState icon={AgentIcon} title="No commission yet">
-          When a booking an agent referred is paid for, their commission shows here, ready to pay out.
-        </EmptyState>
+        <section className="st-panel" aria-label="Agents">
+          <EmptyState icon={AgentIcon} title="No commission yet">
+            When a booking an agent referred is paid for, their commission shows here, ready to pay out.
+          </EmptyState>
+        </section>
       ) : (
         <section className="st-panel" aria-labelledby="py-agents">
           <div className="st-panel__head">

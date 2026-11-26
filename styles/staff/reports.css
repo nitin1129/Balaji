@@ -270,6 +270,20 @@
   max-height: 32rem;
   overflow: auto;
   overscroll-behavior: contain;
+  border-radius: 0 0 var(--st-r-lg) var(--st-r-lg);
+}
+
+/* a table section runs edge to edge in its panel, like every other list, instead of a boxed table
+   inset inside the card; its column heads stay in view while the rows scroll */
+.rp-section > .st-panel__body:has(> .rp-scroll),
+.rp-section > .st-panel__body:has(> .dsh-bars) {
+  padding: 0;
+}
+
+.rp-scroll thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
 }
 
 /* ---------- activity log ---------- */

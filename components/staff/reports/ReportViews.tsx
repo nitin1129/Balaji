@@ -16,7 +16,14 @@ import { ColumnChart, PercentLine, StatTile } from './Charts';
 
 const CHANNEL: Record<ChannelReportRow['channel'], string> = { admin: 'Admin', team: 'Ticket team', conductor: 'Conductors' };
 const STATUS_WORD: Record<string, string> = { requested: 'To decide', approved: 'Refund to pay', declined: 'Declined', refunded: 'Refunded' };
-const mins = (m: number | null) => (m === null ? 'None yet' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
+/** "18 min", "3 h 5 min", and past two days "4 days 2 h" (578 h reads as nothing). */
+const mins = (m: number | null) => {
+  if (m === null) return 'None yet';
+  if (m < 60) return `${m} min`;
+  if (m < 48 * 60) return `${Math.floor(m / 60)} h ${m % 60} min`;
+  const h = Math.floor(m / 60);
+  return `${Math.floor(h / 24)} days ${h % 24} h`;
+};
 const short = (day: string) => dayLabel(day, true);
 
 function Section({ id, title, meta, children }: { id: string; title: string; meta?: string; children: React.ReactNode }) {

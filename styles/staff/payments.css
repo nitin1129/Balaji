@@ -133,6 +133,17 @@
   gap: 2px;
 }
 
+/* every row's controls in the same place: the switch, Lock or Unlock and Edit each keep one width,
+   so a locked ID's longer button does not push its switch out of line with the others */
+.py-upi__acts > .st-switch-row {
+  min-width: 4.75rem;
+}
+
+.py-upi__acts > .st-btn {
+  justify-content: flex-start;
+  min-width: 5.75rem;
+}
+
 .py-lock {
   display: inline-flex;
   align-items: center;
@@ -620,16 +631,37 @@
 }
 
 .py-agent__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  /* the amount owed always on the right of the name; a long "paid so far" line wraps under the
+     name instead of pushing the amount onto a line of its own */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: var(--st-2) var(--st-4);
 }
 
 .py-agent__name {
   margin: 0;
   font-weight: 600;
+}
+
+/* wide: who and what is owed on the left, the Pay out button at the row's end, the open form below
+   both. One quiet button per agent instead of a red bar under each. */
+@media (min-width: 720px) {
+  .py-agent {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--st-6);
+  }
+
+  .py-agent > .st-btn {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 11rem;
+  }
+
+  .py-agent > .py-payout {
+    grid-column: 1 / -1;
+  }
 }
 
 .py-agent__due {

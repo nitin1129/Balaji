@@ -45,7 +45,7 @@ export default function PayoutForm({ agentId, name, entries }: { agentId: number
 
   if (!open) {
     return (
-      <Button size="sm" variant={net > 0 ? 'primary' : 'secondary'} disabled={net <= 0} onClick={() => setOpen(true)}>
+      <Button size="sm" variant="secondary" disabled={net <= 0} onClick={() => setOpen(true)}>
         {net > 0 ? `Pay out ${formatPaise(net)}` : 'Nothing to pay'}
       </Button>
     );
