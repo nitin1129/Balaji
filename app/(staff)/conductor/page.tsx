@@ -25,26 +25,53 @@ export default async function ConductorHome() {
   const n = d.next;
   const free = n ? Math.max(0, n.total - n.booked - n.held) : 0;
 
+  const requestsCard = (
+    <DashCard
+      id="dsh-req"
+      title="Requests waiting for you"
+      meta={d.requests.total ? `${d.requests.total} waiting` : null}
+      link={d.requests.total ? { href: '/conductor/requests', label: 'Answer requests' } : null}
+    >
+      {d.requests.items.length === 0 ? (
+        <EmptyState compact icon={SeatIcon} title="Nothing to answer">
+          When the office asks for a seat that is only partly free on your bus, it waits here for your yes or no.
+        </EmptyState>
+      ) : (
+        <RequestMiniList items={d.requests.items} href="/conductor/requests" />
+      )}
+    </DashCard>
+  );
+  // a request waiting for his yes or no runs on a clock: it comes before everything else
+  const asksFirst = d.requests.total > 0;
+
   return (
-    <div className="sf-page dt-page dsh">
-      <PageHeader title="My trips" description="Your next bus, requests waiting for you and what you took this week." />
+    <div className="sf-page dt-page dsh cd-home">
+      <PageHeader title={`Hello, ${me.name.split(' ')[0]}`} description="Your next bus and anything waiting for you." />
+
+      {asksFirst ? requestsCard : null}
 
       {n ? (
-        <section className="dsh-hero" aria-labelledby="dsh-next-title">
+        <section className="dsh-hero cd-next" aria-labelledby="dsh-next-title">
           <p className="dsh-hero__eyebrow">
-            {n.onTheWay ? <Badge tone="info">On the road</Badge> : <span>Next trip</span>}
+            {n.onTheWay ? <Badge tone="info">On the road</Badge> : <span className="cd-next__label">Next trip</span>}
             <span>
               {formatIstDate(n.departAt)}, {formatIstTime(n.departAt)}
             </span>
           </p>
-          <h2 className="dsh-hero__title" id="dsh-next-title">
-            {n.fromCity} to {n.toCity}
-          </h2>
-          <p className="dsh-hero__sub">
-            {n.routeName}, bus {n.busCode}. Arrives {formatIstTime(n.arriveAt)}
-            {n.driver ? `, driver ${n.driver.name}` : ''}
-          </p>
-          <dl className="dsh-hero__counts">
+          <div className="cd-next__head">
+            <h2 className="dsh-hero__title" id="dsh-next-title">
+              {n.fromCity} to {n.toCity}
+            </h2>
+            <p className="dsh-hero__sub">
+              {n.routeName}, bus {n.busCode}. Arrives {formatIstTime(n.arriveAt)}
+              {n.driver ? `, driver ${n.driver.name}` : ''}
+            </p>
+          </div>
+          <dl className="cd-counts">
+            <div className="cd-counts__free">
+              <dt>Free</dt>
+              <dd>{free}</dd>
+            </div>
             <div>
               <dt>Booked</dt>
               <dd>{n.booked}</dd>
@@ -54,21 +81,18 @@ export default async function ConductorHome() {
               <dd>{n.held}</dd>
             </div>
             <div>
-              <dt>Free</dt>
-              <dd>{free}</dd>
-            </div>
-            <div>
-              <dt>Your quota</dt>
+              <dt>Quota</dt>
               <dd>{n.quota}</dd>
             </div>
           </dl>
-          <div className="dsh-hero__actions">
-            <Button href={`/conductor/trips/${n.id}`} variant="primary" icon={ArrowRightIcon} iconEnd>
+          <div className="cd-next__actions">
+            <Button href={`/conductor/trips/${n.id}`} variant="primary" className="cd-next__go" icon={ArrowRightIcon} iconEnd>
               Open desk
             </Button>
-            <details className="dsh-manifest">
+            <details className="dsh-manifest cd-manifest">
               <summary className="st-btn st-btn--secondary st-btn--md">
-                <span className="st-btn__label">Passenger list ({d.manifest.length})</span>
+                <span className="st-btn__label">Passenger list</span>
+                <span className="cd-manifest__n">{d.manifest.length}</span>
               </summary>
               {d.manifest.length === 0 ? (
                 <p className="dsh-pending">No confirmed passengers yet. Seats you or the office sell show here by seat.</p>
@@ -80,7 +104,7 @@ export default async function ConductorHome() {
                       <span className="dsh-manifest__who">
                         <strong>{p.name}</strong>, {p.age}
                         <span className="dsh-row__sub">
-                          {p.fromCity} to {p.toCity}, {p.code}
+                          {p.fromCity} to {p.toCity}, <span className="cd-manifest__code">{p.code}</span>
                         </span>
                       </span>
                       <a className="dsh-manifest__call" href={`tel:${p.phone.replace(/\s+/g, '')}`}>
@@ -103,20 +127,7 @@ export default async function ConductorHome() {
 
       <div className="dsh-grid">
         <div className="dsh-grid__main">
-          <DashCard
-            id="dsh-req"
-            title="Requests waiting for you"
-            meta={d.requests.total ? `${d.requests.total} waiting` : null}
-            link={d.requests.total ? { href: '/conductor/requests', label: 'Answer requests' } : null}
-          >
-            {d.requests.items.length === 0 ? (
-              <EmptyState compact icon={SeatIcon} title="Nothing to answer">
-                When the office asks for a seat that is only partly free on your bus, it waits here for your yes or no.
-              </EmptyState>
-            ) : (
-              <RequestMiniList items={d.requests.items} href="/conductor/requests" />
-            )}
-          </DashCard>
+          {asksFirst ? null : requestsCard}
 
           <DashCard id="dsh-up" title="Coming up" meta={d.upcoming.length ? `${d.upcoming.length} more ${d.upcoming.length === 1 ? 'trip' : 'trips'}` : null}>
             {d.upcoming.length === 0 ? (

@@ -858,6 +858,8 @@ a.tr-what__bus:hover {
   margin: 0;
   padding: 0;
   list-style: none;
+  /* the rows fold by the list's own width: a phone, or the home's main column beside the side one */
+  container-type: inline-size;
 }
 
 .dt-row {
@@ -950,22 +952,67 @@ a.tr-what__bus:hover {
   min-height: 40px;
 }
 
-@media (max-width: 767.98px) {
+/* the whole row opens the desk: the button's hit area stretches over the row */
+.dt-row {
+  position: relative;
+}
+
+.dt-row:has(.dt-go .st-btn) {
+  cursor: pointer;
+}
+
+.dt-row:has(.dt-go .st-btn):hover {
+  background: var(--st-surface-2);
+}
+
+.dt-go .st-btn {
+  position: static;
+}
+
+.dt-go .st-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* narrow lists (phones, the home's main column): time and route on top, then how full it is
+   beside the desk button, so a day of buses scans in short rows and the button stays under the
+   thumb at the row's trailing edge */
+@container (max-width: 759.98px) {
   .dt-row {
-    grid-template-columns: 5.5rem minmax(0, 1fr);
-    padding: var(--st-3) var(--st-4);
+    grid-template-columns: 6.25rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      'when what what'
+      'fill fill go';
+    align-items: start;
+    gap: var(--st-3) var(--st-3);
+    padding: var(--st-4);
+  }
+
+  .dt-when {
+    grid-area: when;
+  }
+
+  .dt-what {
+    grid-area: what;
   }
 
   .dt-fill {
-    grid-column: 1 / -1;
+    grid-area: fill;
+    align-self: center;
   }
 
   .dt-go {
-    grid-column: 1 / -1;
-    justify-content: stretch;
+    grid-area: go;
+    align-self: center;
   }
 
   .dt-go .st-btn {
-    flex: 1;
+    min-height: 44px;
+  }
+
+  /* a cancelled trip has no button: its bar takes the whole row */
+  .dt-row[data-off] .dt-fill {
+    grid-column: 1 / -1;
   }
 }
