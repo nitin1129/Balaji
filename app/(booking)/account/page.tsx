@@ -87,7 +87,7 @@ export default async function AccountPage() {
                 <h2 className="bk-trips__h bk-trips__h--first" id="bk-trips-title">
                   Coming up
                 </h2>
-                {statusLine.length ? <p className="bk-mt-status">Enquiries: {statusLine.join(', ')}.</p> : null}
+                {up && statusLine.length ? <p className="bk-mt-status">Enquiries: {statusLine.join(', ')}.</p> : null}
                 {up ? (
                   <ul className="bk-trips__list">
                     {home.upcoming.tickets.map((t) => (
@@ -102,9 +102,12 @@ export default async function AccountPage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="bk-trips__none">
-                    {home.next ? 'Nothing else coming up.' : 'Nothing coming up.'} <a href="/book">Find a bus</a>
-                  </p>
+                  <div className="bk-trips__none">
+                    <p>{home.next ? 'Nothing else coming up.' : 'Nothing coming up.'}</p>
+                    <a className="bk-btn bk-btn--line" href="/book">
+                      Find a bus
+                    </a>
+                  </div>
                 )}
                 {earlier ? (
                   <>

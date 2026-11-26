@@ -47,7 +47,10 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
               {e.fromCity} to {e.toCity}
             </h1>
             <p className="bk-track__sub">
-              {formatIstDate(e.boardAt)}, {formatIstTime(e.boardAt)}. Enquiry sent {formatIstDateTime(e.createdAt, now)}.
+              <span className="bk-track__when">
+                {formatIstDate(e.boardAt)}, {formatIstTime(e.boardAt)}
+              </span>
+              <span className="bk-track__sent">Enquiry sent {formatIstDateTime(e.createdAt, now)}</span>
             </p>
           </div>
           <span className={`bk-stat bk-stat--${chip.tone}`}>{chip.label}</span>
@@ -77,7 +80,7 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
               </span>
               <div>
                 <p className="bk-sent__t">Enquiry sent</p>
-                <p className="bk-sent__x">An agent or our team picks it up soon, and each step shows here. Your seats are held only once an agent or our team picks up your enquiry.</p>
+                <p className="bk-sent__x">An agent or our team picks it up soon and holds your seats from then. Each step shows here.</p>
               </div>
             </div>
           </div>
@@ -217,10 +220,10 @@ export default async function EnquiryPage({ params, searchParams }: Props) {
               <p className="bk-cx__done">This bus has left, so this enquiry can no longer change.</p>
             ) : null}
           </div>
-        </div>
 
-        <div className="ch-mount">
-          <ChatPanel enquiryId={e.id} thread="customer" />
+          <div className="ch-mount">
+            <ChatPanel enquiryId={e.id} thread="customer" />
+          </div>
         </div>
       </main>
 

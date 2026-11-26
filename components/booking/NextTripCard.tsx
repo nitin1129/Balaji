@@ -1,4 +1,4 @@
-import { STATUS_CHIP, STAGES } from '@/lib/domain/enquiry';
+import { STAGES } from '@/lib/domain/enquiry';
 import { formatIstDate, formatIstTime, formatRupees } from '@/lib/format';
 import type { MyTicket, NextTrip } from '@/lib/server/dashboards';
 
@@ -38,7 +38,7 @@ export default function NextTripCard({ next, now }: { next: NextTrip; now: Date 
         <div>
           <dt>Drop</dt>
           <dd>
-            {formatIstTime(t.dropAt)}
+            {formatIstDate(t.dropAt) === formatIstDate(t.boardAt) ? formatIstTime(t.dropAt) : `${formatIstDate(t.dropAt)}, ${formatIstTime(t.dropAt)}`}
             {t.toPoint ? <span className="bk-next__sub">{t.toPoint}</span> : null}
           </dd>
         </div>
@@ -71,7 +71,7 @@ export default function NextTripCard({ next, now }: { next: NextTrip; now: Date 
             ))}
           </ol>
           <a className="bk-btn" href={`/account/enquiries/${next.enquiry.id}`}>
-            Track {STATUS_CHIP[next.enquiry.status].label.toLowerCase()}
+            Track enquiry
           </a>
         </div>
       )}

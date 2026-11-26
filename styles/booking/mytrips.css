@@ -149,3 +149,32 @@
     width: 100%;
   }
 }
+
+/* ---------- polish ---------- */
+
+/* the list headings read as headings, level with "Your details" beside them */
+.bk-trips__h {
+  color: var(--bk-ink);
+  font-size: 1.15rem;
+}
+
+/* nothing more to show: a quiet dashed slot with the way to a bus, not a stray line of text */
+.bk-trips__none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 14px 0 0;
+  padding: 16px 18px;
+  border: 1px dashed var(--bk-line-strong);
+  border-radius: 14px;
+}
+
+.bk-trips__none p {
+  margin: 0;
+}
+
+.bk-trips__none .bk-btn {
+  color: var(--bk-red-deep);
+}
