@@ -1,0 +1,214 @@
+/* Cancelling a ticket: the ask in place (bk-cb), the box under a ticket (bk-cbox) and the My trips
+   list (bk-mycx). Phone first, 44px targets, the refund said in words before anything happens. */
+
+.bk-cbox {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 40rem;
+  margin: 20px auto 0;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--bk-card);
+  color: var(--bk-ink);
+  box-shadow: 0 0 0 1px oklch(0.3 0.03 40 / 0.08);
+}
+
+.bk-cbox:empty {
+  display: none;
+}
+
+.bk-cbox__line {
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.bk-cbox__line--quiet {
+  color: var(--bk-ink-2);
+  font-size: 0.92rem;
+}
+
+.bk-cbox__line a,
+.bk-mycx__what a {
+  color: var(--bk-red-deep);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.bk-cb {
+  display: grid;
+  gap: 10px;
+}
+
+.bk-cb__start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.bk-cb__hint {
+  margin: 0;
+  color: var(--bk-ink-2);
+  font-size: 0.95rem;
+}
+
+.bk-cb__ask {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--bk-err-line);
+  border-radius: 12px;
+  background: var(--bk-err-bg);
+  outline: none;
+}
+
+.bk-cb__ask:focus-visible {
+  box-shadow: 0 0 0 3px var(--bk-focus);
+}
+
+.bk-cb__q {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.bk-cb__money {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.bk-cb__x {
+  margin: 0;
+  color: var(--bk-ink-2);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.bk-cb__reasons {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.bk-cb__reasons legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--bk-ink-2);
+  font-size: 0.9rem;
+}
+
+.bk-cb__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bk-cb__chip {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--bk-line-strong);
+  border-radius: 999px;
+  background: var(--bk-card);
+  color: var(--bk-ink);
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+
+.bk-cb__chip:hover {
+  border-color: var(--bk-red);
+}
+
+.bk-cb__chip[aria-pressed='true'] {
+  border-color: var(--bk-red-deep);
+  background: var(--bk-red-tint);
+  color: var(--bk-red-press);
+  font-weight: 600;
+}
+
+.bk-cb__chip:focus-visible {
+  outline: 2px solid var(--bk-red);
+  outline-offset: 2px;
+}
+
+.bk-cb__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.bk-cb__done {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bk-good-bg, oklch(0.95 0.035 152));
+  color: var(--bk-good, oklch(0.44 0.1 152));
+  font-weight: 600;
+  line-height: 1.45;
+  outline: none;
+}
+
+.bk-cb__msg {
+  margin: 0;
+  color: var(--bk-err);
+  font-size: 0.92rem;
+}
+
+.bk-mycx {
+  margin-top: 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.bk-mycx__intro {
+  margin: 0;
+  color: var(--bk-ink-2);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.bk-mycx__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bk-mycx__row {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--bk-line);
+}
+
+.bk-mycx__what {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.bk-mycx__what span,
+.bk-mycx__back {
+  margin: 0;
+  color: var(--bk-ink-2);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bk-mycx__state {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bk-cb__chip {
+    transition: none;
+  }
+}

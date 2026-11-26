@@ -4,6 +4,7 @@ import { bookingItems, bookingPassengers, bookings, buses, enquiries, routes, se
 import { addDays } from '@/lib/domain/documents';
 import { istDateKey } from '@/lib/format';
 import type { SessionUser } from '@/lib/roles';
+import { cancellationsWeek } from '@/lib/server/cancellations';
 import { listCrew } from '@/lib/server/crew';
 import { documentsNeedingRenewal, type RenewalEntry } from '@/lib/server/crew-documents';
 import { tripCounts, type TripCount } from '@/lib/server/desk';
@@ -202,9 +203,9 @@ export async function loadPaymentsToCheck(_now: Date, _database: DbOrTx = appDb)
   return null;
 }
 
-// TODO(step6-8): cancellations and refunds over the last 7 days (cancellations table).
-export async function loadCancellations(_now: Date, _database: DbOrTx = appDb): Promise<CancellationsSummary | null> {
-  return null;
+/** Cancellations approved and refunds paid over the last 7 days (lib/server/cancellations.ts). */
+export async function loadCancellations(now: Date, database: DbOrTx = appDb): Promise<CancellationsSummary | null> {
+  return cancellationsWeek(now, database);
 }
 
 // TODO(step6-8): agents by confirmed sales this month, with commission owed (agents tables).

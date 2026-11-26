@@ -1,0 +1,273 @@
+/* Cancellations: the queue page (cx-page), its cards (cx-card) and the booking page's panel (cx-sheet).
+   Phone first: one column of cards, answers in place, 40px targets. */
+
+.cx-page {
+  display: grid;
+  gap: var(--st-6);
+}
+
+.cx-board {
+  display: grid;
+  gap: var(--st-8);
+}
+
+.cx-group {
+  display: grid;
+  gap: var(--st-3);
+}
+
+.cx-group__title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--st-2);
+  font-size: var(--st-text-lg);
+  font-weight: 650;
+}
+
+.cx-group__n {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-group__empty {
+  padding: var(--st-4);
+  border: 1px dashed var(--st-line-strong);
+  border-radius: var(--st-r-lg);
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}
+
+.cx-group__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: var(--st-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cx-card {
+  display: grid;
+  gap: var(--st-3);
+  height: 100%;
+  padding: var(--st-4);
+  border: 1px solid var(--st-line);
+  border-radius: var(--st-r-lg);
+  background: var(--st-surface);
+  box-shadow: var(--st-shadow-1);
+}
+
+.cx-card[data-status='requested'] {
+  border-color: var(--st-warning-line);
+}
+
+.cx-card[data-status='refunded'],
+.cx-card[data-status='declined'] {
+  background: var(--st-surface-2);
+  box-shadow: none;
+}
+
+.cx-sheet .cx-card {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.cx-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--st-2);
+}
+
+.cx-card__code {
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-card__code a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--st-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--st-line-strong);
+  text-underline-offset: 3px;
+}
+
+.cx-card__code a:hover {
+  text-decoration-color: var(--st-red);
+}
+
+.cx-card__trip {
+  display: grid;
+  gap: 2px;
+}
+
+.cx-card__route {
+  font-weight: 600;
+}
+
+.cx-card__when,
+.cx-card__who,
+.cx-card__asked,
+.cx-card__note,
+.cx-card__done {
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+}
+
+.cx-card__left {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-warning);
+  font-weight: 600;
+}
+
+.cx-card__reason {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-ink);
+}
+
+.cx-card__money {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  gap: var(--st-1) var(--st-6);
+  margin: 0;
+  padding: var(--st-3) 0;
+  border-block: 1px solid var(--st-line);
+}
+
+.cx-card__money dt {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-xs);
+}
+
+.cx-card__money dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--st-text-sm);
+}
+
+.cx-card__money .cx-card__refund {
+  font-size: var(--st-text-lg);
+  font-weight: 700;
+}
+
+.cx-card__q {
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+}
+
+.cx-card__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.cx-card__acts .st-btn {
+  min-height: 40px;
+}
+
+.cx-card__form {
+  display: grid;
+  gap: var(--st-3);
+}
+
+.cx-card__form--row {
+  align-items: end;
+}
+
+.cx-card__pay {
+  display: grid;
+  gap: var(--st-3);
+  padding: var(--st-3);
+  border-radius: var(--st-r-md);
+  background: var(--st-info-bg);
+}
+
+.cx-card__phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  color: var(--st-info);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cx-card__phone svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cx-sheet__body {
+  display: grid;
+  gap: var(--st-3);
+}
+
+.cx-sheet__start {
+  display: grid;
+  gap: var(--st-2);
+  justify-items: start;
+}
+
+@media (min-width: 640px) {
+  .cx-card__form--row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cx-card__form--row .st-btn {
+    margin-bottom: 22px;
+  }
+}
+
+/* the settings card's refund tiers */
+.set-tiers {
+  display: grid;
+  gap: var(--st-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.set-tiers__list {
+  display: grid;
+  gap: var(--st-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set-tiers__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--st-2);
+}
+
+.set-tiers__cell {
+  display: grid;
+  gap: var(--st-1);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-xs);
+}
+
+.set-tiers__row .st-btn {
+  min-height: 40px;
+}
+
+.set-tiers > .st-btn {
+  justify-self: start;
+  min-height: 40px;
+}

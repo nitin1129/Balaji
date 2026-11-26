@@ -35,7 +35,7 @@ async function call<T>(run: () => Promise<T>): Promise<T | { ok: false; errors: 
   }
 }
 
-export default function BookingDetail({ booking: b, area }: { booking: Detail; area: 'admin' | 'team' | 'conductor' }) {
+export default function BookingDetail({ booking: b, area, cancel }: { booking: Detail; area: 'admin' | 'team' | 'conductor'; cancel?: React.ReactNode }) {
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [utr, setUtr] = useState('');
@@ -289,6 +289,7 @@ export default function BookingDetail({ booking: b, area }: { booking: Detail; a
         </div>
 
         <aside className="bd-side">
+          {cancel}
           <section className="st-panel" aria-labelledby="bd-pay">
             <div className="st-panel__head">
               <h2 className="st-panel__title" id="bd-pay">

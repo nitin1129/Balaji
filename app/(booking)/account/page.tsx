@@ -3,6 +3,7 @@ import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
 import { MailIcon, PhoneIcon, TicketIcon, UserIcon } from '@/components/booking/icons';
 import EnquiryTicket from '@/components/booking/EnquiryTicket';
+import MyTripsCancel from '@/components/booking/MyTripsCancel';
 import NextTripCard, { TicketRow } from '@/components/booking/NextTripCard';
 import { formatPhone, istDateKey } from '@/lib/format';
 import { customerHome, type OpenEnquiryStatus } from '@/lib/server/dashboards';
@@ -59,6 +60,7 @@ export default async function AccountPage() {
         </div>
 
         {home.next ? <NextTripCard next={home.next} now={now} /> : null}
+        <MyTripsCancel me={me} />
 
         <div className="bk-acct__grid">
           <section className={nothing ? 'bk-panel bk-trips' : 'bk-trips'} aria-labelledby="bk-trips-title">

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import PageHeader from '@/components/staff/PageHeader';
+import CancellationCard from '@/components/staff/settings/CancellationCard';
 import SettingsCards from '@/components/staff/settings/SettingsCards';
 import { istDateKey } from '@/lib/format';
 import { requireRole } from '@/lib/server/guard';
@@ -12,6 +13,7 @@ const SECTIONS = [
   { id: 'set-booking', label: 'Booking rules' },
   { id: 'set-enquiries', label: 'Customer enquiries' },
   { id: 'set-site', label: 'Booking site' },
+  { id: 'set-cancellation', label: 'Cancellation refunds' },
   { id: 'set-later', label: 'Coming later' },
 ];
 
@@ -19,7 +21,6 @@ const SECTIONS = [
 const LATER = [
   { title: 'Agents and enquiry routing', when: 'Comes with agents', text: 'Agent approval, commission rates, and which enquiries go to agents before the ticket team.' },
   { title: 'UPI and payments', when: 'Comes with payments', text: 'Your UPI IDs, taking turns between them, and who may change them.' },
-  { title: 'Cancellations', when: 'Comes with cancellations', text: 'How much is refunded, by how long before the bus leaves a ticket is cancelled.' },
   { title: 'Messages', when: 'Comes with tickets by SMS and email', text: 'The SMS and email that carry tickets, with the Fast2SMS key and the sender’s address.' },
 ];
 
@@ -42,6 +43,7 @@ export default async function SettingsPage() {
         </nav>
         <div className="set-main">
           <SettingsCards settings={settings} today={istDateKey(new Date())} />
+          <CancellationCard settings={settings} />
           <section className="set-later" id="set-later" aria-labelledby="set-later-title">
             <h2 className="set-later__title" id="set-later-title">
               Coming later

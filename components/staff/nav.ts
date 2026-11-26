@@ -1,6 +1,8 @@
 import {
+  ActivityIcon,
   AgentIcon,
   BusIcon,
+  CloseIcon,
   CrewIcon,
   FareIcon,
   HomeIcon,
@@ -38,6 +40,8 @@ export type NavKey =
   | 'agents'
   | 'upi'
   | 'reports'
+  | 'activity'
+  | 'cancellations'
   | 'queue'
   | 'my-trips'
   | 'my-bookings'
@@ -64,6 +68,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'overview', label: 'Overview', icon: OverviewIcon, href: '/admin' },
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/admin/trips' },
         { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/admin/bookings' },
+        { key: 'cancellations', label: 'Cancellations', icon: CloseIcon, href: '/admin/cancellations' },
         { key: 'queue', label: 'Enquiries', icon: InboxIcon, tag: 'Soon' },
         { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/admin/requests' },
       ],
@@ -90,7 +95,8 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
       label: 'Money',
       items: [
         { key: 'upi', label: 'UPI & payments', icon: WalletIcon, tag: 'Later' },
-        { key: 'reports', label: 'Reports', icon: ReportIcon, tag: 'Later' },
+        { key: 'reports', label: 'Reports', icon: ReportIcon, href: '/admin/reports' },
+        { key: 'activity', label: 'Activity', icon: ActivityIcon, href: '/admin/activity' },
       ],
     },
   ],
@@ -101,6 +107,7 @@ export const NAV: Record<StaffSection, NavGroup[]> = {
         { key: 'home', label: 'Home', icon: HomeIcon, href: '/team' },
         { key: 'trips', label: 'Trips', icon: TripIcon, href: '/team/trips' },
         { key: 'bookings', label: 'Bookings', icon: TicketIcon, href: '/team/bookings' },
+        { key: 'cancellations', label: 'Cancellations', icon: CloseIcon, href: '/team/cancellations' },
         { key: 'queue', label: 'Enquiries', icon: InboxIcon, tag: 'Soon' },
         { key: 'requests', label: 'Seat requests', icon: SeatIcon, href: '/team/requests' },
       ],

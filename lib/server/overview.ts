@@ -423,7 +423,7 @@ export async function activityFor(
   return readActivity(and(...where), limit, database);
 }
 
-async function readActivity(where: SQL | undefined, limit: number, database: DbOrTx): Promise<ThingActivity[]> {
+export async function readActivity(where: SQL | undefined, limit: number, database: DbOrTx): Promise<ThingActivity[]> {
   const rows = await database
     .select({
       at: activityLog.createdAt,

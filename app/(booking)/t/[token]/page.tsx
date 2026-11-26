@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import BookingHeader from '@/components/booking/BookingHeader';
 import ShareTicket from '@/components/booking/ShareTicket';
+import TicketCancelBox from '@/components/booking/TicketCancelBox';
 import TicketCard from '@/components/booking/TicketCard';
 import TicketPrint from '@/components/booking/TicketPrint';
 import { CheckIcon } from '@/components/booking/icons';
@@ -56,6 +57,7 @@ export default async function TicketPage({ params, searchParams }: Props) {
           />
         </TicketPrint>
         {cancelled ? null : <ShareTicket url={url} code={ticket.code} business={settings.businessName} />}
+        <TicketCancelBox token={token} code={ticket.code} />
       </main>
     </div>
   );
