@@ -368,7 +368,16 @@
   font-size: var(--st-text-sm);
 }
 
+/* chat with the conductor: an icon button, square, beside the phone number */
+.ag-chat {
+  justify-content: center;
+  min-width: 40px;
+  padding: 0;
+}
+
 .ag-chat svg {
+  width: 18px;
+  height: 18px;
   color: var(--st-ink-2);
 }
 
@@ -395,8 +404,8 @@
     grid-template-columns: 4.25rem minmax(0, 1fr) auto;
     grid-template-areas:
       'time what what'
-      'time seats tel'
-      'chat chat chat';
+      'time seats seats'
+      'time tel chat';
     align-items: start;
     gap: var(--st-2) var(--st-3);
     padding: var(--st-4);
@@ -423,6 +432,7 @@
   .ag-trip .ag-trip__acts > .ag-tel {
     grid-area: tel;
     align-self: center;
+    justify-self: start;
     min-height: 44px;
   }
 
@@ -433,7 +443,8 @@
 
   .ag-trip .ag-trip__acts.ag-trip__none {
     display: block;
-    grid-area: chat;
+    grid-column: 2 / -1;
+    grid-row: 3;
   }
 }
 
@@ -515,8 +526,8 @@
   grid-template-columns: 4.25rem minmax(0, 1fr) auto;
   grid-template-areas:
     'time what what'
-    'time seats tel'
-    'chat chat chat';
+    'time seats seats'
+    'time tel chat';
   align-items: start;
   gap: var(--st-2) var(--st-3);
   padding: var(--st-4) var(--st-5);
@@ -543,6 +554,7 @@
 .dsh-grid__side .ag-trip .ag-trip__acts > .ag-tel {
   grid-area: tel;
   align-self: center;
+  justify-self: start;
 }
 
 .dsh-grid__side .ag-trip .ag-trip__acts > .ag-chat {
@@ -552,5 +564,6 @@
 
 .dsh-grid__side .ag-trip .ag-trip__acts.ag-trip__none {
   display: block;
-  grid-area: chat;
+  grid-column: 2 / -1;
+  grid-row: 3;
 }

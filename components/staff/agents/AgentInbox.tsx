@@ -130,9 +130,13 @@ export function TripRows({ trips, city }: { trips: AgentTrip[]; city: string | n
                     <span className="sr-only">, call {t.conductor.name}</span>
                   </a>
                 ) : null}
-                <a className="ag-tel ag-chat" href={tripChatHref(t.tripId)}>
+                <a
+                  className="ag-tel ag-chat"
+                  href={tripChatHref(t.tripId)}
+                  aria-label={`Chat with ${t.conductor.name}, the conductor`}
+                  title="Chat with the conductor"
+                >
                   <ChatIcon />
-                  Chat with the conductor
                 </a>
               </span>
             ) : (
