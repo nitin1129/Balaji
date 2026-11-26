@@ -13,6 +13,10 @@
  * and get a freshly generated layout; booked seats are then added again on the next trips. A bus with
  * bookings on a departed or cancelled trip is left as it is. Demo staff and customers share one password,
  * printed at the end. Development data only.
+ *
+ * Then scripts/seed-demo-activity.ts fills every page: settings, UPI IDs, agents, 30 days of sales and the
+ * coming week, enquiries in every state with chats and payment screenshots, seat requests, commission
+ * and cancellations, all through the app's own server functions.
  */
 import { and, asc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
 import { connect, type Db } from '@/lib/db/client';
@@ -36,7 +40,6 @@ import {
   trips,
   users,
 } from '@/lib/db/schema';
-import { upiIds } from '@/lib/db/schema';
 import { generateLayout } from '@/lib/domain/generateLayout';
 import type { BusType, SeatPattern } from '@/lib/domain/layout';
 import { reverseStops } from '@/lib/domain/plan';
@@ -48,6 +51,7 @@ import { parseAmenities } from '@/lib/server/buses';
 import { BookingError, holdSeats } from '@/lib/server/holds';
 import type { SessionUser } from '@/lib/roles';
 import { hashPassword, normalizePhone } from '@/lib/server/users';
+import { seedActivity } from './seed-demo-activity';
 
 const DEMO_PASSWORD = 'BusRadio@Demo1';
 const RESET_LAYOUTS = process.argv.includes('--reset-layouts');
@@ -502,14 +506,22 @@ async function main() {
     }
     if (sold) made.push(`${sold} seats sold on the next trips, in ${bookingsMade} bookings`);
 
-    // two sample UPI IDs to try the Pay button with (dev only: the owner adds the real ones on /admin/upi)
-    for (const [i, vpa] of ['busradio.demo1@upi', 'busradio.demo2@upi'].entries()) {
-      const [have] = await db.select({ id: upiIds.id }).from(upiIds).where(eq(upiIds.vpa, vpa)).limit(1);
-      if (have) continue;
-      await db.insert(upiIds).values({ vpa, payee: 'Bus Radio Travels', label: 'Demo', sort: i + 1, createdBy: actor });
-      made.push(`UPI ID ${vpa} (demo)`);
-    }
     for (const s of skipped.slice(0, 5)) made.push(`not sold: ${s}`);
+
+    // the rest of the demo: settings, UPI IDs, agents, 30 days of sales, enquiries in every state, chats,
+    // payments to check, seat requests, commission and cancellations (scripts/seed-demo-activity.ts)
+    await seedActivity({
+      db,
+      adminId: actor,
+      password: DEMO_PASSWORD,
+      schedules: SCHEDULES.flatMap((s) => {
+        const bus = busId.get(s.bus);
+        const route = routeId[s.route];
+        return bus && route ? [{ busId: bus, routeId: route, time: s.time, weekdays: s.weekdays }] : [];
+      }),
+      routeIds: routeId,
+      made,
+    });
 
     console.log(made.length ? `Added:\n  ${made.join('\n  ')}` : 'Nothing to add: the sample data is already there.');
     console.log(`\nDemo staff and customers sign in with their phone or email and the password ${DEMO_PASSWORD}`);
@@ -523,8 +535,12 @@ async function countStops(database: Db, route: number) {
   return [{ count: rows.length }];
 }
 
-main().catch((error: unknown) => {
-  const e = error as { code?: string; message?: string };
-  console.error(e?.code ? `Database error ${e.code}` : (e?.message ?? String(error)));
-  process.exitCode = 1;
-});
+main()
+  .catch((error: unknown) => {
+    const e = error as { code?: string; message?: string; cause?: { message?: string } };
+    console.error(e?.code ? `Database error ${e.code}` : (e?.message ?? String(error)));
+    if (e?.cause?.message) console.error(e.cause.message);
+    process.exitCode = 1;
+  })
+  // the server functions may have opened the app's own pool too: nothing is left to wait for
+  .finally(() => process.exit(process.exitCode ?? 0));
