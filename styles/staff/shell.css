@@ -467,6 +467,24 @@ a.st-nav__item:focus-visible {
   gap: var(--st-3);
 }
 
+/* from a tablet up the actions always sit at the header's end, beside the words, whatever the
+   description's length: a long one wraps under the title instead of pushing the buttons below it */
+@media (min-width: 768px) {
+  .st-page-head {
+    flex-wrap: nowrap;
+  }
+
+  .st-page-head__text {
+    flex: 1 1 0;
+  }
+
+  .st-page-head__actions {
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    max-width: 60%;
+  }
+}
+
 /* ---------- below 1024px: the sidebar becomes a drawer ---------- */
 
 @media (max-width: 1023.98px) {
