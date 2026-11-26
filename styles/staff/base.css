@@ -11,6 +11,12 @@ html {
   text-size-adjust: 100%;
 }
 
+/* the page edge stays put whether a page scrolls or not, so the shell and every page header line
+   up the same from page to page */
+html:has(.st-app) {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;

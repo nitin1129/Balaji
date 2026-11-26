@@ -45,7 +45,7 @@
   flex-direction: column;
   min-width: 0;
   /* a long number or name is cut with an ellipsis instead of widening the column */
-  max-width: 20ch;
+  max-width: 24ch;
 }
 
 .bx-bus__code {

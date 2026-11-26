@@ -9,7 +9,7 @@ import ClickableRows from './ClickableRows';
    `rowHref` a click anywhere on a row opens its page (the row's own link stays for the keyboard). */
 
 /** The reserved widths of the shared list grid (styles/staff/components.css). */
-export type ColKind = 'tag' | 'phone' | 'status' | 'num' | 'date' | 'time' | 'person' | 'action';
+export type ColKind = 'tag' | 'phone' | 'status' | 'num' | 'date' | 'range' | 'time' | 'person' | 'action';
 
 export type Column<T> = {
   key: string;

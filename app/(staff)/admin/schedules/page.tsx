@@ -130,7 +130,7 @@ export default async function SchedulesPage({ searchParams }: { searchParams: Pr
                 </span>
               ),
             },
-            { key: 'dates', col: 'date', header: 'Dates', className: 'sch-c-dates', cell: (s) => <span className="sch-num">{dates(s.dateFrom, s.dateTo)}</span> },
+            { key: 'dates', col: 'range', header: 'Dates', className: 'sch-c-dates', cell: (s) => <span className="sch-num">{dates(s.dateFrom, s.dateTo)}</span> },
             {
               key: 'crew',
               header: 'Crew',

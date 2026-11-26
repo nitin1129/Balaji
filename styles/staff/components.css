@@ -380,6 +380,10 @@
     width: var(--st-col-date);
   }
 
+  .st-col--range {
+    width: var(--st-col-range);
+  }
+
   .st-col--time {
     width: var(--st-col-time);
   }
@@ -390,6 +394,11 @@
 
   .st-col--action {
     width: var(--st-col-action);
+  }
+
+  /* the actions cell: its button sits on the panel's end edge, the start padding is the gap */
+  .st-table--grid td.is-end:last-child:has(> .st-btn) {
+    padding-inline-start: var(--st-2);
   }
 }
 

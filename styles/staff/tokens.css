@@ -107,9 +107,10 @@
   --st-col-status: 7.5rem;
   --st-col-num: 6.5rem;
   --st-col-date: 9rem;
+  --st-col-range: 12rem; /* "27 Oct to 22 Dec 2026" on one line */
   --st-col-time: 6.5rem;
   --st-col-person: 9.5rem;
-  --st-col-action: 4.75rem;
+  --st-col-action: 6.5rem; /* holds a small filled button ("Review") as well as a ghost "Edit" */
   --st-col-label: 4.75rem;
 
   /* layout */
