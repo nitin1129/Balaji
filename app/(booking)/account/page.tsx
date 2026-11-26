@@ -3,25 +3,38 @@ import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
 import { MailIcon, PhoneIcon, TicketIcon, UserIcon } from '@/components/booking/icons';
 import EnquiryTicket from '@/components/booking/EnquiryTicket';
-import { formatPhone } from '@/lib/format';
-import { listMyEnquiries, type MyEnquiryCard } from '@/lib/server/enquiries';
+import NextTripCard, { TicketRow } from '@/components/booking/NextTripCard';
+import { formatPhone, istDateKey } from '@/lib/format';
+import { customerHome, type OpenEnquiryStatus } from '@/lib/server/dashboards';
 import { requireRole } from '@/lib/server/guard';
 import { getCustomerProfile } from '@/lib/server/users';
+import '@/styles/booking/mytrips.css';
 
 export const metadata: Metadata = { title: 'My trips · Bus Radio', robots: { index: false } };
 
-/** A customer's own page: their enquiries, newest first, and their details. */
+const STATUS_WORDS: Record<OpenEnquiryStatus, [string, string]> = {
+  sent: ['waiting to be picked up', 'waiting to be picked up'],
+  claimed: ['picked up', 'picked up'],
+  seats_held: ['with seats held', 'with seats held'],
+  payment_check: ['in payment check', 'in payment check'],
+};
+
+/** A customer's own page: the next trip up front, then what is coming, what has been, and their details. */
 export default async function AccountPage() {
   const me = await requireRole('customer');
-  // requireRole has just read this person as an active customer; fall back to the session's name
-  const [found, list] = await Promise.all([getCustomerProfile(me.id), listMyEnquiries(me.id)]);
-  const profile = found ?? { name: me.name, phone: null, email: null };
   const now = new Date();
-  // still to come and still open first; the rest (gone, cancelled, closed, or the trip cancelled) under Earlier
-  const isOpen = (e: MyEnquiryCard) =>
-    e.status !== 'cancelled' && e.status !== 'expired' && e.tripStatus !== 'cancelled' && e.boardAt.getTime() > now.getTime();
-  const open = list.filter(isOpen);
-  const earlier = list.filter((e) => !isOpen(e));
+  // requireRole has just read this person as an active customer; fall back to the session's name
+  const [found, home] = await Promise.all([getCustomerProfile(me.id), customerHome(me, now)]);
+  const profile = found ?? { name: me.name, phone: null, email: null };
+  const up = home.upcoming.tickets.length + home.upcoming.enquiries.length;
+  const earlier = home.earlier.tickets.length + home.earlier.enquiries.length;
+  const nothing = !home.next && up === 0 && earlier === 0;
+  const statusLine = (Object.keys(STATUS_WORDS) as OpenEnquiryStatus[])
+    .filter((k) => home.enquiryStatus[k] > 0)
+    .map((k) => `${home.enquiryStatus[k]} ${STATUS_WORDS[k][home.enquiryStatus[k] === 1 ? 0 : 1]}`);
+  const again = home.bookAgain
+    ? `/search?${new URLSearchParams({ from: home.bookAgain.fromCity, to: home.bookAgain.toCity, date: istDateKey(now) })}`
+    : null;
 
   const details = [
     { Icon: UserIcon, label: 'Name', value: profile.name },
@@ -36,47 +49,72 @@ export default async function AccountPage() {
       </div>
 
       <main className="bk-acct">
-        <h1 className="bk-acct__title">My trips</h1>
+        <div className="bk-acct__top">
+          <h1 className="bk-acct__title">My trips</h1>
+          {again && home.bookAgain ? (
+            <a className="bk-btn bk-btn--line bk-again" href={again}>
+              Book again: {home.bookAgain.fromCity} to {home.bookAgain.toCity}
+            </a>
+          ) : null}
+        </div>
+
+        {home.next ? <NextTripCard next={home.next} now={now} /> : null}
 
         <div className="bk-acct__grid">
-          <section className={list.length ? 'bk-trips' : 'bk-panel bk-trips'} aria-labelledby="bk-trips-title">
-            <h2 className="bk-panel__title" id="bk-trips-title">
-              Your trips
-            </h2>
-            {list.length === 0 ? (
-              <div className="bk-empty">
-                <span className="bk-empty__icon" aria-hidden="true">
-                  <TicketIcon />
-                </span>
-                <p className="bk-empty__title">No trips yet</p>
-                <p className="bk-empty__text">
-                  When you send an enquiry for a bus, it shows up here with its status, from sent to ticket issued.
-                </p>
-                <a className="bk-btn" href="/book">
-                  Find a bus
-                </a>
-              </div>
+          <section className={nothing ? 'bk-panel bk-trips' : 'bk-trips'} aria-labelledby="bk-trips-title">
+            {nothing ? (
+              <>
+                <h2 className="bk-panel__title" id="bk-trips-title">
+                  Your trips
+                </h2>
+                <div className="bk-empty">
+                  <span className="bk-empty__icon" aria-hidden="true">
+                    <TicketIcon />
+                  </span>
+                  <p className="bk-empty__title">No trips yet</p>
+                  <p className="bk-empty__text">
+                    When you send an enquiry for a bus, it shows up here with its status, from sent to ticket issued.
+                  </p>
+                  <a className="bk-btn" href="/book">
+                    Find a bus
+                  </a>
+                </div>
+              </>
             ) : (
               <>
-                {open.length ? (
+                <h2 className="bk-trips__h bk-trips__h--first" id="bk-trips-title">
+                  Coming up
+                </h2>
+                {statusLine.length ? <p className="bk-mt-status">Enquiries: {statusLine.join(', ')}.</p> : null}
+                {up ? (
                   <ul className="bk-trips__list">
-                    {open.map((e) => (
-                      <li key={e.id}>
+                    {home.upcoming.tickets.map((t) => (
+                      <li key={`t${t.id}`}>
+                        <TicketRow t={t} now={now} />
+                      </li>
+                    ))}
+                    {home.upcoming.enquiries.map((e) => (
+                      <li key={`e${e.id}`}>
                         <EnquiryTicket e={e} now={now} />
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <p className="bk-trips__none">
-                    Nothing coming up. <a href="/book">Find a bus</a>
+                    {home.next ? 'Nothing else coming up.' : 'Nothing coming up.'} <a href="/book">Find a bus</a>
                   </p>
                 )}
-                {earlier.length ? (
+                {earlier ? (
                   <>
                     <h3 className="bk-trips__h">Earlier</h3>
                     <ul className="bk-trips__list">
-                      {earlier.map((e) => (
-                        <li key={e.id}>
+                      {home.earlier.tickets.map((t) => (
+                        <li key={`t${t.id}`}>
+                          <TicketRow t={t} now={now} />
+                        </li>
+                      ))}
+                      {home.earlier.enquiries.map((e) => (
+                        <li key={`e${e.id}`}>
                           <EnquiryTicket e={e} now={now} />
                         </li>
                       ))}

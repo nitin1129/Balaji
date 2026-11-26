@@ -1,0 +1,151 @@
+/* My trips: the next journey as a boarding card on the radio's cream board, the "Book again"
+   shortcut and the enquiry status line. Extends account.css; same tokens as the booking site. */
+
+.bk-acct__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.bk-again {
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.bk-next {
+  display: grid;
+  gap: 14px;
+  margin-top: 24px;
+  padding: clamp(18px, 4vw, 28px);
+  border-radius: 18px;
+  background: var(--bk-board);
+  box-shadow: var(--bk-lift);
+}
+
+.bk-next__eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--bk-ink-2);
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.bk-next__soon {
+  color: var(--bk-red-deep);
+}
+
+.bk-next__route {
+  margin: 0;
+  font-size: clamp(1.7rem, 1.3rem + 2.2vw, 2.6rem);
+  font-weight: 800;
+  font-stretch: 78%;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.bk-next__route [aria-hidden] {
+  color: var(--bk-red);
+}
+
+.bk-next__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 4px 0 0;
+  padding: 16px 0;
+  border-top: 1px dashed var(--bk-line-strong);
+  border-bottom: 1px dashed var(--bk-line-strong);
+}
+
+@media (min-width: 720px) {
+  .bk-next__facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.bk-next__facts dt {
+  color: var(--bk-ink-3);
+  font-size: 0.85rem;
+}
+
+.bk-next__facts dd {
+  margin: 2px 0 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.bk-next__sub {
+  display: block;
+  color: var(--bk-ink-2);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.bk-next__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.bk-next__code {
+  color: var(--bk-ink-2);
+}
+
+.bk-next__code strong {
+  color: var(--bk-ink);
+  letter-spacing: 0.04em;
+}
+
+.bk-next__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.bk-next__steps li {
+  padding: 4px 10px;
+  border: 1px solid var(--bk-line);
+  border-radius: 999px;
+  color: var(--bk-ink-3);
+}
+
+.bk-next__steps li[data-state='done'] {
+  border-color: transparent;
+  background: var(--bk-cream);
+  color: var(--bk-ink-2);
+}
+
+.bk-next__steps li[data-state='now'] {
+  border-color: var(--bk-red);
+  background: var(--bk-red-tint);
+  color: var(--bk-red-deep);
+  font-weight: 650;
+}
+
+.bk-trips__h--first {
+  margin-top: 0;
+}
+
+.bk-mt-status {
+  margin: 8px 0 0;
+  color: var(--bk-ink-2);
+}
+
+@media (max-width: 480px) {
+  .bk-next__foot .bk-btn,
+  .bk-again {
+    width: 100%;
+  }
+}

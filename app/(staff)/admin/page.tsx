@@ -1,32 +1,25 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
-import Badge from '@/components/staff/Badge';
 import Button from '@/components/staff/Button';
-import DataTable from '@/components/staff/DataTable';
 import EmptyState from '@/components/staff/EmptyState';
 import PageHeader from '@/components/staff/PageHeader';
 import { navHref, type NavKey } from '@/components/staff/nav';
 import ExpiryBadge from '@/components/staff/crew/ExpiryBadge';
-import { ActivityIcon, BusIcon, CheckIcon, CrewIcon, ImageIcon, ScheduleIcon } from '@/components/icons';
+import BarList from '@/components/staff/dash/BarList';
+import DashCard from '@/components/staff/dash/DashCard';
+import { AgentRankCard, CancellationsCard, PaymentsCard } from '@/components/staff/dash/LaterCards';
+import { TripFillList } from '@/components/staff/dash/Lists';
+import { ActivityIcon, CheckIcon, CrewIcon, ReportIcon, ScheduleIcon, TicketIcon } from '@/components/icons';
 import { documentTitle, formatDateKey } from '@/lib/domain/documents';
-import { formatIstDate, formatIstTime, formatTimeAgo, initials, istDateKey } from '@/lib/format';
-import { listCrew } from '@/lib/server/crew';
-import { documentsNeedingRenewal, type RenewalEntry } from '@/lib/server/crew-documents';
+import { formatIstDate, formatIstTime, formatRupees, formatTimeAgo, initials } from '@/lib/format';
+import { adminDashboard, type AdminDash } from '@/lib/server/dashboards';
+import type { RenewalEntry } from '@/lib/server/crew-documents';
 import { requireRole } from '@/lib/server/guard';
-import {
-  fleetList,
-  getOverview,
-  recentActivity,
-  upcomingDepartures,
-  type ActivityEntry,
-  type Departure,
-  type FleetBus,
-  type Overview,
-} from '@/lib/server/overview';
+import type { ActivityEntry, Overview } from '@/lib/server/overview';
+import '@/styles/staff/dash.css';
 
 export const metadata: Metadata = { title: 'Overview · Bus Radio admin' };
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
 
 /* ---------- Getting ready to sell ---------- */
 
@@ -99,177 +92,6 @@ function SetupChecklist({ setup, needConductors }: { setup: Overview['setup']; n
           , so passengers and agents have someone to call. It doesn’t hold up selling.
         </p>
       ) : null}
-    </section>
-  );
-}
-
-/* ---------- key figures ---------- */
-
-function Figures({ o, now }: { o: Overview; now: Date }) {
-  const weekEnd = new Date(now.getTime() + 7 * 86_400_000);
-  const figures = [
-    {
-      label: 'Buses in service',
-      value: o.busesInService,
-      note: o.busesInService > 0 ? 'Marked in service and on sale once trips are set.' : 'None yet. A bus counts once it is in service.',
-    },
-    {
-      label: 'Seats across the fleet',
-      value: o.seats.total,
-      note: o.seats.total > 0 ? `${plural(o.seats.sleepers, 'sleeper')}, ${plural(o.seats.seaters, 'seater')}` : 'No seat layouts on buses in service.',
-    },
-    {
-      label: 'Routes',
-      value: o.routes,
-      note: o.routes > 0 ? 'Routes in use, each with its stops.' : 'None yet. Each route lists its stops in order.',
-    },
-    {
-      label: 'Trips in the next 7 days',
-      value: o.tripsNext7Days,
-      note: `Scheduled departures up to ${formatIstDate(weekEnd)}.`,
-    },
-    {
-      label: 'Staff',
-      value: o.staff.conductors + o.staff.team,
-      note:
-        o.staff.conductors + o.staff.team === 0
-          ? 'No conductors or ticket team yet.'
-          : `${plural(o.staff.conductors, 'conductor')}, ${o.staff.team} on the ticket team${
-              o.staff.conductors < o.busesInService ? '. Some buses have no conductor.' : '.'
-            }`,
-    },
-  ];
-
-  return (
-    <section aria-label="Key figures">
-      <dl className="ov-figs">
-        {figures.map((f) => (
-          <div className="ov-fig" key={f.label}>
-            <dt className="ov-fig__label">{f.label}</dt>
-            <dd className="ov-fig__value">{f.value.toLocaleString('en-IN')}</dd>
-            <dd className="ov-fig__note">{f.note}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-/* ---------- fleet ---------- */
-
-function layoutSummary(bus: FleetBus): string {
-  const sleepers = bus.sleepersLower + bus.sleepersUpper;
-  const parts: string[] = [];
-  if (sleepers > 0) parts.push(`${plural(sleepers, 'sleeper')} (${bus.sleepersLower} lower, ${bus.sleepersUpper} upper)`);
-  if (bus.seaters > 0) parts.push(plural(bus.seaters, 'seat'));
-  return parts.length ? parts.join(' + ') : 'No seat layout yet';
-}
-
-function busStatus(bus: FleetBus) {
-  if (!bus.isActive) return <Badge tone="neutral">Out of service</Badge>;
-  if (bus.sleepersLower + bus.sleepersUpper + bus.seaters === 0) return <Badge tone="warning">Needs a layout</Badge>;
-  return <Badge tone="success">In service</Badge>;
-}
-
-function Fleet({ fleet }: { fleet: FleetBus[] }) {
-  const busesHref = navHref('admin', 'buses');
-  return (
-    <section className="st-panel" aria-labelledby="ov-fleet-title">
-      <div className="st-panel__head">
-        <h2 className="st-panel__title" id="ov-fleet-title">
-          Fleet
-        </h2>
-        {fleet.length > 0 ? <p className="st-panel__meta">{plural(fleet.length, 'bus', 'buses')}</p> : null}
-      </div>
-      {fleet.length === 0 ? (
-        <EmptyState
-          icon={BusIcon}
-          title="No buses yet"
-          action={busesHref ? <Button href={busesHref} variant="primary">Add a bus</Button> : null}
-        >
-          Each bus you add shows here with its photo, seat layout and whether it is in service.
-        </EmptyState>
-      ) : (
-        <ul className="ov-fleet">
-          {fleet.map((bus) => (
-            <li className="ov-bus" key={bus.id}>
-              <span className="ov-bus__thumb">
-                {bus.photo ? (
-                  // resized by next/image from our own /uploads route (images.localPatterns in next.config.mjs)
-                  <Image src={`/uploads/${bus.photo}`} alt="" width={72} height={48} />
-                ) : (
-                  <ImageIcon />
-                )}
-              </span>
-              <span className="ov-bus__name">
-                <span className="ov-bus__code">{bus.code}</span>
-                <span className="ov-bus__full">{bus.name}</span>
-              </span>
-              <span className="ov-bus__layout">
-                {layoutSummary(bus)}
-                <span className="ov-bus__photos">{bus.photos > 0 ? plural(bus.photos, 'photo') : 'No photos yet'}</span>
-              </span>
-              <span className="ov-bus__status">{busStatus(bus)}</span>
-              {busesHref ? (
-                <a className="st-link ov-bus__edit" href={`${busesHref}/${bus.id}`}>
-                  Edit<span className="sr-only"> {bus.code}</span>
-                </a>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/* ---------- upcoming departures ---------- */
-
-function Departures({ trips }: { trips: Departure[] }) {
-  return (
-    <section className="st-panel" aria-labelledby="ov-dep-title">
-      <div className="st-panel__head">
-        <h2 className="st-panel__title" id="ov-dep-title">
-          Upcoming departures
-        </h2>
-        {trips.length > 0 ? <p className="st-panel__meta">Times in India time</p> : null}
-      </div>
-      <DataTable
-        caption="The next scheduled trips"
-        rows={trips}
-        rowKey={(t) => t.id}
-        columns={[
-          {
-            key: 'when',
-            header: 'Departs',
-            primary: true,
-            cell: (t) => (
-              <span className="ov-when">
-                <span className="ov-when__time">{formatIstTime(t.departAt)}</span>
-                <span className="ov-when__date">{formatIstDate(t.departAt)}</span>
-              </span>
-            ),
-          },
-          { key: 'bus', header: 'Bus', cell: (t) => t.busCode },
-          { key: 'route', header: 'Route', cell: (t) => t.routeName },
-          { key: 'driver', header: 'Driver', cell: (t) => t.driverName ?? <span className="ov-muted">Not set</span> },
-          {
-            key: 'free',
-            header: 'Seats free',
-            align: 'end',
-            cell: (t) => (
-              <span>
-                <strong>{t.seatsFree}</strong> <span className="ov-muted">of {t.seatsTotal}</span>
-              </span>
-            ),
-          },
-        ]}
-        empty={
-          <EmptyState icon={ScheduleIcon} title="No trips scheduled yet">
-            Once routes and fares are set, schedule trips and they appear here with the seats still free.
-          </EmptyState>
-        }
-      />
     </section>
   );
 }
@@ -349,41 +171,202 @@ function Activity({ entries, now }: { entries: ActivityEntry[]; now: Date }) {
   );
 }
 
+/* ---------- what needs someone now ---------- */
+
+function Attention({ d }: { d: AdminDash }) {
+  const expired = d.renewals.filter((r) => r.status === 'expired').length;
+  const items = [
+    {
+      key: 'requests',
+      value: d.live.escalated,
+      label: d.live.escalated === 1 ? 'seat request past the conductor' : 'seat requests past the conductor',
+      note: d.live.requests > d.live.escalated ? `${d.live.requests - d.live.escalated} more with conductors` : 'None waiting with conductors',
+      href: navHref('admin', 'requests' as NavKey) ?? '/admin/requests',
+      warn: d.live.escalated > 0,
+    },
+    {
+      key: 'holds',
+      value: d.live.holds,
+      label: d.live.holds === 1 ? 'booking on hold' : 'bookings on hold',
+      note: d.live.holds ? `${plural(d.live.heldSeats, 'seat')} waiting for payment` : 'No seats waiting for payment',
+      href: '/admin/bookings?status=held',
+      warn: false,
+    },
+    {
+      key: 'enquiries',
+      value: d.enquiries.open,
+      label: d.enquiries.open === 1 ? 'open enquiry' : 'open enquiries',
+      note: d.enquiries.open
+        ? `${d.enquiries.unclaimed} not picked up${d.enquiries.urgent ? `, ${d.enquiries.urgent} travel today or tomorrow` : ''}`
+        : 'Customers have nothing waiting',
+      href: null,
+      warn: d.enquiries.urgent > 0 && d.enquiries.unclaimed > 0,
+    },
+    {
+      key: 'docs',
+      value: d.renewals.length,
+      label: d.renewals.length === 1 ? 'crew document to renew' : 'crew documents to renew',
+      note: d.renewals.length ? (expired ? `${expired} already expired` : 'Within the next 30 days') : 'All papers in date',
+      href: '#ov-renew-title',
+      warn: expired > 0,
+    },
+  ];
+  return (
+    <section aria-label="Needs attention">
+      <ul className="dsh-attn">
+        {items.map((i) => {
+          const body = (
+            <>
+              <span className="dsh-attn__value">{i.value.toLocaleString('en-IN')}</span>
+              <span className="dsh-attn__label">{i.label}</span>
+              <span className="dsh-attn__note">{i.note}</span>
+            </>
+          );
+          return (
+            <li key={i.key} className="dsh-attn__item" data-warn={i.warn || undefined}>
+              {i.href ? (
+                <a className="dsh-attn__link" href={i.href}>
+                  {body}
+                </a>
+              ) : (
+                <div className="dsh-attn__link">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/* ---------- sales ---------- */
+
+function SalesStrip({ d }: { d: AdminDash }) {
+  const cols = [
+    { key: 'today', title: 'Today', s: d.sales.today },
+    { key: 'week', title: 'Last 7 days', s: d.sales.week },
+  ];
+  return (
+    <section className="st-panel dsh-sales" aria-labelledby="dsh-sales-title">
+      <h2 className="sr-only" id="dsh-sales-title">
+        Sales
+      </h2>
+      {cols.map((c) => (
+        <div className="dsh-sales__col" key={c.key}>
+          <p className="dsh-sales__head">
+            <strong>{c.title}</strong> {plural(c.s.bookings, 'booking')} confirmed
+          </p>
+          <dl className="dsh-sales__figs">
+            <div className="dsh-sales__fig">
+              <dt>Seats sold</dt>
+              <dd>{c.s.seats.toLocaleString('en-IN')}</dd>
+            </div>
+            <div className="dsh-sales__fig">
+              <dt>Takings</dt>
+              <dd>{formatRupees(c.s.takingsPaise)}</dd>
+            </div>
+          </dl>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+const CHANNEL_LABEL = { admin: 'Admin', team: 'Ticket team', conductor: 'Conductors' } as const;
+
 /* ---------- the page ---------- */
 
 export default async function AdminOverviewPage() {
   await requireRole('admin');
   const now = new Date();
-  const [overview, fleet, trips, activity, renewals, crewCount] = await Promise.all([
-    getOverview(now),
-    fleetList(),
-    upcomingDepartures(now, 6),
-    recentActivity(10),
-    documentsNeedingRenewal(istDateKey(now)),
-    listCrew({ status: 'active' }).then((c) => c.length),
-  ]);
-  const setupDone = Object.values(overview.setup).every(Boolean);
+  const d = await adminDashboard(now);
+  const setupDone = Object.values(d.setup).every(Boolean);
+  const weekSeats = d.channels.reduce((a, c) => a + c.seats, 0);
 
   return (
-    <div className="ov">
+    <div className="ov dsh">
       <PageHeader
         title="Overview"
         description={
-          setupDone
-            ? 'Your fleet, the next departures and the latest changes.'
-            : 'Set up buses, routes and fares, then schedule trips to start selling seats.'
+          setupDone ? `${formatIstDate(now)}. Sales, today’s buses and what needs someone.` : 'Set up buses, routes and fares, then schedule trips to start selling seats.'
+        }
+        actions={
+          <Button href="/admin/bookings" icon={TicketIcon}>
+            Bookings
+          </Button>
         }
       />
-      <SetupChecklist setup={overview.setup} needConductors={overview.staff.conductors < Math.max(1, overview.busesInService)} />
-      <Figures o={overview} now={now} />
-      <div className="ov-grid">
-        <div className="ov-grid__main">
-          <Fleet fleet={fleet} />
-          <Departures trips={trips} />
+      <SetupChecklist setup={d.setup} needConductors={d.needConductors} />
+      <Attention d={d} />
+      <SalesStrip d={d} />
+
+      <div className="dsh-grid">
+        <div className="dsh-grid__main">
+          <DashCard
+            id="dsh-today"
+            title="Today’s departures"
+            meta={d.departures.length ? plural(d.departures.length, 'trip') : null}
+            link={{ href: navHref('admin', 'trips' as NavKey) ?? '/admin/trips', label: 'All trips' }}
+          >
+            {d.departures.length === 0 ? (
+              <EmptyState compact icon={ScheduleIcon} title="No buses leave today">
+                Today’s trips show here with how full each one is, sold and on hold.
+              </EmptyState>
+            ) : (
+              <TripFillList trips={d.departures} hrefOf={(id) => `/admin/trips/${id}`} />
+            )}
+          </DashCard>
+
+          <DashCard id="dsh-occ" title="Occupancy by route" meta="Last 7 days">
+            {d.occupancy.length === 0 ? (
+              <EmptyState compact icon={ReportIcon} title="No trips in the last 7 days">
+                Each route shows here with the share of its seats sold, stop to stop, across its trips.
+              </EmptyState>
+            ) : (
+              <>
+                <BarList
+                  caption="Seats sold as a share of seats on offer, stop to stop, by route, last 7 days"
+                  max={100}
+                  bars={d.occupancy.map((r) => ({
+                    key: r.routeId,
+                    label: r.routeName,
+                    value: r.pct,
+                    display: `${r.pct}%`,
+                    note: plural(r.trips, 'trip'),
+                  }))}
+                />
+                <p className="dsh-foot">A seat sold for half the route counts as half a seat.</p>
+              </>
+            )}
+          </DashCard>
+
+          <DashCard id="dsh-chan" title="Bookings by channel" meta="Last 7 days">
+            {weekSeats === 0 ? (
+              <EmptyState compact icon={TicketIcon} title="No sales in the last 7 days">
+                Confirmed bookings show here split by who sold them: admin, the ticket team or conductors.
+              </EmptyState>
+            ) : (
+              <BarList
+                caption="Seats sold by channel, last 7 days"
+                bars={d.channels.map((c) => ({
+                  key: c.channel,
+                  label: CHANNEL_LABEL[c.channel],
+                  value: c.seats,
+                  display: plural(c.seats, 'seat'),
+                  note: `${formatRupees(c.takingsPaise)}, ${plural(c.bookings, 'booking')}`,
+                  href: `/admin/bookings?status=confirmed&channel=${c.channel}`,
+                }))}
+              />
+            )}
+          </DashCard>
         </div>
-        <div className="ov-grid__side">
-          <Renewals rows={renewals} hasCrew={crewCount > 0} />
-          <Activity entries={activity} now={now} />
+
+        <div className="dsh-grid__side">
+          <PaymentsCard data={d.payments} />
+          <CancellationsCard data={d.cancellations} />
+          <AgentRankCard data={d.agents} />
+          <Renewals rows={d.renewals} hasCrew={d.hasCrew} />
+          <Activity entries={d.activity} now={now} />
         </div>
       </div>
     </div>
