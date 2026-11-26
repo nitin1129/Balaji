@@ -328,6 +328,8 @@ export default function BookingDetail({ booking: b, area, cancel }: { booking: D
               {b.status === 'held' && b.holdExpiresAt ? <HoldTimer expiresAt={b.holdExpiresAt} onExpire={refresh} /> : null}
               {live && !waiting ? <PayButton bookingId={b.id} code={b.code} /> : null}
               {b.status === 'expired' ? <p className="bd-muted">The hold ran out. It can still be paid for while its seats are free.</p> : null}
+              {b.status === 'released' ? <p className="bd-muted">Not paid. The hold was let go and its seats went back on sale.</p> : null}
+              {b.status === 'cancelled' && !b.confirmedAt ? <p className="bd-muted">Not paid. Cancelled before any payment.</p> : null}
 
               {payable && !waiting ? (
                 <form className="bd-payform" onSubmit={pay}>

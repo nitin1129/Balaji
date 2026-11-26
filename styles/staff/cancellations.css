@@ -6,6 +6,45 @@
   gap: var(--st-6);
 }
 
+/* the grid gap spaces the page; the header's own margin would double it */
+.cx-page > .st-page-head {
+  margin-bottom: 0;
+}
+
+/* the refund tiers: one quiet line of chips under the header, read at a glance */
+.cx-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-3);
+  margin-top: calc(-1 * var(--st-2));
+}
+
+.cx-tiers__label {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  font-weight: 600;
+}
+
+.cx-tiers__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cx-tiers__list li {
+  padding: 2px var(--st-2);
+  border: 1px solid var(--st-line);
+  border-radius: 999px;
+  background: var(--st-surface);
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+  white-space: nowrap;
+}
+
 .cx-board {
   display: grid;
   gap: var(--st-8);

@@ -19,7 +19,13 @@ export default async function EnquiriesPage() {
   return (
     <div className="sf-page qu-page">
       <PageHeader title="Enquiries" description={items.length === 0 ? 'Customers asking for seats.' : `${items.length} open, ${fresh} waiting for the team${withAgents ? `, ${withAgents} still with agents` : ''}. Boarding today or tomorrow comes first.`} />
-      <section className="st-panel" aria-label="Open enquiries">
+      <section className="st-panel" aria-labelledby="qu-open">
+        <div className="st-panel__head">
+          <h2 className="st-panel__title" id="qu-open">
+            Open enquiries
+          </h2>
+          <span className="st-panel__meta">Boarding soonest first</span>
+        </div>
         <QueueList items={items} me={me} base="/admin" now={now} />
       </section>
     </div>

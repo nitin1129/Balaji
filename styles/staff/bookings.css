@@ -409,3 +409,8 @@
   color: var(--st-ink-3);
   font-size: var(--st-text-sm);
 }
+
+/* a payment card with no facts yet: the empty list leaves no gap behind */
+.bd-facts:empty {
+  display: none;
+}
