@@ -67,6 +67,13 @@ export default function SeatPicker({
         ) : null}
       </div>
 
+      <p className="bk-seatnote">
+        <InfoIcon />
+        <span>
+          <strong>Your seat choice is a preference.</strong> Final seat numbers are confirmed by our team or the conductor and may change depending on availability.
+        </span>
+      </p>
+
       <SeatMap
         className="bk-sm"
         seats={seats}

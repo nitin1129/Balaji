@@ -20,6 +20,8 @@ import { getTripSeatMap, TripMapError, type TripSeat, type TripSeatMap } from '@
 import { onSale, ruleParts } from '@/lib/domain/settings';
 import { getPublicSettings } from '@/lib/server/settings';
 import { getCustomerProfile } from '@/lib/server/users';
+import { routingPreview } from '@/lib/server/customer';
+import type { RoutingPreview } from '@/lib/domain/customer-stage';
 
 /** The icons beside the "Good to know" lines, in turn. */
 const RULE_ICONS = [EnquiryIcon, InfoIcon, TicketIcon, LiveIcon];
@@ -198,8 +200,10 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   };
   // step 3 starts from the account's own name, phone and email
   let who: EnquiryWho = null;
+  let routing: RoutingPreview | null = null;
   if (me?.role === 'customer') {
-    const profile = await getCustomerProfile(me.id);
+    const [profile, preview] = await Promise.all([getCustomerProfile(me.id), routingPreview(trip.id, trip.fromSeq, trip.toSeq)]);
+    routing = preview;
     who = { kind: 'customer', id: me.id, name: profile?.name ?? me.name, phone: profile?.phone ? formatPhone(profile.phone) : '', email: profile?.email ?? '' };
   } else if (me) {
     who = { kind: 'staff' };
@@ -209,7 +213,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   return (
     <div className="bk bk--trip">
       <div className="bk-night bk-night--short">
-        <BookingHeader me={me} here={tripHref(part, initialPicked, step)} back={{ href: back, label: `${from.city} to ${to.city} buses` }} />
+        <BookingHeader me={me} here={tripHref(part, initialPicked, step)} back={{ href: back, label: `${from.city} to ${to.city} buses` }} flow />
         <div className="bk-trip__top">
           <TripHeader h={heading} />
         </div>
@@ -227,7 +231,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
           initialStep={step}
           startNotice={seatsNotice(fromAddress, site.enquiryMaxSeats)}
           maxSeats={site.enquiryMaxSeats}
-          details={<EnquiryForm who={who} />}
+          details={<EnquiryForm who={who} routing={routing} />}
         />
 
         <section className="bk-ta" aria-labelledby="bk-ta-title">

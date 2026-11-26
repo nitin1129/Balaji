@@ -4,10 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { AlertIcon } from '@/components/auth/icons';
 import { BAD_EMAIL, BAD_PHONE, isEmail, normalizePhone } from '@/lib/domain/contact';
+import { routingLine, type RoutingPreview } from '@/lib/domain/customer-stage';
 import { checkPassenger, GENDERS, MAX_NAME, quoteWords, type PassengerErrors } from '@/lib/domain/enquiry';
 import { inr } from '@/lib/domain/seat-pick';
 import { sendEnquiryAction } from '@/lib/server/enquiry-actions';
-import { InfoIcon } from './icons';
+import { ChatIcon, InfoIcon, PhoneIcon } from './icons';
 import ReturnLink from './ReturnLink';
 import { ENQUIRY_FORM_ID, ENQUIRY_GATE_ID, ENQUIRY_LOGIN_ID, TripChoiceContext } from './TripFlow';
 import { tripHref } from './trip-types';
@@ -33,7 +34,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const fieldId = (key: string) => `bk-enq-${key.replace(/\./g, '-')}`;
 
 /** Step 3: who travels and how to reach them, sent as an enquiry. Signed out, a way to log in and come back. */
-export default function EnquiryForm({ who }: { who: EnquiryWho }) {
+export default function EnquiryForm({ who, routing = null }: { who: EnquiryWho; routing?: RoutingPreview | null }) {
   const choice = useContext(TripChoiceContext);
   if (!choice) return null;
   const back = tripHref({ tripId: choice.part.tripId, fromSeq: choice.part.from, toSeq: choice.part.to }, choice.seats.map((s) => s.label), 'details');
@@ -43,7 +44,7 @@ export default function EnquiryForm({ who }: { who: EnquiryWho }) {
       <div className="bk-enq-gate">
         <p className="bk-enq-gate__title">Log in to send your enquiry</p>
         <p className="bk-enq-gate__text">
-          We need an account so you can follow your enquiry in My trips. Your {plural(choice.seats.length, 'seat')} stay picked: you come straight back here.
+          We need an account so you can follow your enquiry in Enquiries. Your {plural(choice.seats.length, 'seat')} stay picked: you come straight back here.
         </p>
         <div className="bk-enq-gate__acts">
           <ReturnLink to="/login" fallback={back} className="bk-btn" id={ENQUIRY_LOGIN_ID}>
@@ -64,10 +65,10 @@ export default function EnquiryForm({ who }: { who: EnquiryWho }) {
       </div>
     );
   }
-  return <DetailsForm who={who} />;
+  return <DetailsForm who={who} routing={routing} />;
 }
 
-function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }) {
+function DetailsForm({ who, routing }: { who: Extract<EnquiryWho, { kind: 'customer' }>; routing: RoutingPreview | null }) {
   const choice = useContext(TripChoiceContext)!;
   const router = useRouter();
   const seats = choice.seats;
@@ -81,6 +82,9 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
   const [pending, setPending] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
+  /** Which send was pressed: the usual routing, or straight to the ticket team with its chat. */
+  const route = useRef<'agents' | 'team'>('agents');
+  const [sendingTo, setSendingTo] = useState<'agents' | 'team'>('agents');
 
   // one passenger per seat, in seat order, each kept with its seat; before anything is typed, the
   // first seat starts with the account's name
@@ -143,6 +147,8 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy.current) return;
+    // the dock's Send at the foot of a phone's screen submits with no button: the usual routing
+    if (!(e.nativeEvent as SubmitEvent).submitter) route.current = 'agents';
     const found: Errors = {};
     rows.forEach((row, i) => Object.assign(found, rowErrors(i, row)));
     if (!normalizePhone(draft.phone)) found.phone = BAD_PHONE;
@@ -155,6 +161,7 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
     }
 
     busy.current = true;
+    setSendingTo(route.current);
     setPending(true);
     setSummary(null);
     try {
@@ -166,10 +173,11 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
         passengers: rows.map((row) => ({ name: row.name, age: row.age, gender: row.gender })),
         phone: draft.phone,
         email: draft.email,
+        ...(route.current === 'team' ? { route: 'team' as const } : {}),
       });
       if (r.ok) {
         drafts.delete(draftKey);
-        router.push(`/account/enquiries/${r.id}?sent=1`);
+        router.push(route.current === 'team' ? `/account/chats?e=${r.id}&sent=1` : `/account/enquiries/${r.id}?sent=1`);
         return; // stays "Sending" until the page changes
       }
       if (r.signIn) {
@@ -225,11 +233,11 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
             ) : null}
             {shown.existingId ? (
               <a className="bk-enq__alert-link" href={`/account/enquiries/${shown.existingId}`}>
-                Open it in My trips
+                Open it in Enquiries
               </a>
             ) : shown.myTrips ? (
-              <a className="bk-enq__alert-link" href="/account">
-                Open My trips
+              <a className="bk-enq__alert-link" href="/account/enquiries">
+                Open Enquiries
               </a>
             ) : null}
             {shown.seats ? <p className="bk-enq__alert-more">Pick another seat in step 1, then send again.</p> : null}
@@ -386,14 +394,53 @@ function DetailsForm({ who }: { who: Extract<EnquiryWho, { kind: 'customer' }> }
         </div>
       </div>
 
+      {routing ? (
+        <div className="bk-enq__who" role="note" aria-labelledby={`${uid}-who`}>
+          <span className="bk-enq__who-icon" aria-hidden="true">
+            <PhoneIcon />
+          </span>
+          <div>
+            <p className="bk-enq__who-k" id={`${uid}-who`}>
+              Who will contact you
+            </p>
+            <p className="bk-enq__who-v">{routingLine(routing)}</p>
+            <p className="bk-enq__who-x">They confirm your seats with the bus, hold them and send a UPI payment request. You pay nothing now.</p>
+          </div>
+        </div>
+      ) : null}
+
       <div className="bk-enq__send">
-        <button type="submit" className="bk-btn bk-enq__go" aria-disabled={pending || undefined}>
-          {pending ? 'Sending…' : `Send enquiry for ${plural(seats.length, 'seat')}`}
+        <button
+          type="submit"
+          className="bk-btn bk-enq__go"
+          aria-disabled={pending || undefined}
+          onClick={() => {
+            route.current = 'agents';
+          }}
+        >
+          {pending && sendingTo === 'agents' ? 'Sending…' : `Send enquiry for ${plural(seats.length, 'seat')}`}
         </button>
         <p className="bk-enq__fine">
           Quoted {quoteWords(seats, inr)}
           {seats.some((s) => s.note) ? ', with seats free part of the way priced if the conductor agrees' : ''}. Our team confirms the fare before you pay.
         </p>
+        <div className="bk-enq__alt">
+          <button
+            type="submit"
+            className="bk-btn bk-btn--line bk-enq__team"
+            aria-disabled={pending || undefined}
+            aria-describedby={`${uid}-team-help`}
+            onClick={() => {
+              route.current = 'team';
+            }}
+          >
+            <ChatIcon />
+            {pending && sendingTo === 'team' ? 'Sending…' : 'Chat with our ticket team instead'}
+          </button>
+          <p className="bk-enq__fine" id={`${uid}-team-help`}>
+            Sends the same enquiry straight to our ticket team and opens a chat with them in Chats.
+          </p>
+        </div>
       </div>
     </form>
   );
