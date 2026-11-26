@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import AuthShell from '@/components/auth/AuthShell';
 import { homeFor, safeNext } from '@/lib/roles';
 import { currentUser } from '@/lib/server/guard';
+import { needHelp } from '@/lib/domain/settings';
+import { getPublicSettings } from '@/lib/server/settings';
 import SignupForm from './SignupForm';
 
 export const metadata: Metadata = {
@@ -21,11 +23,13 @@ export default async function SignupPage({ searchParams }: Props) {
   // signed in already (or just signed up): on to where they were going
   const me = await currentUser();
   if (me) redirect(next ?? homeFor(me.role));
+  const support = needHelp(await getPublicSettings())?.phone ?? null;
 
   const login = next ? `/login?next=${encodeURIComponent(next)}` : '/login';
 
   return (
     <AuthShell
+      support={support}
       title="Create your account"
       intro="To send seat requests and keep your bookings in one place."
       footer={

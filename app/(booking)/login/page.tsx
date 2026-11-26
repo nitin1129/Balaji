@@ -4,6 +4,8 @@ import { redirect } from 'next/navigation';
 import AuthShell from '@/components/auth/AuthShell';
 import { homeFor, safeNext } from '@/lib/roles';
 import { currentUser } from '@/lib/server/guard';
+import { needHelp } from '@/lib/domain/settings';
+import { getPublicSettings } from '@/lib/server/settings';
 import LoginForm from './LoginForm';
 
 export const metadata: Metadata = {
@@ -21,11 +23,13 @@ export default async function LoginPage({ searchParams }: Props) {
   // already signed in (or just signed in): straight on to where they were going, or their own page
   const me = await currentUser();
   if (me) redirect(next ?? homeFor(me.role));
+  const support = needHelp(await getPublicSettings())?.phone ?? null;
 
   const signup = next ? `/signup?next=${encodeURIComponent(next)}` : '/signup';
 
   return (
     <AuthShell
+      support={support}
       title="Sign in"
       intro="Use the email or phone number on your account."
       footer={
