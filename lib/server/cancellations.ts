@@ -1,12 +1,15 @@
-import { and, asc, count, desc, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gt, gte, inArray, like, lt, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
-import { bookingEvents, bookingPassengers, bookings, buses, cancellations, routes, stops, trips, users } from '@/lib/db/schema';
+import { bookingEvents, bookingItems, bookingPassengers, bookings, buses, cancellations, commissionEntries, routes, stops, trips, upiIds, users } from '@/lib/db/schema';
 import { cleanUtr } from '@/lib/domain/booking';
+import { isDateKey } from '@/lib/domain/documents';
 import { refundFor } from '@/lib/domain/refunds';
-import { formatRupees } from '@/lib/format';
+import { istMidnight } from '@/lib/domain/schedule';
+import { formatPhone, formatRupees } from '@/lib/format';
 import type { Role, SessionUser } from '@/lib/roles';
 import { logActivity } from '@/lib/server/activity';
+import { getBooking, type BookingDetail } from '@/lib/server/bookings';
 import { reverseCommission } from '@/lib/server/commission';
 import { BookingError, atStop, cityAt, lockBooking, lockTripForSeats, removeLegs, seatTransaction, type LockedTrip } from '@/lib/server/holds';
 import { notify } from '@/lib/server/notifications';
@@ -314,6 +317,23 @@ export async function recordRefund(id: number, input: { utr?: string; note?: str
 
 /* ---------- reads ---------- */
 
+export const CANCELLATIONS_PAGE = 50;
+
+/** The list's tabs: to decide, refund to pay, done (refunded or declined), and everything. */
+export type CancellationTab = 'requested' | 'approved' | 'done' | 'all';
+export const CANCELLATION_TABS: CancellationTab[] = ['requested', 'approved', 'done', 'all'];
+
+export type CancellationFilter = {
+  /** Default: requested (to decide). */
+  tab?: CancellationTab;
+  /** Code ("BR-7K4"), phone digits ("98400") or a passenger's name ("priya"). */
+  q?: string;
+  /** The India date the passenger boards, YYYY-MM-DD. */
+  istDate?: string;
+  /** From 1. */
+  page?: number;
+};
+
 export type CancellationRow = {
   id: number;
   bookingId: number;
@@ -329,7 +349,14 @@ export type CancellationRow = {
   reason: string | null;
   requestedAt: Date;
   requestedBy: { name: string; role: Role };
+  /** "Priya" or "Priya and 2 more". */
   passenger: string | null;
+  /** Who it is for, never empty: the lead passenger, else the customer's account name, else the phone. */
+  who: string;
+  /** The first passenger's name, and how many there are. */
+  lead: string | null;
+  passengers: number;
+  seats: string[];
   phone: string;
   routeName: string;
   busCode: string;
@@ -341,6 +368,7 @@ export type CancellationRow = {
   decidedBy: string | null;
   decisionNote: string | null;
   refundUtr: string | null;
+  refundNote: string | null;
   refundedAt: Date | null;
   refundedBy: string | null;
 };
@@ -348,15 +376,67 @@ export type CancellationRow = {
 /** Who sees which cancellations: admin and the team all, a conductor his own trips', others none. */
 function scopeOf(viewer: SessionUser): SQL | undefined | null {
   if (viewer?.role === 'admin' || viewer?.role === 'team') return undefined;
-  if (viewer?.role === 'conductor') return eq(trips.conductorId, viewer.id);
+  if (viewer?.role === 'conductor' && isId(viewer.id)) return eq(trips.conductorId, viewer.id);
   return null;
 }
 
 const asker = alias(users, 'asker');
 const decider = alias(users, 'decider');
 const refunder = alias(users, 'refunder');
+const customer = alias(users, 'cx_customer');
+const boardStop = alias(stops, 'cx_board_stop');
+const dropStop = alias(stops, 'cx_drop_stop');
+const DAY_MS = 86_400_000;
 
-async function readRows(where: SQL | undefined, limit: number, newestFirst: boolean, database: DbOrTx): Promise<CancellationRow[]> {
+/** A LIKE pattern that matches the text anywhere, its own % and _ taken literally. */
+const containing = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/** The search box: the booking code, the phone's digits, or any passenger's name. */
+function searchOf(raw: string): SQL | null {
+  const q = raw.trim().slice(0, 60);
+  if (!q) return null;
+  const parts: SQL[] = [like(bookings.code, containing(q.toUpperCase()))];
+  let digits = q.replace(/\D/g, '');
+  // "+91 98400 12", "919840012345", "09840012345": the country code and trunk 0 are not stored
+  if (q.startsWith('+91')) digits = digits.slice(2);
+  else if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(2);
+  else if (digits.length > 10 && digits.startsWith('0')) digits = digits.slice(1);
+  if (digits.length >= 3) parts.push(like(bookings.contactPhone, containing(digits)));
+  if (/\p{L}/u.test(q)) {
+    parts.push(
+      exists(
+        appDb
+          .select({ one: sql`1` })
+          .from(bookingPassengers)
+          .where(and(eq(bookingPassengers.bookingId, bookings.id), like(bookingPassengers.name, containing(q.replace(/\s+/g, ' '))))),
+      ),
+    );
+  }
+  return or(...parts)!;
+}
+
+/** The travel day: the India date the bus is at the passenger's boarding stop. Needs boardStop joined. */
+function travelDay(day: string): SQL[] {
+  const start = istMidnight(day);
+  return [
+    // the trip left at most two days before (a long route boards later), and before the day is out
+    gte(trips.departAt, new Date(start.getTime() - 2 * DAY_MS)),
+    lt(trips.departAt, new Date(start.getTime() + DAY_MS)),
+    sql`DATE(DATE_ADD(${trips.departAt}, INTERVAL (${boardStop.minutesFromStart} + 330) MINUTE)) = ${day}`,
+  ];
+}
+
+const TAB_STATUSES: Record<Exclude<CancellationTab, 'all'>, CancellationStatus[]> = {
+  requested: ['requested'],
+  approved: ['approved'],
+  done: ['refunded', 'declined'],
+};
+
+async function readRows(
+  where: SQL | undefined,
+  opts: { limit: number; offset?: number; oldestFirst: boolean },
+  database: DbOrTx,
+): Promise<CancellationRow[]> {
   const rows = await database
     .select({
       id: cancellations.id,
@@ -374,18 +454,22 @@ async function readRows(where: SQL | undefined, limit: number, newestFirst: bool
       requestedAt: cancellations.requestedAt,
       askerName: asker.name,
       askerRole: asker.role,
+      customerName: customer.name,
       phone: bookings.contactPhone,
       fromSeq: bookings.fromSeq,
       toSeq: bookings.toSeq,
-      routeId: trips.routeId,
       departAt: trips.departAt,
       conductorId: trips.conductorId,
       routeName: routes.name,
       busCode: buses.code,
+      boardCity: boardStop.city,
+      boardMinutes: boardStop.minutesFromStart,
+      dropCity: dropStop.city,
       decidedAt: cancellations.decidedAt,
       decidedBy: decider.name,
       decisionNote: cancellations.decisionNote,
       refundUtr: cancellations.refundUtr,
+      refundNote: cancellations.refundNote,
       refundedAt: cancellations.refundedAt,
       refundedBy: refunder.name,
     })
@@ -395,26 +479,35 @@ async function readRows(where: SQL | undefined, limit: number, newestFirst: bool
     .innerJoin(routes, eq(routes.id, trips.routeId))
     .innerJoin(buses, eq(buses.id, trips.busId))
     .innerJoin(asker, eq(asker.id, cancellations.requestedBy))
+    .leftJoin(boardStop, and(eq(boardStop.routeId, trips.routeId), eq(boardStop.seq, bookings.fromSeq)))
+    .leftJoin(dropStop, and(eq(dropStop.routeId, trips.routeId), eq(dropStop.seq, bookings.toSeq)))
     .leftJoin(decider, eq(decider.id, cancellations.decidedBy))
     .leftJoin(refunder, eq(refunder.id, cancellations.refundedBy))
+    .leftJoin(customer, eq(customer.id, bookings.customerId))
     .where(where)
-    .orderBy(newestFirst ? desc(cancellations.requestedAt) : asc(cancellations.requestedAt), asc(cancellations.id))
-    .limit(limit);
+    .orderBy(...(opts.oldestFirst ? [asc(cancellations.requestedAt), asc(cancellations.id)] : [desc(cancellations.requestedAt), desc(cancellations.id)]))
+    .limit(opts.limit)
+    .offset(opts.offset ?? 0);
   if (rows.length === 0) return [];
-  const routeIds = [...new Set(rows.map((r) => r.routeId))];
   const bookingIds = rows.map((r) => r.bookingId);
-  const [stopRows, people] = await Promise.all([
-    database.select({ routeId: stops.routeId, seq: stops.seq, city: stops.city, minutes: stops.minutesFromStart }).from(stops).where(inArray(stops.routeId, routeIds)),
+  const [people, items] = await Promise.all([
     database
       .select({ bookingId: bookingPassengers.bookingId, name: bookingPassengers.name })
       .from(bookingPassengers)
       .where(inArray(bookingPassengers.bookingId, bookingIds))
       .orderBy(asc(bookingPassengers.sort), asc(bookingPassengers.id)),
+    database
+      .select({ bookingId: bookingItems.bookingId, label: bookingItems.seatLabel })
+      .from(bookingItems)
+      .where(inArray(bookingItems.bookingId, bookingIds))
+      .orderBy(asc(bookingItems.id)),
   ]);
-  const stopOf = (routeId: number, seq: number) => stopRows.find((s) => s.routeId === routeId && s.seq === seq);
   return rows.map((r) => {
-    const from = stopOf(r.routeId, r.fromSeq);
-    const names = people.filter((p) => p.bookingId === r.bookingId).map((p) => p.name);
+    const names = people
+      .filter((p) => p.bookingId === r.bookingId)
+      .map((p) => p.name.trim())
+      .filter(Boolean);
+    const account = r.customerName?.trim() || null;
     return {
       id: r.id,
       bookingId: r.bookingId,
@@ -430,41 +523,129 @@ async function readRows(where: SQL | undefined, limit: number, newestFirst: bool
       reason: r.reason,
       requestedAt: r.requestedAt,
       requestedBy: { name: r.askerName, role: r.askerRole },
-      passenger: names.length ? (names.length > 1 ? `${names[0]} and ${names.length - 1} more` : names[0]) : null,
+      passenger: names.length ? (names.length > 1 ? `${names[0]} and ${names.length - 1} more` : names[0]) : (account ?? formatPhone(r.phone)),
+      lead: names[0] ?? null,
+      who: names[0] ?? account ?? formatPhone(r.phone),
+      passengers: names.length,
+      seats: [...new Set(items.filter((i) => i.bookingId === r.bookingId).map((i) => i.label))],
       phone: r.phone,
       routeName: r.routeName,
       busCode: r.busCode,
-      boardCity: from?.city ?? `Stop ${r.fromSeq + 1}`,
-      dropCity: stopOf(r.routeId, r.toSeq)?.city ?? `Stop ${r.toSeq + 1}`,
-      boardAt: new Date(r.departAt.getTime() + (from?.minutes ?? 0) * MIN),
+      boardCity: r.boardCity ?? `Stop ${r.fromSeq + 1}`,
+      dropCity: r.dropCity ?? `Stop ${r.toSeq + 1}`,
+      boardAt: new Date(r.departAt.getTime() + (r.boardMinutes ?? 0) * MIN),
       conductorId: r.conductorId,
       decidedAt: r.decidedAt,
       decidedBy: r.decidedBy,
       decisionNote: r.decisionNote,
       refundUtr: r.refundUtr,
+      refundNote: r.refundNote,
       refundedAt: r.refundedAt,
       refundedBy: r.refundedBy,
     };
   });
 }
 
+export type CancellationList = { rows: CancellationRow[]; total: number; counts: Record<CancellationTab, number> };
+
 /**
- * The cancellations queue. With a status: those only (200 newest). Without: every open one
- * (requested, then approved waiting for the refund, oldest first) and the 50 latest closed.
+ * The Cancellations list: one tab (to decide and refund to pay oldest asked first, done and all
+ * newest first), 50 a page, with the total for the tab and a count for every tab under the same
+ * search and travel day. Four bounded queries.
  */
-export async function listCancellations(
-  filter: { status?: CancellationStatus },
-  viewer: SessionUser,
-  database: DbOrTx = appDb,
-): Promise<CancellationRow[]> {
+export async function listCancellations(filter: CancellationFilter, viewer: SessionUser, database: DbOrTx = appDb): Promise<CancellationList> {
+  const counts: Record<CancellationTab, number> = { requested: 0, approved: 0, done: 0, all: 0 };
   const scope = scopeOf(viewer);
-  if (scope === null) return [];
-  if (filter?.status) return readRows(and(eq(cancellations.status, filter.status), scope), 200, filter.status !== 'requested', database);
-  const [open, closed] = await Promise.all([
-    readRows(and(inArray(cancellations.status, ['requested', 'approved']), scope), 300, false, database),
-    readRows(and(inArray(cancellations.status, ['declined', 'refunded']), scope), 50, true, database),
+  if (scope === null) return { rows: [], total: 0, counts };
+  const f = filter ?? {};
+  const tab: CancellationTab = f.tab && CANCELLATION_TABS.includes(f.tab) ? f.tab : 'requested';
+  const shared: (SQL | undefined)[] = [scope];
+  if (f.istDate && isDateKey(f.istDate)) shared.push(...travelDay(f.istDate));
+  if (typeof f.q === 'string') {
+    const s = searchOf(f.q);
+    if (s) shared.push(s);
+  }
+  const page = Math.max(1, Math.min(Number.isSafeInteger(f.page) ? f.page! : 1, 10_000));
+  const cond = and(...shared, tab === 'all' ? undefined : inArray(cancellations.status, TAB_STATUSES[tab]));
+
+  const [rows, byStatus] = await Promise.all([
+    readRows(cond, { limit: CANCELLATIONS_PAGE, offset: (page - 1) * CANCELLATIONS_PAGE, oldestFirst: tab === 'requested' || tab === 'approved' }, database),
+    database
+      .select({ status: cancellations.status, n: count() })
+      .from(cancellations)
+      .innerJoin(bookings, eq(bookings.id, cancellations.bookingId))
+      .innerJoin(trips, eq(trips.id, bookings.tripId))
+      .leftJoin(boardStop, and(eq(boardStop.routeId, trips.routeId), eq(boardStop.seq, bookings.fromSeq)))
+      .where(and(...shared))
+      .groupBy(cancellations.status),
   ]);
-  return [...open, ...closed];
+  for (const r of byStatus) {
+    const n = Number(r.n);
+    counts.all += n;
+    if (r.status === 'requested') counts.requested += n;
+    else if (r.status === 'approved') counts.approved += n;
+    else counts.done += n;
+  }
+  return { rows, total: counts[tab], counts };
+}
+
+export type TimelineEntry = { kind: string; text: string | null; at: Date; by: string | null };
+
+export type CancellationDetail = {
+  row: CancellationRow;
+  booking: BookingDetail;
+  /** The UPI ID the booking's payment went to, when it was paid through a pay request. */
+  paidTo: { vpa: string; payee: string } | null;
+  /** The agent's commission taken back when it was approved, if he had one. */
+  reversal: { agent: string; amountPaise: number; at: Date } | null;
+  /** What happened to the booking and its cancellation, oldest first. */
+  timeline: TimelineEntry[];
+};
+
+/** One cancellation with its booking, for the cancellation's own page; null when there is none or not the viewer's. */
+export async function getCancellation(id: number, viewer: SessionUser, database: DbOrTx = appDb): Promise<CancellationDetail | null> {
+  const scope = scopeOf(viewer);
+  if (scope === null || !isId(id)) return null;
+  const [row] = await readRows(and(eq(cancellations.id, id), scope), { limit: 1, oldestFirst: true }, database);
+  if (!row) return null;
+  const agent = alias(users, 'cx_agent');
+  const [booking, [pay], [rev]] = await Promise.all([
+    getBooking(row.bookingId, viewer, database),
+    database
+      .select({ vpa: upiIds.vpa, payee: upiIds.payee })
+      .from(bookings)
+      .innerJoin(upiIds, eq(upiIds.id, bookings.paidUpiId))
+      .where(eq(bookings.id, row.bookingId))
+      .limit(1),
+    database
+      .select({ amountPaise: commissionEntries.amountPaise, at: commissionEntries.createdAt, agent: agent.name })
+      .from(commissionEntries)
+      .innerJoin(agent, eq(agent.id, commissionEntries.agentId))
+      .where(and(eq(commissionEntries.bookingId, row.bookingId), eq(commissionEntries.kind, 'reversed')))
+      .limit(1),
+  ]);
+  if (!booking) return null;
+  const reversal = rev ? { agent: rev.agent, amountPaise: Math.abs(rev.amountPaise), at: rev.at } : null;
+
+  // the booking's own record, then the cancellation's steps it lacks (older data has no event for them)
+  const timeline: TimelineEntry[] = booking.events.map((e) => ({ ...e }));
+  const has = (kind: string, since: Date) => timeline.some((e) => e.kind === kind && e.at.getTime() >= since.getTime() - MIN);
+  if (!has('cancel_requested', row.requestedAt)) {
+    timeline.push({ kind: 'cancel_requested', text: `Asked to cancel: ${formatRupees(row.quotedPaise)} back (${row.percent} %)${row.reason ? `. ${row.reason}` : ''}`, at: row.requestedAt, by: row.requestedBy.name });
+  }
+  if (row.decidedAt && (row.status === 'approved' || row.status === 'refunded') && !has('cancelled', row.decidedAt)) {
+    timeline.push({ kind: 'cancelled', text: `Cancelled. ${row.refundPaise ? `Refund ${formatRupees(row.refundPaise)}` : 'No refund'}${row.decisionNote ? `. ${row.decisionNote}` : ''}`, at: row.decidedAt, by: row.decidedBy });
+  }
+  if (row.decidedAt && row.status === 'declined' && !has('cancel_declined', row.decidedAt)) {
+    timeline.push({ kind: 'cancel_declined', text: `Cancellation declined${row.decisionNote ? `: ${row.decisionNote}` : ''}`, at: row.decidedAt, by: row.decidedBy });
+  }
+  if (row.refundedAt && row.refundPaise > 0 && !has('refunded', row.refundedAt)) {
+    timeline.push({ kind: 'refunded', text: `Refund of ${formatRupees(row.refundPaise)} paid${row.refundUtr ? `, UPI reference ${row.refundUtr}` : ''}`, at: row.refundedAt, by: row.refundedBy });
+  }
+  if (reversal) timeline.push({ kind: 'commission_reversed', text: `Agent commission of ${formatRupees(reversal.amountPaise)} taken back from ${reversal.agent}`, at: reversal.at, by: null });
+  timeline.sort((a, b) => a.at.getTime() - b.at.getTime());
+
+  return { row, booking, paidTo: pay ?? null, reversal, timeline };
 }
 
 /** For the nav badge: admin and team, requested plus approved not yet refunded; a conductor, his trips' requested. */
@@ -604,6 +785,6 @@ export async function cancellationsWeek(now: Date, database: DbOrTx = appDb): Pr
 export async function cancellationForBooking(bookingId: number, viewer: SessionUser, database: DbOrTx = appDb): Promise<CancellationRow | null> {
   const scope = scopeOf(viewer);
   if (scope === null || !isId(bookingId)) return null;
-  const [row] = await readRows(and(eq(cancellations.bookingId, bookingId), scope), 1, false, database);
+  const [row] = await readRows(and(eq(cancellations.bookingId, bookingId), scope), { limit: 1, oldestFirst: true }, database);
   return row ?? null;
 }

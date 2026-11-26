@@ -1,8 +1,9 @@
-/* Cancellations: the queue page (cx-page), its cards (cx-card) and the booking page's panel (cx-sheet).
-   Phone first: one column of cards, answers in place, 40px targets. */
+/* Cancellations: the list page (cx-page, cxf filters, cx-list rows), one cancellation's page (cxd),
+   and the booking page's card and panel (cx-card, cx-sheet). Phone first, 40px targets. */
 
 .cx-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--st-6);
 }
 
@@ -43,48 +44,6 @@
   color: var(--st-ink-2);
   font-size: var(--st-text-sm);
   white-space: nowrap;
-}
-
-.cx-board {
-  display: grid;
-  gap: var(--st-8);
-}
-
-.cx-group {
-  display: grid;
-  gap: var(--st-3);
-}
-
-.cx-group__title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--st-2);
-  font-size: var(--st-text-lg);
-  font-weight: 650;
-}
-
-.cx-group__n {
-  color: var(--st-ink-3);
-  font-size: var(--st-text-sm);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.cx-group__empty {
-  padding: var(--st-4);
-  border: 1px dashed var(--st-line-strong);
-  border-radius: var(--st-r-lg);
-  color: var(--st-ink-3);
-  font-size: var(--st-text-sm);
-}
-
-.cx-group__list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
-  gap: var(--st-3);
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .cx-card {
@@ -267,6 +226,274 @@
 
   .cx-card__form--row .st-btn {
     margin-bottom: 22px;
+  }
+}
+
+/* ---------- the list: filters ---------- */
+
+.cxf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-3);
+  margin-bottom: var(--st-4);
+}
+
+.cxf .sf-chip {
+  min-height: 40px;
+}
+
+.cxf-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--st-2) var(--st-3);
+}
+
+.cxf-search {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.cxf-date {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-2);
+}
+
+.cxf-date__label {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  white-space: nowrap;
+}
+
+.cxf-date .st-input {
+  width: auto;
+  min-width: 150px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 639.98px) {
+  /* phones: search full width, then the day and Search share a row */
+  .cxf-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .cxf-date {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .cxf-date .st-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* ---------- the list: rows ---------- */
+
+.cl-refund {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.cl-refund__amt {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-refund__tier {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  white-space: nowrap;
+}
+
+/* phones: each cancellation is a compact block: code and status, the trip and the refund, the
+   passenger and what was paid, who asked and the seats */
+@media (max-width: 639.98px) {
+  .st-table.cx-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'code status'
+      'trip refund'
+      'who total'
+      'asked seats';
+    align-items: start;
+    gap: var(--st-1) var(--st-4);
+    padding: var(--st-4);
+  }
+
+  .st-table.cx-list tr > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    text-align: start;
+  }
+
+  .st-table.cx-list tr > td::before {
+    content: none;
+  }
+
+  .cx-list .cl-c-code {
+    grid-area: code;
+    align-self: center;
+  }
+
+  .cx-list .cl-c-status {
+    grid-area: status;
+    justify-self: end;
+  }
+
+  .cx-list .cl-c-trip {
+    grid-area: trip;
+    margin-top: var(--st-1);
+  }
+
+  .st-table.cx-list tr > td.cl-c-refund {
+    grid-area: refund;
+    justify-self: end;
+    margin-top: var(--st-1);
+    text-align: end;
+  }
+
+  .cx-list .cl-c-who {
+    grid-area: who;
+  }
+
+  .st-table.cx-list tr > td.cl-c-total,
+  .st-table.cx-list tr > td.cl-c-seats {
+    justify-self: end;
+    color: var(--st-ink-2);
+    font-size: var(--st-text-sm);
+    text-align: end;
+  }
+
+  .st-table.cx-list tr > td.cl-c-total {
+    grid-area: total;
+  }
+
+  .st-table.cx-list tr > td.cl-c-seats {
+    grid-area: seats;
+    align-self: end;
+  }
+
+  .st-table.cx-list tr > td.cl-c-total::before {
+    content: 'Paid ';
+    color: var(--st-ink-3);
+  }
+
+  .st-table.cx-list tr > td.cl-c-seats::before {
+    content: 'Seats ';
+    color: var(--st-ink-3);
+  }
+
+  .cx-list .cl-c-asked {
+    grid-area: asked;
+    margin-top: var(--st-1);
+    color: var(--st-ink-2);
+    font-size: var(--st-text-sm);
+  }
+}
+
+/* ---------- one cancellation ---------- */
+
+.cxd-act {
+  max-width: 640px;
+  margin-bottom: var(--st-5);
+}
+
+.cxd-act__error {
+  margin-bottom: var(--st-3);
+}
+
+.cxd-form {
+  display: grid;
+  gap: var(--st-4);
+}
+
+.cxd-form__q {
+  margin: 0;
+  color: var(--st-ink-2);
+  line-height: 1.5;
+}
+
+.cxd-form__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+.cxd-form__acts .st-btn,
+.cxd-page .st-page-head__actions .st-btn,
+.cxd-links__btns .st-btn {
+  min-height: 40px;
+}
+
+.cxd-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-ink-2);
+  font-size: var(--st-text-sm);
+}
+
+.cxd-why {
+  display: grid;
+  gap: var(--st-2);
+}
+
+.cxd-why p {
+  margin: 0;
+}
+
+.cxd-why__text {
+  font-size: var(--st-text-lg);
+  line-height: 1.45;
+}
+
+.cxd-why__meta {
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+  line-height: 1.45;
+}
+
+.cxd-links {
+  display: grid;
+  gap: var(--st-3);
+  justify-items: start;
+}
+
+.cxd-links__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--st-2);
+}
+
+/* the cancellation's steps on the timeline */
+.bd-event[data-kind='cancel_requested'] .bd-event__dot {
+  border-color: var(--st-warning);
+}
+
+.bd-event[data-kind='cancelled'] .bd-event__dot {
+  border-color: var(--st-danger);
+  background: var(--st-danger);
+}
+
+.bd-event[data-kind='refunded'] .bd-event__dot {
+  border-color: var(--st-success);
+  background: var(--st-success);
+}
+
+@media (max-width: 639.98px) {
+  .cxd-page .st-page-head__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .cxd-page .st-page-head__actions .st-btn:only-child {
+    grid-column: 1 / -1;
   }
 }
 

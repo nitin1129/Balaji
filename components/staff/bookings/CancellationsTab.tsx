@@ -13,9 +13,10 @@ import Button from '../Button';
 import { Field } from '../Field';
 import { toast } from '../Toast';
 
-/* The Cancellations queue: asked (decide: approve, with another amount and a note if need be, or
-   decline with a reason), then "Refund to pay" (the customer's phone and the amount; record it once
-   paid by UPI), then done. Each card's answers open in place, never in a pop-up. */
+/* One cancellation as a card, for the booking page's cancel panel (where a conductor decides on his
+   own trip): asked (approve, with another amount and a note if need be, or decline with a reason),
+   then "Refund to pay" (the customer's phone and the amount; record it once paid by UPI), then done.
+   The answers open in place, never in a pop-up. Admin and the team work from /cancellations. */
 
 const asDate = (d: Date | string | null) => (d === null ? null : d instanceof Date ? d : new Date(d));
 
@@ -225,41 +226,5 @@ export function CancellationCard({
         </p>
       ) : null}
     </article>
-  );
-}
-
-const GROUPS: { status: CancellationRow['status'][]; title: string; empty: string }[] = [
-  { status: ['requested'], title: 'To decide', empty: 'Nothing to decide. Requests from customers, agents and staff come here first.' },
-  { status: ['approved'], title: 'Refund to pay', empty: 'No refund is waiting. Approved cancellations wait here until the refund is paid.' },
-  { status: ['refunded', 'declined'], title: 'Done', empty: 'Finished cancellations show here, newest first.' },
-];
-
-export default function CancellationsTab({ rows, base, canRefund, now }: { rows: CancellationRow[]; base: '/admin' | '/team' | '/conductor'; canRefund: boolean; now: number }) {
-  return (
-    <div className="cx-board">
-      {GROUPS.map((g) => {
-        const list = rows.filter((r) => g.status.includes(r.status));
-        const id = `cx-g-${g.status[0]}`;
-        return (
-          <section key={g.title} className="cx-group" aria-labelledby={id}>
-            <h2 className="cx-group__title" id={id}>
-              {g.title}
-              <span className="cx-group__n">{list.length}</span>
-            </h2>
-            {list.length ? (
-              <ul className="cx-group__list">
-                {list.map((r) => (
-                  <li key={r.id}>
-                    <CancellationCard row={r} base={base} canRefund={canRefund} now={now} headingLevel={3} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="cx-group__empty">{g.empty}</p>
-            )}
-          </section>
-        );
-      })}
-    </div>
   );
 }
