@@ -69,7 +69,7 @@ export async function resetTestDb(db: Db): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`SET FOREIGN_KEY_CHECKS = 0`);
     try {
-      for (const name of tableNames()) {
+      for (const name of await usedTables(tx)) {
         await tx.execute(sql.raw(`TRUNCATE TABLE \`${name}\``));
       }
     } finally {
@@ -85,6 +85,33 @@ export async function closeTestDb(): Promise<void> {
   pool = undefined;
   ready = undefined;
   await p?.end();
+}
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/**
+ * The tables a test may have touched: any with a row, or whose AUTO_INCREMENT moved (a row inserted
+ * and deleted, or rolled back). Truncating only those keeps every test's ids starting at 1 and is
+ * far quicker than truncating all of them. Where the live counters cannot be read (MariaDB has no
+ * information_schema_stats_expiry), every table.
+ */
+async function usedTables(tx: Tx): Promise<string[]> {
+  const names = tableNames();
+  try {
+    await tx.execute(sql`SET SESSION information_schema_stats_expiry = 0`);
+  } catch {
+    return names;
+  }
+  const rowsOf = (r: unknown) => (Array.isArray(r) ? (r[0] as { name: string; ai?: number | string | null }[]) : []);
+  const counters = rowsOf(
+    await tx.execute(sql`SELECT TABLE_NAME AS name, AUTO_INCREMENT AS ai FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()`),
+  );
+  const withRows = rowsOf(
+    await tx.execute(sql.raw(names.map((n) => `SELECT '${n}' AS name FROM (SELECT 1 FROM \`${n}\` LIMIT 1) AS x`).join(' UNION ALL '))),
+  );
+  const used = new Set(withRows.map((r) => r.name));
+  for (const c of counters) if (c.ai !== null && c.ai !== undefined && Number(c.ai) > 1) used.add(c.name);
+  return names.filter((n) => used.has(n));
 }
 
 function tableNames(): string[] {

@@ -17,8 +17,8 @@ import { listTrips, upcomingTrips, type TripRow, type UpcomingTrip } from '@/lib
 /* The home dashboard of every role, one read per role. Real figures only, from today's tables:
    bookings, their items and passengers, seat requests, enquiries, trips. Every query is grouped
    or bounded (no query per row). Days are India days; money is whole paise.
-   Cards whose tables are still being built (payments, cancellations, agents, chats) each have one
-   loader below marked TODO(step6-8) that returns null until then; the card says "No data yet". */
+   The payments, cancellations, agents and chats cards each read through one loader below, from
+   their area's module; a card whose loader gives null says "No data yet". */
 
 const MIN = 60_000;
 const IST_OFFSET_MS = 330 * MIN;
@@ -199,7 +199,7 @@ export type CancellationsSummary = { week: number; refundsPaise: number };
 export type AgentRank = { agentId: number; name: string; bookings: number; takingsPaise: number; commissionPaise: number };
 export type ChatsWaiting = { count: number; items: { id: number; customer: string; lastAt: Date; preview: string }[] };
 
-// TODO(step6-8): UPI payments marked paid by customers and not yet checked by staff (payments table).
+/** Payment screenshots waiting for staff to check (lib/server/payments.ts). */
 export async function loadPaymentsToCheck(_now: Date, database: DbOrTx = appDb): Promise<PaymentsToCheck | null> {
   const { waitingSummary } = await import('@/lib/server/payments');
   return waitingSummary(database);

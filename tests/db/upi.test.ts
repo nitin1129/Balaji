@@ -36,20 +36,20 @@ describe('UPI IDs', () => {
   it('team without the grant is refused; with it adds and edits unlocked, never locked, never locks', async () => {
     const admin = await addUser(db, 'Owner', 'admin');
     const team = await addUser(db, 'Asha', 'team');
-    await refused(saveUpiId({ vpa: 'a@ybl', payee: 'Bus Radio' }, team, db), 'may not change UPI IDs');
+    await refused(saveUpiId({ vpa: 'busradio.a@ybl', payee: 'Bus Radio' }, team, db), 'may not change UPI IDs');
     expect(await mayEditUpi(team, db)).toBe(false);
     await setUpiGrant(team.id, true, admin, db);
     expect(await mayEditUpi(team, db)).toBe(true);
-    const mine = await saveUpiId({ vpa: 'a@ybl', payee: 'Bus Radio' }, team, db);
-    await saveUpiId({ id: mine, vpa: 'a@ybl', payee: 'Bus Radio Travels' }, team, db);
-    const locked = await saveUpiId({ vpa: 'b@ybl', payee: 'Bus Radio' }, admin, db);
+    const mine = await saveUpiId({ vpa: 'busradio.a@ybl', payee: 'Bus Radio' }, team, db);
+    await saveUpiId({ id: mine, vpa: 'busradio.a@ybl', payee: 'Bus Radio Travels' }, team, db);
+    const locked = await saveUpiId({ vpa: 'busradio.b@ybl', payee: 'Bus Radio' }, admin, db);
     await setUpiFlags(locked, { isLocked: true }, admin, db);
-    await refused(saveUpiId({ id: locked, vpa: 'c@ybl', payee: 'X Y' }, team, db), LOCKED_ONLY_ADMIN);
+    await refused(saveUpiId({ id: locked, vpa: 'busradio.c@ybl', payee: 'X Y' }, team, db), LOCKED_ONLY_ADMIN);
     await refused(setUpiFlags(locked, { isActive: false }, team, db), LOCKED_ONLY_ADMIN);
     await refused(setUpiFlags(locked, { isLocked: false }, team, db), LOCKED_ONLY_ADMIN);
     await refused(setUpiFlags(mine, { isLocked: true }, team, db), LOCKED_ONLY_ADMIN);
     const [still] = await db.select().from(upiIds).where(eq(upiIds.id, locked));
-    expect(still.vpa).toBe('b@ybl');
+    expect(still.vpa).toBe('busradio.b@ybl');
     expect(still.isActive).toBe(true);
     expect(still.isLocked).toBe(true);
     await setUpiFlags(locked, { isLocked: false }, admin, db);
@@ -68,8 +68,8 @@ describe('UPI IDs', () => {
 
   it('moves an ID in the list', async () => {
     const admin = await addUser(db, 'Owner', 'admin');
-    const a = await saveUpiId({ vpa: 'a@ybl', payee: 'Bus Radio' }, admin, db);
-    const b = await saveUpiId({ vpa: 'b@ybl', payee: 'Bus Radio' }, admin, db);
+    const a = await saveUpiId({ vpa: 'busradio.a@ybl', payee: 'Bus Radio' }, admin, db);
+    const b = await saveUpiId({ vpa: 'busradio.b@ybl', payee: 'Bus Radio' }, admin, db);
     await moveUpiId(b, 'up', admin, db);
     expect((await listUpiIds(db)).map((r) => r.id)).toEqual([b, a]);
   });
@@ -78,8 +78,8 @@ describe('UPI IDs', () => {
 describe('nextUpiId', () => {
   it('cycles A, B, A; skips switched-off IDs; null when none is active', async () => {
     const admin = await addUser(db, 'Owner', 'admin');
-    const a = await saveUpiId({ vpa: 'a@ybl', payee: 'Bus Radio' }, admin, db);
-    const b = await saveUpiId({ vpa: 'b@ybl', payee: 'Bus Radio' }, admin, db);
+    const a = await saveUpiId({ vpa: 'busradio.a@ybl', payee: 'Bus Radio' }, admin, db);
+    const b = await saveUpiId({ vpa: 'busradio.b@ybl', payee: 'Bus Radio' }, admin, db);
     const pick = (at: Date) => db.transaction((tx) => nextUpiId(tx, at));
     expect((await pick(NOW))!.id).toBe(a);
     expect((await pick(later(1)))!.id).toBe(b);
@@ -92,8 +92,8 @@ describe('nextUpiId', () => {
 
   it('with rotation off always the first in the list', async () => {
     const admin = await addUser(db, 'Owner', 'admin');
-    const a = await saveUpiId({ vpa: 'a@ybl', payee: 'Bus Radio' }, admin, db);
-    await saveUpiId({ vpa: 'b@ybl', payee: 'Bus Radio' }, admin, db);
+    const a = await saveUpiId({ vpa: 'busradio.a@ybl', payee: 'Bus Radio' }, admin, db);
+    await saveUpiId({ vpa: 'busradio.b@ybl', payee: 'Bus Radio' }, admin, db);
     await saveSettings({ upiRotation: false }, admin.id, db);
     for (let i = 0; i < 3; i++) expect((await db.transaction((tx) => nextUpiId(tx, later(i))))!.id).toBe(a);
   });

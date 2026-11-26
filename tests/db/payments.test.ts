@@ -23,8 +23,8 @@ beforeEach(async () => {
   db = await getTestDb();
   await resetTestDb(db);
   w = await world(db);
-  upiA = await saveUpiId({ vpa: 'a@ybl', payee: 'Bus Radio' }, w.admin, db);
-  upiB = await saveUpiId({ vpa: 'b@ybl', payee: 'Bus Radio' }, w.admin, db);
+  upiA = await saveUpiId({ vpa: 'busradio.a@ybl', payee: 'Bus Radio' }, w.admin, db);
+  upiB = await saveUpiId({ vpa: 'busradio.b@ybl', payee: 'Bus Radio' }, w.admin, db);
 });
 
 afterAll(async () => {
@@ -87,7 +87,7 @@ describe('payments to check', () => {
     expect(b.holdExpiresAt!.getTime()).toBe(later(32).getTime());
     const queue = await paymentsToCheck(w.team, later(3), db);
     expect(queue.map((q) => q.id)).toEqual([p]);
-    expect(queue[0].upi?.vpa).toBe('a@ybl');
+    expect(queue[0].upi?.vpa).toBe('busradio.a@ybl');
     // a conductor sees only his trips' proofs
     expect(await paymentsToCheck(w.kumar, later(3), db)).toEqual([]);
     expect((await paymentsToCheck(w.ravi, later(3), db)).length).toBe(1);

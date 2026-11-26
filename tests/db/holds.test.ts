@@ -338,6 +338,11 @@ describe('holdSeats', () => {
         holdSeats(hold(w.tripId, [one(k === 0 ? 'L1' : 'L2')], { enquiryId: first.id }), w.team, NOW, db),
       ]);
       expect(results.map((r) => (r.status === 'rejected' ? String(r.reason) : 'ok'))).toEqual(['ok', 'ok']);
+      // seats are held once per enquiry: let this hold go so the next round can hold it again
+      if (k === 0) {
+        const [b] = await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.enquiryId, first.id));
+        await releaseHold(b.id, w.team, NOW, db);
+      }
     }
     const held = await db.select().from(bookings).where(eq(bookings.enquiryId, first.id));
     expect(held.map((b) => b.customerId)).toEqual([priya.id, priya.id]);

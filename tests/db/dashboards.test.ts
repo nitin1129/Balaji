@@ -56,6 +56,7 @@ type Sale = {
   confirmedBy?: SessionUser | null;
   customerId?: number | null;
   enquiryId?: number | null;
+  agentId?: number | null;
   labels: string[];
   fromSeq?: number;
   toSeq?: number;
@@ -81,6 +82,7 @@ async function sale(s: Sale): Promise<number> {
     bookedBy: s.by.id,
     customerId: s.customerId ?? null,
     enquiryId: s.enquiryId ?? null,
+    agentId: s.agentId ?? null,
     contactPhone: '+919840012345',
     totalPaise: s.paise,
     holdExpiresAt: status === 'held' ? (s.holdExpiresAt ?? later(15)) : null,
@@ -143,9 +145,10 @@ describe('admin', () => {
     expect(d.sales.week).toEqual({ bookings: 2, seats: 3, takingsPaise: 150_000 });
     expect(d.channels.find((c) => c.channel === 'conductor')).toEqual({ channel: 'conductor', bookings: 1, seats: 1, takingsPaise: 50_000 });
     expect(d.channels.find((c) => c.channel === 'admin')?.bookings).toBe(0);
-    expect(d.payments).toBeNull();
-    expect(d.cancellations).toBeNull();
-    expect(d.agents).toBeNull();
+    // nothing waiting, nothing cancelled, no agent on any sale
+    expect(d.payments).toEqual({ count: 0, oldestAt: null, items: [] });
+    expect(d.cancellations).toEqual({ week: 0, refundsPaise: 0 });
+    expect(d.agents).toEqual([]);
   });
 
   it('occupancy is seat-stops sold over seat-stops on offer', async () => {
@@ -202,7 +205,7 @@ describe('ticket team', () => {
     expect(holds[0]).toMatchObject({ seats: 1, totalPaise: 50_000, routeName: 'Chennai to Madurai' });
     const d = await teamDashboard(w.team, NOW, db);
     expect(d.holds).toHaveLength(1);
-    expect(d.chats).toBeNull();
+    expect(d.chats).toEqual({ count: 0, items: [] });
   });
 });
 
@@ -253,11 +256,19 @@ describe('customer', () => {
   });
 });
 
-describe('cards waiting on later steps', () => {
-  it('return null until their tables exist', async () => {
-    expect(await loadPaymentsToCheck(NOW, db)).toBeNull();
-    expect(await loadCancellations(NOW, db)).toBeNull();
-    expect(await loadAgentRanking(NOW, db)).toBeNull();
-    expect(await loadChatsWaiting(w.team, NOW, db)).toBeNull();
+describe('cards from steps 6 to 8', () => {
+  it('are empty, not missing, with nothing to show', async () => {
+    expect(await loadPaymentsToCheck(NOW, db)).toEqual({ count: 0, oldestAt: null, items: [] });
+    expect(await loadCancellations(NOW, db)).toEqual({ week: 0, refundsPaise: 0 });
+    expect(await loadAgentRanking(NOW, db)).toEqual([]);
+    expect(await loadChatsWaiting(w.team, NOW, db)).toEqual({ count: 0, items: [] });
+  });
+
+  it('ranks agents by this month’s confirmed bookings', async () => {
+    const selvam = await addUser(db, 'Selvam', 'agent');
+    await sale({ by: w.team, labels: ['S1'], paise: 50_000, agentId: selvam.id });
+    await sale({ by: w.team, labels: ['S2'], paise: 70_000, agentId: selvam.id });
+    await sale({ by: w.team, labels: ['S3'], paise: 50_000 });
+    expect(await loadAgentRanking(NOW, db)).toEqual([{ agentId: selvam.id, name: 'Selvam', bookings: 2, takingsPaise: 120_000, commissionPaise: 0 }]);
   });
 });

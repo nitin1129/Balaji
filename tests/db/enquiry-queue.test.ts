@@ -25,12 +25,20 @@ async function anAgent(name: string, city: string, phone: string): Promise<Sessi
   return { id, role: 'agent', name, busId: null };
 }
 
+/** Meena, the customer behind every enquiry here: one account per phone, made the first time. */
+async function meena(): Promise<number> {
+  const [had] = await db.select({ id: users.id }).from(users).where(eq(users.phone, '9840012345'));
+  if (had) return had.id;
+  const [c] = await db.insert(users).values({ role: 'customer', name: 'Meena R', phone: '9840012345', status: 'active' });
+  return Number(c.insertId);
+}
+
 /** An enquiry routed the way createEnquiry routes it (Chennai to Madurai on the night bus, which is tomorrow). */
 async function anEnquiry(w: World, asked: 'agents' | 'team' = 'agents', fromSeq = 0, toSeq = 3) {
-  const [c] = await db.insert(users).values({ role: 'customer', name: 'Meena R', phone: '9840012345', status: 'active' });
+  const customerId = await meena();
   const routing = await routingFor(w.tripId, fromSeq, toSeq, asked, NOW, db);
   const [e] = await db.insert(enquiries).values({
-    customerId: Number(c.insertId),
+    customerId,
     tripId: w.tripId,
     fromSeq,
     toSeq,
