@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db as appDb, type DbOrTx } from '@/lib/db/client';
 import { agentProfiles, bookings, commissionEntries, commissionPayouts, users } from '@/lib/db/schema';
 import { cleanUtr } from '@/lib/domain/booking';
-import { commissionFor, utrTail } from '@/lib/domain/upi';
+import { commissionFor, formatPaise, utrTail } from '@/lib/domain/upi';
 import { istDateKey } from '@/lib/format';
 import { logActivity } from '@/lib/server/activity';
 import { onConfirmed } from '@/lib/server/holds';
@@ -25,6 +25,13 @@ export class CommissionError extends Error {
 const fail = (field: string, message: string): never => {
   throw new CommissionError({ [field]: message });
 };
+
+/**
+ * What is waiting for an agent, the one rule every figure uses (the agent's page, the admin's list,
+ * the Pay out button and the payout itself): every entry not yet in a payout, earned less reversed.
+ * Entries in a payout are what was already paid.
+ */
+const unpaidOf = (agentId?: number) => and(isNull(commissionEntries.payoutId), agentId === undefined ? undefined : eq(commissionEntries.agentId, agentId));
 
 /** The agent's rate in basis points: their own, else the default setting. */
 export async function rateFor(agentId: number, database: DbOrTx = appDb): Promise<number> {
@@ -135,7 +142,7 @@ export async function pendingByAgent(database: DbOrTx = appDb): Promise<Map<numb
   const rows = await database
     .select({ agentId: commissionEntries.agentId, total: sql<string>`coalesce(sum(${commissionEntries.amountPaise}), 0)` })
     .from(commissionEntries)
-    .where(isNull(commissionEntries.payoutId))
+    .where(unpaidOf())
     .groupBy(commissionEntries.agentId);
   return new Map(rows.map((r) => [r.agentId, Number(r.total)]));
 }
@@ -153,7 +160,7 @@ export async function agentLedgers(database: DbOrTx = appDb): Promise<AgentLedge
     database
       .select({ agentId: commissionEntries.agentId, n: sql<string>`count(*)` })
       .from(commissionEntries)
-      .where(isNull(commissionEntries.payoutId))
+      .where(unpaidOf())
       .groupBy(commissionEntries.agentId),
   ]);
   const ids = [...new Set([...pending.keys(), ...paid.map((p) => p.agentId)])];
@@ -176,12 +183,12 @@ export async function unpaidEntries(agentId: number, database: DbOrTx = appDb) {
     .select({ id: commissionEntries.id, at: commissionEntries.createdAt, code: bookings.code, kind: commissionEntries.kind, amountPaise: commissionEntries.amountPaise })
     .from(commissionEntries)
     .innerJoin(bookings, eq(bookings.id, commissionEntries.bookingId))
-    .where(and(eq(commissionEntries.agentId, agentId), isNull(commissionEntries.payoutId)))
+    .where(unpaidOf(agentId))
     .orderBy(asc(commissionEntries.createdAt), asc(commissionEntries.id));
 }
 
 /** Pay an agent every unpaid entry up to now, net. Admin only (the action checks). */
-export async function payOut(agentId: number, input: { utr?: string; note?: string }, actorId: number, now: Date = new Date(), database: DbOrTx = appDb): Promise<{ payoutId: number; amountPaise: number }> {
+export async function payOut(agentId: number, input: { utr?: string; note?: string; expectPaise?: number }, actorId: number, now: Date = new Date(), database: DbOrTx = appDb): Promise<{ payoutId: number; amountPaise: number }> {
   const u = cleanUtr(input?.utr ?? null);
   if (!u.ok) fail('utr', u.error);
   const utr = u.ok ? u.utr : null;
@@ -192,10 +199,13 @@ export async function payOut(agentId: number, input: { utr?: string; note?: stri
     const due = await tx
       .select({ id: commissionEntries.id, amount: commissionEntries.amountPaise })
       .from(commissionEntries)
-      .where(and(eq(commissionEntries.agentId, agentId), isNull(commissionEntries.payoutId), lte(commissionEntries.createdAt, now)))
+      .where(unpaidOf(agentId))
       .for('update');
     const net = due.reduce((s, e) => s + e.amount, 0);
     if (net <= 0) fail('form', net === 0 ? 'Nothing to pay: no commission is waiting.' : 'Nothing to pay: reversals are more than what is waiting. It carries into the next payout.');
+    // the admin pays what they were shown: a booking confirmed or cancelled since changes it
+    const expect = input?.expectPaise;
+    if (typeof expect === 'number' && expect !== net) fail('form', `What is waiting changed to ${formatPaise(net)} since this page loaded. Check the entries and pay again.`);
     const [res] = await tx.insert(commissionPayouts).values({ agentId, amountPaise: net, utr, note, paidBy: actorId, createdAt: now });
     const payoutId = Number(res.insertId);
     await tx.update(commissionEntries).set({ payoutId }).where(inArray(commissionEntries.id, due.map((e) => e.id)));

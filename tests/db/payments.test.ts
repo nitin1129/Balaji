@@ -1,11 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { bookings, commissionEntries, payRequests, paymentProofs } from '@/lib/db/schema';
+import { bookings, chatMessages, chatThreads, commissionEntries, enquiries, payRequests, paymentProofs, users } from '@/lib/db/schema';
 import type { Db } from '@/lib/db/client';
 import { BookingError, holdSeats, sweepExpired } from '@/lib/server/holds';
 import { PayError, createPayRequest, getPayRequest } from '@/lib/server/pay';
-import { PaymentError, addProof, confirmPayment, paymentsToCheck, rejectPayment } from '@/lib/server/payments';
-import { commissionSummary, payOut, reverseCommission } from '@/lib/server/commission';
+import { PaymentError, addProof, confirmPayment, paymentsToCheck, proofFromScreenshot, rejectPayment } from '@/lib/server/payments';
+import { agentLedgers, commissionSummary, payOut, reverseCommission, unpaidEntries } from '@/lib/server/commission';
 import { saveSettings } from '@/lib/server/settings';
 import { saveUpiId } from '@/lib/server/upi';
 import { NOW, addUser, hold, later, one, world, type World } from './booking-world';
@@ -134,6 +134,33 @@ describe('payments to check', () => {
     expect(pr.status).toBe('waiting');
   });
 
+  it('a chat screenshot stretches the hold from the message time, not the clock', async () => {
+    const [c] = await db.insert(users).values({ role: 'customer', name: 'Meena R', phone: '9840012345', status: 'active' });
+    const [e] = await db.insert(enquiries).values({
+      customerId: Number(c.insertId),
+      tripId: w.tripId,
+      fromSeq: 0,
+      toSeq: 3,
+      seats: [{ label: 'S1', seatClass: 'seater' as const, farePaise: 50_000, partly: false, fareProvisional: false }],
+      seaterCount: 1,
+      passengers: [{ name: 'Meena R', age: 30, gender: 'female' as const }],
+      contactPhone: '9840012345',
+      totalPaise: 50_000,
+      status: 'seats_held',
+      createdAt: NOW,
+    });
+    const enquiryId = Number(e.insertId);
+    const id = await held();
+    await db.update(bookings).set({ enquiryId }).where(eq(bookings.id, id));
+    const [t] = await db.insert(chatThreads).values({ enquiryId, kind: 'customer' });
+    const threadId = Number(t.insertId);
+    const [m] = await db.insert(chatMessages).values({ threadId, authorId: Number(c.insertId), kind: 'image', createdAt: later(2) });
+    await db.transaction((tx) => proofFromScreenshot({ id: Number(m.insertId), threadId, enquiryId, path: 'private/payments/x.png', sha256: 'c'.repeat(64), by: Number(c.insertId), at: later(2) }, tx));
+    const [b] = await db.select({ until: bookings.holdExpiresAt, at: bookings.holdExtendedAt }).from(bookings).where(eq(bookings.id, id));
+    expect(b.until!.getTime()).toBe(later(32).getTime());
+    expect(b.at!.getTime()).toBe(later(2).getTime());
+  });
+
   it('sending back needs a reason', async () => {
     const id = await held();
     const p = await proof(id);
@@ -161,6 +188,27 @@ describe('commission', () => {
     const s = await commissionSummary(agent.id, db);
     expect(s.pendingPaise).toBe(-2500);
     await expect(payOut(agent.id, {}, w.admin.id, later(30), db)).rejects.toThrow('Nothing to pay');
+  });
+
+  it('what is waiting is the same everywhere and is what Pay out pays: earned less reversed less paid', async () => {
+    const agent = await addUser(db, 'Kavitha', 'agent');
+    await saveSettings({ agentCommissionBps: 500 }, w.admin.id, db);
+    const a = await held('S1', { agentId: agent.id, paid: { utr: '412345678901' } });
+    await payOut(agent.id, {}, w.admin.id, later(5), db); // 2500 paid
+    await held('S2', { agentId: agent.id, paid: { utr: '412345678902' } });
+    await held('S3', { agentId: agent.id, paid: { utr: '412345678903' } });
+    await db.transaction((tx) => reverseCommission(a, w.admin.id, later(6), tx)); // -2500, after it was paid
+    const waiting = async () => {
+      const ledger = (await agentLedgers(db)).find((l) => l.agentId === agent.id)!;
+      const entries = (await unpaidEntries(agent.id, db)).reduce((s, x) => s + x.amountPaise, 0);
+      const summary = (await commissionSummary(agent.id, db)).pendingPaise;
+      return { ledger: ledger.pendingPaise, entries, summary };
+    };
+    expect(await waiting()).toEqual({ ledger: 2500, entries: 2500, summary: 2500 });
+    // a stale figure is refused, the shown one is paid
+    await expect(payOut(agent.id, { expectPaise: 5000 }, w.admin.id, later(7), db)).rejects.toThrow('changed to ₹25');
+    expect((await payOut(agent.id, { expectPaise: 2500 }, w.admin.id, later(7), db)).amountPaise).toBe(2500);
+    expect(await waiting()).toEqual({ ledger: 0, entries: 0, summary: 0 });
   });
 
   it('no agent, no commission', async () => {

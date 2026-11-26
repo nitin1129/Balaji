@@ -47,7 +47,8 @@ const PAGE = 200;
 const NO_THREAD = 'This chat is not open to you.';
 
 /** The hook step 7 adds: a screenshot landed in a thread (inside the transaction that stored it). */
-export const onScreenshot: ((m: { id: number; threadId: number; enquiryId: number; path: string; sha256: string; by: number }, tx: DbOrTx) => Promise<void>)[] = [];
+/** `at` is the message's time (the caller's `now`). */
+export const onScreenshot: ((m: { id: number; threadId: number; enquiryId: number; path: string; sha256: string; by: number; at: Date }, tx: DbOrTx) => Promise<void>)[] = [];
 
 const claimer = alias(users, 'chat_claimer');
 const author = alias(users, 'chat_author');
@@ -344,7 +345,7 @@ export async function postScreenshot(threadId: number, file: File, viewer: Sessi
       database,
       async (messageId, tx) => {
         for (const hook of onScreenshot) {
-          await hook({ id: messageId, threadId: t.id, enquiryId: t.enquiryId, path: saved.path, sha256: saved.sha256, by: viewer.id }, tx);
+          await hook({ id: messageId, threadId: t.id, enquiryId: t.enquiryId, path: saved.path, sha256: saved.sha256, by: viewer.id, at: now }, tx);
         }
       },
     );

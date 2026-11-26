@@ -139,7 +139,7 @@ export async function addProof(p: ProofInput, now: Date, tx: DbOrTx): Promise<nu
  * paid yet (the latest one, held or run out) becomes a proof. Otherwise it stays just a message.
  */
 export async function proofFromScreenshot(
-  m: { id: number; threadId: number; enquiryId: number; path: string; sha256: string; by: number },
+  m: { id: number; threadId: number; enquiryId: number; path: string; sha256: string; by: number; at: Date },
   tx: DbOrTx,
 ): Promise<void> {
   const [b] = await tx
@@ -150,7 +150,7 @@ export async function proofFromScreenshot(
     .limit(1);
   if (!b) return;
   try {
-    await addProof({ bookingId: b.id, path: m.path, sha256: m.sha256, uploadedBy: m.by, messageId: m.id }, new Date(), tx);
+    await addProof({ bookingId: b.id, path: m.path, sha256: m.sha256, uploadedBy: m.by, messageId: m.id }, m.at, tx);
   } catch (error) {
     // too many waiting: the message stays in the chat, staff see it there
     if (!(error instanceof PaymentError)) throw error;

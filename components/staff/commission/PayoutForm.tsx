@@ -30,7 +30,7 @@ export default function PayoutForm({ agentId, name, entries }: { agentId: number
     setBusy(true);
     setErrors({});
     try {
-      const r = await payOutAction(agentId, { utr, note });
+      const r = await payOutAction(agentId, { utr, note, expectPaise: net });
       if (!r.ok) setErrors(r.errors);
       else {
         toast(`Paid ${formatPaise(r.amountPaise)} to ${name}`);

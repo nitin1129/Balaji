@@ -14,7 +14,15 @@ export async function payOutAction(agentId: unknown, input: unknown): Promise<Pa
   const f = input !== null && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const aid = typeof agentId === 'number' && Number.isSafeInteger(agentId) && agentId > 0 ? agentId : 0;
   try {
-    const r = await payOut(aid, { utr: typeof f.utr === 'string' ? f.utr.slice(0, 40) : undefined, note: typeof f.note === 'string' ? f.note.slice(0, 400) : undefined }, me.id);
+    const r = await payOut(
+      aid,
+      {
+        utr: typeof f.utr === 'string' ? f.utr.slice(0, 40) : undefined,
+        note: typeof f.note === 'string' ? f.note.slice(0, 400) : undefined,
+        expectPaise: typeof f.expectPaise === 'number' && Number.isSafeInteger(f.expectPaise) ? f.expectPaise : undefined,
+      },
+      me.id,
+    );
     revalidatePath('/admin', 'layout');
     revalidatePath('/agent', 'layout');
     return { ok: true, amountPaise: r.amountPaise };
