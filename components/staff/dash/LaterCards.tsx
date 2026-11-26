@@ -21,14 +21,12 @@ export function PaymentsCard({ data, href }: { data: PaymentsToCheck | null; hre
       ) : (
         <ul className="dsh-rows">
           {data.items.map((p) => (
-            <li key={p.id} className="dsh-row">
-              <span className="dsh-row__when">
-                <span className="dsh-row__time">{p.code}</span>
-              </span>
+            <li key={p.id} className="dsh-row dsh-row--pay">
               <span className="dsh-row__what">
-                <span className="dsh-row__title">{formatRupees(p.amountPaise)}</span>
+                <span className="dsh-row__title dsh-row__code">{p.code}</span>
                 <span className="dsh-row__sub">Marked paid at {formatIstTime(p.at)}</span>
               </span>
+              <span className="dsh-row__amount">{formatRupees(p.amountPaise)}</span>
             </li>
           ))}
         </ul>

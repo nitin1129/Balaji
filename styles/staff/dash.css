@@ -281,6 +281,52 @@ a.dsh-bars__link:focus-visible {
   }
 }
 
+/* a booking code row (payments to check): the code names the row, the amount sits at its end, so a
+   nine-letter code never breaks inside the narrow time column */
+/* (the list-scoped selectors outrank an area's "row with no time column" rule) */
+.dsh-rows > li.dsh-row.dsh-row--pay {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.dsh-row__code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.dsh-row__amount {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* a seat request row: a small seat chip instead of the wide time column, the badge under the words
+   (the dashboards' container is the whole page, so a side card can't tell it is narrow) */
+.dsh-rows > li > a.dsh-row.dsh-row--req {
+  grid-template-columns: 3rem minmax(0, 1fr);
+  align-items: start;
+}
+
+.dsh-row__seat {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--st-cream-line);
+  border-radius: var(--st-r-sm);
+  background: var(--st-cream);
+  font-size: var(--st-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-rows > li > a.dsh-row--req > .st-badge {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: var(--st-1);
+}
+
 .dsh-row__when {
   display: flex;
   flex-direction: column;

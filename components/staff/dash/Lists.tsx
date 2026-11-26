@@ -46,18 +46,18 @@ export function RequestMiniList({ items, href }: { items: RequestCard[]; href: s
     <ul className="dsh-rows">
       {items.map((r) => (
         <li key={r.id}>
-          <a className="dsh-row" href={href}>
-            <span className="dsh-row__when">
-              <span className="dsh-row__time">{r.seatLabel}</span>
-              <span className="dsh-row__sub">seat</span>
+          <a className="dsh-row dsh-row--req" href={href}>
+            <span className="dsh-row__seat" aria-label={`Seat ${r.seatLabel}`}>
+              {r.seatLabel}
             </span>
             <span className="dsh-row__what">
               <span className="dsh-row__title">
                 {r.passenger.name}, {r.ask.fromCity} to {r.ask.toCity}
               </span>
               <span className="dsh-row__sub">
-                {r.busCode}, boards {formatIstDate(r.boardAt)} {formatIstTime(r.boardAt)}. Hold until {formatIstTime(r.expiresAt)}
+                {r.busCode}, boards {formatIstDate(r.boardAt)} {formatIstTime(r.boardAt)}
               </span>
+              <span className="dsh-row__sub">Hold until {formatIstTime(r.expiresAt)}</span>
             </span>
             {r.escalated ? <Badge tone="warning">Conductor overdue</Badge> : <Badge tone="info">Waiting</Badge>}
           </a>
