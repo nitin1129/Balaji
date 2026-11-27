@@ -11,6 +11,9 @@ const nextConfig = {
     config.resolve.alias = { ...config.resolve.alias, '@': root };
     return config;
   },
+  // the dev server still runs Turbopack, which reads "@/..." from tsconfig.json; this empty block
+  // tells Next the webpack setting above is deliberate
+  turbopack: {},
   // The scene, sky, weather and player engines start once per page; React's development double-start
   // would run them twice, so strict mode stays off.
   reactStrictMode: false,
