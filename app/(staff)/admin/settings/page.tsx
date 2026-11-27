@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import PageHeader from '@/components/staff/PageHeader';
-import CancellationCard from '@/components/staff/settings/CancellationCard';
 import AgentsCard from '@/components/staff/settings/AgentsCard';
 import RoutingCard from '@/components/staff/settings/RoutingCard';
+import CancellationCard from '@/components/staff/settings/CancellationCard';
 import PaymentsCard from '@/components/staff/settings/PaymentsCard';
 import SettingsCards from '@/components/staff/settings/SettingsCards';
 import { istDateKey } from '@/lib/format';
