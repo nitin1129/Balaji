@@ -36,8 +36,6 @@ export default function BusRadio() {
   return (
     <>
       <Scene />
-      {/* REFERENCE ONLY: where the sun and moon are and why. Remove with .refline and refLine() in lib/engine/scene.js */}
-      <p className="refline" id="refline" aria-hidden="true" />
       <TopBar />
       <Hero />
       <PlayerBar />
