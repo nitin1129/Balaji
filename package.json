@@ -18,6 +18,9 @@
     "seed:starter": "tsx scripts/seed-starter.ts"
   },
   "dependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
     "gsap": "^3.15.1",
@@ -28,15 +31,12 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.35.5",
+    "typescript": "^5.9.3",
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.3",
     "vitest": "^5.1.1"
   }
 }

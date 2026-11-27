@@ -1,5 +1,16 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // the production build uses webpack (the host's Linux is too old for Turbopack's native parts);
+  // "@/..." is spelled out for it here, so it never depends on tsconfig.json being read
+  webpack: (config) => {
+    config.resolve.alias = { ...config.resolve.alias, '@': root };
+    return config;
+  },
   // The scene, sky, weather and player engines start once per page; React's development double-start
   // would run them twice, so strict mode stays off.
   reactStrictMode: false,
