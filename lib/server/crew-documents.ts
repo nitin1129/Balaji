@@ -1,6 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import sharp from 'sharp';
 import { and, asc, eq, inArray, isNotNull, lte, sql } from 'drizzle-orm';
 import { db as appDb, type Db, type DbOrTx } from '@/lib/db/client';
 import { crew, crewDocumentFiles, crewDocuments } from '@/lib/db/schema';
@@ -659,6 +658,9 @@ const PDF_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="${THUMB_WI
  */
 async function thumbnailOf(body: Buffer, type: string): Promise<Buffer | null> {
   try {
+    // loaded here, not at the top: sharp is a native module, and if a host's system can't load it
+    // only the thumbnail goes missing, never every page that imports this file
+    const { default: sharp } = await import('sharp');
     if (type === MIME.pdf) return await sharp(Buffer.from(PDF_THUMB_SVG)).webp({ quality: 80 }).toBuffer();
     return await sharp(body, { limitInputPixels: 80_000_000 })
       .rotate()

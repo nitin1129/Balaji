@@ -5,7 +5,7 @@
   "description": "Bus Radio: an old line bus driving through your sky and weather, with old songs on board. Booking system to come.",
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "songs": "node tools/playlists.mjs",
