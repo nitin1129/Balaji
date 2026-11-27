@@ -88,9 +88,8 @@ export default function Bus() {
                 <rect className="bus__roofcap" x="60" y="34" width="920" height="6" />
               </g>
       
-              {/* the name, painted by hand along the side */}
-              <text className="bus__name" id="bus-name" x="96" y="196">सफ़र का रेडियो</text>
-              <text className="bus__reg" x="800" y="190" textAnchor="middle">BR 01 P 1975</text>
+              {/* the name, painted by hand along the side (BUS_CONFIG.busName in lib/config.js) */}
+              <text className="bus__name" id="bus-name" x="96" y="196">Shri Jai Balaji</text>
               <path className="bus__door" d="M682 88H738V244H682ZM710 88V244" />
       
               <path className="bus__shadeov" d="M68 34H962Q970 34 970 42V250Q970 258 962 258H68Q60 258 60 250V42Q60 34 68 34Z" fill="url(#shade)" />
