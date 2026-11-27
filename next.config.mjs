@@ -14,6 +14,9 @@ const nextConfig = {
   // the dev server still runs Turbopack, which reads "@/..." from tsconfig.json; this empty block
   // tells Next the webpack setting above is deliberate
   turbopack: {},
+  // the build checks only the app: the host installs without dev packages (vitest, drizzle-kit), so
+  // the tests and tool configs are left to `npm run typecheck`, which uses tsconfig.json
+  typescript: { tsconfigPath: 'tsconfig.build.json' },
   // The scene, sky, weather and player engines start once per page; React's development double-start
   // would run them twice, so strict mode stays off.
   reactStrictMode: false,

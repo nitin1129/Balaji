@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "tools", "tests", "scripts", "vitest.config.mts", "drizzle.config.ts"]
+}
