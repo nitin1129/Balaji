@@ -322,7 +322,9 @@
 
 .l-clouds { top: 5vh; height: 30vh; visibility: hidden; }
 .l-far { bottom: calc(var(--ground) - 2px); height: clamp(90px, min(30vh, 32vw), 300px); }
-.l-plain { bottom: calc(var(--ground) + 2px); height: clamp(30px, min(8vh, 8vw), 84px); }
+/* the plain tucks 1px under the road: sitting above it left a hairline of bright horizon sky
+   showing between the town and the kerb on big screens */
+.l-plain { bottom: calc(var(--ground) - 1px); height: clamp(30px, min(8vh, 8vw), 84px); }
 .l-mid { bottom: calc(var(--ground) - 4px); height: clamp(56px, min(18vh, 16vw), 186px); }
 .l-poles { bottom: calc(var(--ground) - 2px); height: clamp(52px, min(15vh, 13vw), 150px); }
 
