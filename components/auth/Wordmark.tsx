@@ -2,7 +2,7 @@
  *  points at the radio, because the radio has its own root layout and engines. */
 export default function Wordmark({
   tone,
-  href = '/',
+  href = '/radio',
   className = '',
 }: {
   tone: 'night' | 'paper';

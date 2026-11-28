@@ -40,7 +40,7 @@ export function currentTab(here: string): string | null {
 export default function BookingHeader({
   me,
   here,
-  back = { href: '/', label: 'Back to the radio' },
+  back = { href: '/radio', label: 'Back to the radio' },
   account = true,
   flow = false,
 }: {

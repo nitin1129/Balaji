@@ -128,3 +128,21 @@ hPanel → **Advanced** → **Cron Jobs** → **Custom**:
 Make a new zip the same way, then in hPanel open the app → **Deployments** → upload it again.
 Settings, database and uploaded files all stay. If the update added tables, run part 4's
 `npm run db:migrate` again (the accounts step is not needed again).
+
+## Radio and booking on two addresses
+
+`busradio.shrijaibalaji.com` shows the radio; `shrijaibalaji.com` opens straight on booking. Same app,
+same zip: it decides by the address (lib/site-routing.ts).
+
+1. hPanel → Domains → **Subdomains**: create `busradio` under `shrijaibalaji.com`.
+2. Attach the subdomain to the Node.js app (the app's **Domains** settings). If hPanel only allows one
+   domain per app, create a second Node.js app on `busradio.shrijaibalaji.com` from the same zip,
+   with the same environment variables.
+3. Environment variables (on the app, or on both apps):
+   - `APP_URL` = `https://shrijaibalaji.com`
+   - `RADIO_URL` = `https://busradio.shrijaibalaji.com` (new)
+4. Redeploy. Check:
+   - `https://busradio.shrijaibalaji.com`: the radio; **Book ticket** lands on `shrijaibalaji.com/book`
+   - `https://shrijaibalaji.com`: the booking home; **Back to the radio** goes to the subdomain
+
+Leave `RADIO_URL` empty to put everything back on one address.

@@ -45,7 +45,7 @@ export default function FooterView({ me, settings }: { me: SessionUser | null; s
           </section>
         ) : null}
         <nav className="bk-foot__links" aria-label="More">
-          <a href="/">Back to the radio</a>
+          <a href="/radio">Back to the radio</a>
           <a href="/book">Book a ticket</a>
           {me?.role === 'customer' ? <a href="/account/bookings">My bookings</a> : null}
           {me?.role === 'customer' ? <a href="/account/enquiries">Enquiries</a> : null}

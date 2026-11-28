@@ -65,7 +65,7 @@ const TopBar = forwardRef<HTMLButtonElement, Props>(function TopBar({ section, p
           <time suppressHydrationWarning>{today}</time>
         </span>
         {/* a full page load: the radio has its own root layout and engines */}
-        <a className="st-btn st-btn--ghost st-btn--sm st-top__radio" href="/">
+        <a className="st-btn st-btn--ghost st-btn--sm st-top__radio" href="/radio">
           <RadioIcon />
           <span className="st-top__radio-label">View the radio</span>
         </a>

@@ -21,7 +21,7 @@ export default function GlobalNotFound() {
           <h1>This page is not on the route</h1>
           <p>The address may be wrong, or the page has moved.</p>
           <p className="nf__links">
-            <a href="/">Back to the radio</a>
+            <a href="/radio">Back to the radio</a>
             <a href="/book">Book a ticket</a>
           </p>
         </main>

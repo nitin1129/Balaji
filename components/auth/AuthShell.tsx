@@ -34,7 +34,7 @@ export default function AuthShell({
   audience?: 'customer' | 'agent';
 }) {
   const back = (
-    <a className="auth-back" href="/">
+    <a className="auth-back" href="/radio">
       <BackIcon />
       Back to the radio
     </a>

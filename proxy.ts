@@ -1,10 +1,11 @@
 import NextAuth, { type NextAuthRequest } from 'next-auth';
 import { NextResponse, type NextFetchEvent, type NextMiddleware, type NextRequest } from 'next/server';
 import { baseAuthConfig } from '@/lib/auth.config';
+import { routeBySite } from '@/lib/site-routing';
 
 /*
- * Next 16's request interception file (it was `middleware.ts` before 16). Two cheap jobs, on the
- * signed-in areas and the booking pages only (the radio never passes through here):
+ * Next 16's request interception file (it was `middleware.ts` before 16). First the site split (radio
+ * and booking on two addresses, lib/site-routing.ts), then two cheap jobs:
  *  1. pass the requested path on as `x-pathname`, so a page can send someone to
  *     /login?next=<that path> (pages cannot see their own URL otherwise);
  *  2. send signed-out visitors of /admin, /team, /conductor, /agent and /account straight to /login.
@@ -37,11 +38,26 @@ function signedInOnly(req: NextAuthRequest, _event: NextFetchEvent) {
 const guardArea: Promise<NextMiddleware> = Promise.resolve(auth(signedInOnly));
 
 export default async function proxy(req: NextRequest, event: NextFetchEvent) {
+  // radio and booking on two addresses, when RADIO_URL is set (lib/site-routing.ts)
+  const site = routeBySite({
+    // behind the host's CDN the address the visitor typed comes as x-forwarded-host
+    host: req.headers.get('x-forwarded-host')?.split(',')[0].trim() ?? req.headers.get('host'),
+    path: req.nextUrl.pathname,
+    search: req.nextUrl.search,
+    appUrl: process.env.APP_URL,
+    radioUrl: process.env.RADIO_URL,
+  });
+  if (site.kind === 'redirect') return NextResponse.redirect(new URL(site.url, req.url), 307);
+  if (site.kind === 'rewrite') {
+    return NextResponse.rewrite(new URL(site.path + req.nextUrl.search, req.url), { request: { headers: withPath(req) } });
+  }
+
   if (SIGNED_IN_AREA.test(req.nextUrl.pathname)) return (await guardArea)(req, event);
   return NextResponse.next({ request: { headers: withPath(req) } });
 }
 
 export const config = {
-  // the signed-in areas and the booking pages (which send people to sign in); nothing else
-  matcher: ['/admin/:path*', '/team/:path*', '/conductor/:path*', '/agent/:path*', '/account/:path*', '/book/:path*'],
+  // every page (the site split above needs to see them all); never Next's own files, the API, or
+  // a file with an extension (songs, pictures, icons), which are served on either address
+  matcher: ['/((?!_next/|api/|.*\\.[^/]+$).*)'],
 };
