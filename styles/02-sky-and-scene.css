@@ -219,9 +219,17 @@
 }
 
 /* warmth on the horizon around a low sun */
+/* the glow sits at the track's left edge and the track slides by --glow-x (a percentage of the sky's
+   width, as `left` was): the same place on screen, but moved by a transform, so it is not a layout shift */
+.glow-track {
+  position: absolute;
+  inset: 0;
+  transform: translateX(var(--glow-x, 50%));
+  pointer-events: none;
+}
 .glow {
   position: absolute;
-  left: var(--glow-x, 50%);
+  left: 0;
   top: calc(var(--sky-h) * 0.7);
   width: 120vmax;
   height: 70vmax;

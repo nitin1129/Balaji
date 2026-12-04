@@ -52,6 +52,8 @@
 
 @media (min-width: 1040px) {
 
+  :root { --bar-h: 84px; }
+
   .bar { padding: 0 24px; }
 
   .bar__body {

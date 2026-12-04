@@ -6,7 +6,10 @@ export default function Scene() {
   return (
     <div className="scene" id="scene" aria-hidden="true">
       <div className="sky">
-        <span className="glow" />
+        {/* the track slides the glow across with a transform: moving it by `left` counted as layout shift */}
+        <span className="glow-track">
+          <span className="glow" />
+        </span>
         <span className="sunrays" />
         <span className="sun" />
         <span className="moon" />

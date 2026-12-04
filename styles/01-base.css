@@ -17,7 +17,9 @@
   --f-ui: "Anek Latin", "Segoe UI", system-ui, sans-serif;
   --f-head: "Anek Devanagari", var(--f-ui);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --bar-h: 92px;
+  /* the player bar's real height (app.js measures it and keeps this up to date); starting at the real
+     value means the scene does not jump when the measurement lands: 154px stacked, 84px on one line */
+  --bar-h: 154px;
   --gut: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
 }
 
