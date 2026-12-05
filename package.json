@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "songs": "node tools/playlists.mjs",
     "test": "vitest run",
+    "test:unit": "vitest run --exclude \"tests/db/**\"",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "seed:admin": "tsx scripts/seed-admin.ts",
@@ -24,7 +25,7 @@
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
     "gsap": "^3.15.1",
-    "mysql2": "^3.24.6",
+    "mysql2": "^3.26.1",
     "next": "^16.4.6",
     "next-auth": "5.0.0-beta.32",
     "qrcode-generator": "1.4.4",
@@ -38,5 +39,8 @@
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "vitest": "^5.1.1"
+  },
+  "overrides": {
+    "esbuild": "^0.28.2"
   }
 }

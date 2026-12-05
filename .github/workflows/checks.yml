@@ -1,0 +1,59 @@
+# The basic run before anything goes live.
+# Every push to main (and every pull request): install, type check, the quick tests, a production build.
+# When all of that passes on main, that exact commit is copied to the `deploy` branch, and Hostinger
+# deploys from `deploy`, so a change that breaks the basics never reaches the live site.
+# (The database tests need MySQL and stay a local `npm test` before pushing.)
+
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Type check, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Quick tests (no database)
+        run: npm run test:unit
+
+      - name: Production build
+        run: npm run build
+
+  deploy-branch:
+    name: Hand over to Hostinger
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Move deploy to this commit
+        run: git push --force origin "${GITHUB_SHA}:refs/heads/deploy"
