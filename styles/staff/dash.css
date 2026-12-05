@@ -709,3 +709,25 @@ a.dsh-bars__link:hover {
     flex: 1 1 100%;
   }
 }
+
+/* the admin's live radio count */
+.dsh-radio {
+  display: flex;
+  align-items: baseline;
+  gap: var(--st-2);
+  margin: 0;
+}
+.dsh-radio__real {
+  font-size: var(--st-text-2xl, 2rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.dsh-radio__label {
+  color: var(--st-ink-2);
+}
+.dsh-radio__note {
+  margin: var(--st-2) 0 0;
+  color: var(--st-ink-3);
+  font-size: var(--st-text-sm);
+}

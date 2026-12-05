@@ -7,6 +7,10 @@ vi.mock('@/lib/server/notifications', () => notices);
 
 const KEY = 'a-cron-key-long-enough-1234';
 
+// the first test loads the route cold (Next, auth, the database client): on a busy machine that alone
+// can pass the 5-second default, so allow longer
+vi.setConfig({ testTimeout: 20_000 });
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetModules();

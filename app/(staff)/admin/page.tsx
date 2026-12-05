@@ -6,6 +6,8 @@ import { navHref, type NavKey } from '@/components/staff/nav';
 import ExpiryBadge from '@/components/staff/crew/ExpiryBadge';
 import BarList from '@/components/staff/dash/BarList';
 import DashCard from '@/components/staff/dash/DashCard';
+import RadioLiveCard from '@/components/staff/dash/RadioLiveCard';
+import { liveCount, shownCount } from '@/lib/server/listeners';
 import { AgentRankCard, CancellationsCard, PaymentsCard } from '@/components/staff/dash/LaterCards';
 import { TripFillList } from '@/components/staff/dash/Lists';
 import { ActivityIcon, CheckIcon, CrewIcon, ReportIcon, ScheduleIcon, TicketIcon } from '@/components/icons';
@@ -291,9 +293,14 @@ export default async function AdminOverviewPage() {
           setupDone ? `${formatIstDate(now)}. Sales, today’s buses and what needs someone.` : 'Set up buses, routes and fares, then schedule trips to start selling seats.'
         }
         actions={
-          <Button href="/admin/bookings" icon={TicketIcon}>
-            Bookings
-          </Button>
+          <>
+            <Button href="/admin/poster" variant="secondary">
+              Bus poster
+            </Button>
+            <Button href="/admin/bookings" icon={TicketIcon}>
+              Bookings
+            </Button>
+          </>
         }
       />
       <SetupChecklist setup={d.setup} needConductors={d.needConductors} />
@@ -362,6 +369,7 @@ export default async function AdminOverviewPage() {
         </div>
 
         <div className="dsh-grid__side">
+          <RadioLiveCard real={liveCount()} shown={shownCount()} />
           <PaymentsCard data={d.payments} />
           <CancellationsCard data={d.cancellations} />
           <AgentRankCard data={d.agents} />

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { shareMetadata, siteUrls } from '@/lib/site-meta';
 import BookingFooter from '@/components/booking/BookingFooter';
 import BookingHeader from '@/components/booking/BookingHeader';
 import DayBoard from '@/components/booking/DayBoard';
@@ -18,10 +19,18 @@ import { currentUser } from '@/lib/server/guard';
 import { listCities } from '@/lib/server/search';
 import { getPublicSettings } from '@/lib/server/settings';
 
-export const metadata: Metadata = {
-  title: 'Book a bus ticket · Bus Radio',
-  description: 'See today’s and tomorrow’s buses, pick the seats you would like and send an enquiry. Pay by UPI and get your ticket on your phone.',
-};
+const BOOK_DESCRIPTION = 'See today’s and tomorrow’s buses, pick the seats you would like and send an enquiry. Pay by UPI and get your ticket on your phone.';
+
+// the share preview's address is read on the server (APP_URL), so it is built per request
+export function generateMetadata(): Metadata {
+  const { app, radio } = siteUrls();
+  return {
+    title: 'Book a bus ticket · Bus Radio',
+    description: BOOK_DESCRIPTION,
+    // with the radio on its own address, the booking home is the main address itself
+    ...shareMetadata({ title: 'Book a bus ticket on our buses', description: BOOK_DESCRIPTION, url: radio !== app ? `${app}/` : `${app}/book` }),
+  };
+}
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

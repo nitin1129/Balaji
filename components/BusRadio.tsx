@@ -14,6 +14,7 @@ import PlayerBar from './player/PlayerBar';
 import MusicSheet from './player/MusicSheet';
 import TicketDialog from './ticket/TicketDialog';
 import { SupportLine, WhatsAppButton, Toast } from './support/Support';
+import type { Contact } from '@/lib/site-meta';
 
 declare global {
   interface Window { BUS_CONFIG: unknown; BUS_DATA: unknown; __busStarted?: boolean }
@@ -21,11 +22,11 @@ declare global {
 
 /** The whole radio page. React lays out the parts; the engines (weather, scene, sky, player) then
  *  bring them to life, once, after the page is on screen. */
-export default function BusRadio() {
+export default function BusRadio({ support, apiBase = '' }: { support: Contact; apiBase?: string }) {
   useEffect(() => {
     if (window.__busStarted) return;                     // engines start once per page load
     window.__busStarted = true;
-    window.BUS_CONFIG = BUS_CONFIG;
+    window.BUS_CONFIG = { ...BUS_CONFIG, apiBase, support: { ...BUS_CONFIG.support, ...support } };
     window.BUS_DATA = data;
     initWeather();
     initScene();
@@ -39,8 +40,8 @@ export default function BusRadio() {
       <TopBar />
       <Hero />
       <PlayerBar />
-      <SupportLine />
-      <WhatsAppButton />
+      <SupportLine email={support.email} phone={support.phone} tel={support.tel} />
+      {support.whatsapp ? <WhatsAppButton whatsapp={support.whatsapp} text={BUS_CONFIG.support.whatsappText} /> : null}
       <MusicSheet />
       <TicketDialog />
       <Toast />

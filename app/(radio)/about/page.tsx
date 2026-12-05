@@ -1,7 +1,16 @@
 import type { Metadata } from 'next';
+import { shareMetadata, siteUrls } from '@/lib/site-meta';
 import PageShell from '@/components/pages/PageShell';
 
-export const metadata: Metadata = { title: 'About · Bus Radio' };
+const ABOUT_DESCRIPTION = 'An old line bus driving through your own sky and weather, with old songs on board, free. And seats on our buses, booked from your phone.';
+
+export function generateMetadata(): Metadata {
+  return {
+    title: 'About · Bus Radio',
+    description: ABOUT_DESCRIPTION,
+    ...shareMetadata({ title: 'About Bus Radio', description: ABOUT_DESCRIPTION, url: `${siteUrls().radio}/about` }),
+  };
+}
 
 export default function AboutPage() {
   return (

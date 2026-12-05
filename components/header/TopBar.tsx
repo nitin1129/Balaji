@@ -15,7 +15,10 @@ export default function TopBar() {
       <div className="top__right">
         <p className="riders" title="Passengers listening right now">
           <span className="riders__dot" aria-hidden="true" />
-          <b id="riders">0</b> <span data-t="riders">यात्री सवार</span>
+          <b id="riders">0</b>{' '}
+          {/* the real count, filled in only for a signed-in admin (before the label: CSS styles the label as the last child) */}
+          <span className="riders__real" id="riders-real" title="Real listeners right now (only admins see this)" hidden />{' '}
+          <span data-t="riders">यात्री सवार</span>
         </p>
         <FullscreenButton />
         <div className="lang">
