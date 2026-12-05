@@ -23,6 +23,12 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    # placeholders so lib/env.ts is satisfied; nothing here is real and nothing connects to it
+    env:
+      DATABASE_URL: mysql://ci:ci@127.0.0.1:3306/ci
+      AUTH_SECRET: ci-placeholder-not-a-real-secret-0000000000
+      APP_URL: http://localhost:3000
+      UPLOAD_DIR: /tmp/busradio-uploads
     steps:
       - uses: actions/checkout@v4
 
