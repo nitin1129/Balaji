@@ -34,7 +34,7 @@ export default function AboutPage() {
         </section>
         <section className="fact">
           <h2>Tickets</h2>
-          <p>Soon you will be able to book a real seat from here. Until then, share a Bus Radio ticket with a friend from the music bar.</p>
+          <p>Book a seat on our buses from your phone: see today’s and tomorrow’s buses, pick the seats you would like, pay by UPI and get your ticket on your phone. You can also share a Bus Radio ticket with a friend from the music bar.</p>
         </section>
       </div>
       <a className="page__cta" href="/book">Book a ticket</a>
