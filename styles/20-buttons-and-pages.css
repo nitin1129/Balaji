@@ -60,16 +60,29 @@
 .action:active { --lift: 1px; }
 .action:focus-visible { outline: 3px solid oklch(0.85 0.15 85); outline-offset: 3px; }
 
-/* phones: a tidy two-by-two grid, book and know more on top */
+/* phones: a tidy two-by-two grid, book and know more on top. Two equal columns whatever the labels
+   (minmax(0, 1fr)); a label too long for its half (Tamil, or a phone set to large text) wraps to a
+   second line inside its button instead of pushing the grid out of line, and both buttons in a row
+   keep the same height. */
 @media (max-width: 759px) {
-  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: min(100%, 360px); margin-inline: auto; }
-  .action { height: 42px; padding: 0 12px; font-size: 0.88rem; }
+  .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(100%, 340px); margin-inline: auto; }
+  .action {
+    min-width: 0;
+    height: auto;
+    min-height: 36px;
+    padding: 6px 10px;
+    gap: 6px;
+    font-size: 0.8rem;
+    line-height: 1.15;
+    white-space: normal;
+    text-align: center;
+  }
   .action--more { margin-right: 0; }
-  .action svg { width: 18px; height: 18px; }
+  .action svg { width: 16px; height: 16px; }
 }
 
 @media (max-width: 759px) and (max-height: 760px) {
-  .action { height: 38px; }
+  .action { min-height: 34px; }
 }
 
 @media (prefers-reduced-motion: reduce) { .action { transition: none; } }

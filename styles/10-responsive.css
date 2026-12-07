@@ -37,7 +37,7 @@
   .listen__link svg { width: 17px; height: 17px; }
   /* one line of headline and slimmer buttons, so the bus can stay big */
   .headline { font-size: clamp(2rem, 10vw, 3rem); line-height: 1.05; }
-  .action { height: 38px; font-size: 0.86rem; }
+  .action { min-height: 34px; }
   .bus { width: clamp(260px, min(100vw, (100dvh - var(--ground) - 220px) * 3), 760px); }
 }
 
