@@ -7,6 +7,12 @@
   gap: var(--st-6);
 }
 
+/* the nav may shrink below its tabs' width: the row then scrolls by itself (overflow-x below)
+   instead of pushing the whole page wider on a phone */
+.py-tabs-nav {
+  min-width: 0;
+}
+
 .py-tabs {
   display: flex;
   gap: var(--st-1);
@@ -27,6 +33,14 @@
   font-weight: 550;
   text-decoration: none;
   white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  /* compact enough that all three usually fit a phone; if not, the row scrolls */
+  .py-tabs a {
+    padding: 0 var(--st-2);
+    font-size: var(--st-text-sm);
+  }
 }
 
 .py-tabs a[aria-current='page'] {

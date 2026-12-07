@@ -8,7 +8,7 @@ const TABS = [
 
 export default function MoneyTabs({ current }: { current: (typeof TABS)[number]['href'] }) {
   return (
-    <nav aria-label="UPI and payments">
+    <nav className="py-tabs-nav" aria-label="UPI and payments">
       <ul className="py-tabs">
         {TABS.map((t) => (
           <li key={t.href}>

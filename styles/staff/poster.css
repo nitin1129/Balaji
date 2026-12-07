@@ -2,8 +2,12 @@
 
 .pst {
   display: grid;
+  /* one column exactly as wide as the page: left to itself it took the note's unwrapped length
+     (about 430px) and pushed a phone's page sideways */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--st-4);
   justify-items: center;
+  min-width: 0;
 }
 
 .pst__bar {
@@ -53,8 +57,10 @@
   max-width: 14ch;
 }
 
+/* sized from the screen as well as the sheet: a percentage alone let the code's 120mm (about 450px)
+   decide how wide the sheet, and the page, became on a phone */
 .pst__qr {
-  width: min(70%, 120mm);
+  width: min(70%, 120mm, 62vw);
   aspect-ratio: 1;
 }
 
