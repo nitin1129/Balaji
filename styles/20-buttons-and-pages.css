@@ -65,7 +65,7 @@
    second line inside its button instead of pushing the grid out of line, and both buttons in a row
    keep the same height. */
 @media (max-width: 759px) {
-  .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(100%, 340px); margin-inline: auto; }
+  .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; width: min(100%, 340px); margin-inline: auto; }
   .action {
     min-width: 0;
     height: auto;
