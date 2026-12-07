@@ -22,6 +22,7 @@ import '@/styles/staff/settings.css';
 import '@/styles/staff/requests.css';
 import '@/styles/staff/passengers.css';
 import '@/styles/staff/queue.css';
+import AssetRecovery from '@/components/AssetRecovery';
 
 export const metadata: Metadata = {
   title: 'Staff · Bus Radio',
@@ -42,6 +43,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
   return (
     <html lang="en">
       <head>
+        <AssetRecovery />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font -- one family, loaded for every staff page */}

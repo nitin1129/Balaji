@@ -716,6 +716,8 @@ a.dsh-bars__link:hover {
   align-items: baseline;
   gap: var(--st-2);
   margin: 0;
+  /* the same side padding as the card's title and its link */
+  padding: var(--st-4) var(--st-5) 0;
 }
 .dsh-radio__real {
   font-size: var(--st-text-2xl, 2rem);
@@ -728,6 +730,7 @@ a.dsh-bars__link:hover {
 }
 .dsh-radio__note {
   margin: var(--st-2) 0 0;
+  padding: 0 var(--st-5) var(--st-4);
   color: var(--st-ink-3);
   font-size: var(--st-text-sm);
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import '@/styles/booking/index.css';
 import '@/styles/auth/index.css';
+import AssetRecovery from '@/components/AssetRecovery';
 
 export const metadata: Metadata = {
   title: 'Book a bus ticket · Bus Radio',
@@ -23,6 +24,7 @@ export default function BookingLayout({ children }: { children: React.ReactNode 
   return (
     <html lang="en">
       <head>
+        <AssetRecovery />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font -- one family, loaded for every booking page */}

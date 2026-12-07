@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import Script from 'next/script';
 import '@/styles/index.css';
+import AssetRecovery from '@/components/AssetRecovery';
 
 export const metadata: Metadata = {
   title: 'Bus Radio',
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="hi" data-lang="hi" data-time="day" suppressHydrationWarning>
       <head>
+        <AssetRecovery />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font -- one family in six scripts, loaded for every page */}
